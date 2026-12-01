@@ -1,5 +1,7 @@
 # dosya web
 
+dosya.dev is cloud storage for photographers, video editors and small teams who work with large files, with no download fees.
+
 The official web application for [dosya.dev](https://dosya.dev) - files, sharing, and
 workspaces in the browser. This is the code running at
 [app.dosya.dev](https://app.dosya.dev).
