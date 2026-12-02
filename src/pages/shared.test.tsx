@@ -184,6 +184,29 @@ describe('SharedPage', () => {
       expect(badge!.textContent).toContain('2');
     });
 
+    /**
+     * force_share_password on existing links (2026-11-30): while the workspace
+     * forces a password, a live link without one does not open, so its row
+     * says so.
+     */
+    it('warns on a live link with no password while the workspace forces one', async () => {
+      apiMock.mockResolvedValue({ ok: true, links: [fileRow, protectedRow], force_share_password: true });
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(<MemoryRouter><SharedPage /></MemoryRouter>);
+        await Promise.resolve();
+      });
+      const warnings = container!.textContent!.split('Needs a password to open').length - 1;
+      expect(warnings).toBe(1);
+    });
+
+    it('shows no password warning while the workspace does not force one', async () => {
+      await renderWith([fileRow]);
+      expect(container!.textContent).not.toContain('Needs a password to open');
+    });
+
     it('leaves an ordinary public link unmarked', async () => {
       await renderWith([fileRow]);
       expect(container!.querySelector('[aria-label="Password required"]')).toBeNull();

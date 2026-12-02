@@ -106,29 +106,53 @@ function landing(path: string): AcquisitionContext["landing_group"] {
     return "photo_delivery";
   return "other";
 }
+const AI_ORIGINS = [
+  "https://chatgpt.com",
+  "https://claude.ai",
+  "https://perplexity.ai",
+  "https://www.perplexity.ai",
+  "https://copilot.microsoft.com",
+  "https://copilot.com",
+  "https://gemini.google.com",
+  "https://chat.mistral.ai",
+  "https://chat.deepseek.com",
+  "https://grok.com",
+  "https://www.meta.ai",
+];
+const AI_UTM_SOURCES = [
+  "chatgpt.com",
+  "chatgpt",
+  "openai",
+  "perplexity",
+  "perplexity.ai",
+  "claude.ai",
+  "copilot.com",
+  "copilot.microsoft.com",
+  "gemini.google.com",
+];
 function source(
   url: URL,
   referrer: string,
 ): AcquisitionContext["source_group"] {
-  // Observe only exact app origins. Never retain the URL or infer AI from tags.
-  // An observed AI origin survives campaign tagging; tags alone remain untrusted.
+  // Observe only exact app origins. Never retain the URL.
   try {
     const ref = new URL(referrer);
     if (
       ref.protocol === "https:" &&
       !ref.username &&
       !ref.password &&
-      [
-        "https://chatgpt.com",
-        "https://claude.ai",
-        "https://perplexity.ai",
-        "https://www.perplexity.ai",
-      ].includes(ref.origin)
+      AI_ORIGINS.includes(ref.origin)
     )
       return "ai_referrer";
   } catch {
     /* Missing/malformed referrers follow the existing unknown rule. */
   }
+  // ChatGPT and other assistants open links with no referrer and add their own
+  // utm_source (for example utm_source=chatgpt.com). Until 2026-12 that read as
+  // other_external, so AI sign-ups counted as zero. Only the exact value an
+  // assistant writes counts; utm_medium, ref= and look-alike hosts do not.
+  const tag = (url.searchParams.get("utm_source") ?? "").toLowerCase();
+  if (AI_UTM_SOURCES.includes(tag)) return "ai_referrer";
   if (
     [...url.searchParams.keys()].some(
       (k) => k.startsWith("utm_") || ["gclid", "fbclid", "msclkid"].includes(k),

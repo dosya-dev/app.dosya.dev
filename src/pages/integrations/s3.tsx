@@ -4,7 +4,7 @@ import { CodeBlock } from '@/components/integrations/code-block';
 import { useIntegrationCtx } from '@/hooks/use-integration-ctx';
 import { usePermissions } from '@/hooks/use-permissions';
 import { Lock } from 'lucide-react';
-import { getIntegration, s3Endpoint, S3_REGION, s3AwsConfig, s3Examples } from '@/lib/integrations';
+import { getIntegration, s3Endpoint, S3_REGION, s3AwsConfig, s3Examples, s3BucketAlias } from '@/lib/integrations';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -18,6 +18,7 @@ export default function S3Setup() {
   // mount dialog. Only a RESOLVED map says no - the hook fails open.
   const { can, isResolved } = usePermissions();
   const noAccess = isResolved && !can('access_s3');
+  const bucketAlias = s3BucketAlias(ctx.workspaceId);
   return (
     <IntegrationLayout icon={meta.icon} title={meta.title} description={meta.description}>
       {noAccess && (
@@ -52,6 +53,12 @@ export default function S3Setup() {
             `Bucket     ${ctx.workspaceId}`,
           ].join('\n')}
         />
+        {bucketAlias && (
+          <>
+            <p>{t('integrations-s3.description.appsThatOnlyAcceptLowercaseBucketNames')}</p>
+            <CodeBlock lang="text" code={bucketAlias} />
+          </>
+        )}
       </Step>
       <Step n={3} title={t('integrations-s3.tooltip.awsCli')}>
         <p>{t('integrations-s3.label.storeYourCredentials')}</p>

@@ -57,6 +57,9 @@ interface WsSettings {
   require_2fa: number;
   disable_password_login: number;
   record_upload_origin: number;
+  notify_on_upload: number;
+  auto_share_link: number;
+  download_tracking: number;
 }
 
 interface WsData {
@@ -499,11 +502,15 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
   const s = data.settings;
   const { can } = usePermissions();
   const canManageSec = can('manage_settings');
-  // `require_2fa` and `disable_password_login` still exist on the API row but
-  // are not offered here: the server stores them and enforces neither, and a
-  // toggle that changes nothing is worse than no toggle.
+  // Every switch here is enforced by the server. `require_2fa` (11-28) and
+  // `disable_password_login`, `auto_share_link`, `notify_on_upload` and
+  // `download_tracking` (11-30) were stored for years with nothing behind
+  // them, which is why they were hidden; they now each do what they say.
   const [toggles, setToggles] = useState({
+    require_2fa: s?.require_2fa === 1, disable_password_login: s?.disable_password_login === 1,
     disable_share_links: s?.disable_share_links === 1, force_share_password: s?.force_share_password === 1,
+    auto_share_link: s?.auto_share_link === 1, notify_on_upload: s?.notify_on_upload === 1,
+    download_tracking: s?.download_tracking === 1,
     record_upload_origin: s?.record_upload_origin !== 0,
   });
   const [sessionTimeout, setSessionTimeout] = useState(s?.session_timeout_minutes != null ? String(s.session_timeout_minutes) : '');
@@ -561,8 +568,13 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
   };
 
   const toggleItems = [
+    { field: 'require_2fa', label: t('settings.label.requireTwoFactorSignIn'), desc: t('settings.description.membersWithoutTwoFactorCantOpenThisWorkspace') },
+    { field: 'disable_password_login', label: t('settings.label.blockPasswordSignIn'), desc: t('settings.description.membersMustSignInWithoutAPassword') },
     { field: 'disable_share_links', label: t('settings.label.disablePublicShareLinks'), desc: t('settings.description.blockAllShareLinkCreation') },
     { field: 'force_share_password', label: t('settings.label.forcePasswordOnShareLinks'), desc: t('settings.description.everyShareLinkMustHaveAPassword') },
+    { field: 'auto_share_link', label: t('settings.label.createAShareLinkOnUpload'), desc: t('settings.description.eachFileUploadedOnTheWebGetsAShareLink') },
+    { field: 'notify_on_upload', label: t('settings.label.tellAdminsAboutUploads'), desc: t('settings.description.ownerAndAdminsGetANoticeWhenMembersUpload') },
+    { field: 'download_tracking', label: t('settings.label.tellUploadersAboutDownloads'), desc: t('settings.description.uploadersGetANoticeWhenSomeoneElseDownloads') },
     { field: 'record_upload_origin', label: t('settings.label.recordUploadOriginLocation'), desc: t('settings.description.fallBackToTheUploaderSApproximateIpBasedLocationOnTheMap') },
   ];
 

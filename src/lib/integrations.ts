@@ -1,5 +1,5 @@
 import {
-  RefreshCw, HardDrive, Server, Cloud, Monitor, Terminal, Code2, Webhook, CloudDownload, Zap, Puzzle, DatabaseBackup, Workflow, Aperture, FolderInput, Globe, FileArchive, type LucideIcon,
+  RefreshCw, HardDrive, Server, Cloud, Monitor, Terminal, Code2, Webhook, CloudDownload, Zap, Puzzle, DatabaseBackup, Workflow, Aperture, FolderInput, Globe, FileArchive, ShieldCheck, type LucideIcon,
 } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
@@ -11,7 +11,7 @@ export interface IntegrationCtx {
 }
 
 export type IntegrationSlug =
-  | 'rclone' | 'webdav' | 'sftp' | 's3' | 'desktop' | 'cli' | 'rest-api' | 'extension' | 'zapier' | 'n8n' | 'lightroom' | 'wordpress' | 'google' | 'google-takeout'
+  | 'rclone' | 'webdav' | 'sftp' | 's3' | 'desktop' | 'cli' | 'rest-api' | 'extension' | 'zapier' | 'n8n' | 'lightroom' | 'wordpress' | 'badge' | 'google' | 'google-takeout'
   | 'onedrive' | 'dropbox' | 'webhooks' | 'remote-download' | 'remote-rclone';
 
 export interface IntegrationMeta {
@@ -213,6 +213,16 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     docsUrl: 'https://dosya.dev/integration/wordpress',
   },
   {
+    // Not a connection: the "Backed up with dosya.dev" pill for sites that keep
+    // their backups here. Placed after WordPress, where most of them come from.
+    slug: 'badge',
+    get title() { return t('integrations-badge.heading.websiteBadge'); },
+    get description() { return t('integrations-badge.description.cardDescription'); },
+    get tag() { return t('common.label.backups'); },
+    icon: ShieldCheck,
+    docsUrl: 'https://dosya.dev/brand/#badges',
+  },
+  {
     slug: 'google',
     title: 'Google Drive',
     get description() { return t('common.description.importFoldersAndFilesFromGoogleDriveWithYour'); },
@@ -341,6 +351,17 @@ export function s3Endpoint(): string {
   return `${API_HOST}/s3`;
 }
 
+/**
+ * The workspace id as a bucket name that passes AWS bucket rules: lowercase,
+ * with `ws-` in place of `ws_`. Apps such as Duplicati reject the canonical
+ * mixed-case id; the S3 gateway maps this spelling back to the same workspace
+ * (apps/api/src/lib/s3/bucket-alias.ts). Null for an id of any other shape.
+ */
+export function s3BucketAlias(workspaceId: string): string | null {
+  if (!/^ws_[0-9A-Za-z]{21}$/.test(workspaceId)) return null;
+  return `ws-${workspaceId.slice(3).toLowerCase()}`;
+}
+
 export function s3AwsConfig(): string {
   return [
     'aws configure set aws_access_key_id DOSYA_your_access_key',
@@ -382,4 +403,37 @@ export function restExample(): string {
     `curl ${API_HOST}/api/me \\`,
     '  -H "Authorization: Bearer dos_your_api_key"', // gitleaks:allow (documentation placeholder, not a real token)
   ].join('\n');
+}
+
+// ---- Website badge ------------------------------------------------------------
+// The files are made by scripts/gen-brand-assets.mjs and served from dosya.dev, so
+// a badge already pasted into someone's footer picks up any later redraw. The
+// web app keeps a copy under /badges/ for the preview only.
+export type BadgeTheme = 'auto' | 'light' | 'dark';
+export const BADGE_FILES = {
+  light: 'backed-up-with.svg',
+  dark: 'backed-up-with-dark.svg',
+} as const;
+export const BADGE_SIZE = { width: 213, height: 32 } as const;
+const BADGE_BASE = 'https://dosya.dev/badges/';
+// utm_source lets GA4 count visits that came through a badge.
+export const BADGE_HREF = 'https://dosya.dev/?utm_source=backup-badge';
+export const BADGE_ALT = 'Backed up with dosya.dev';
+
+/** The HTML a site owner pastes into their footer. English on purpose: it is
+ *  the badge's own wording, and the image itself is English. */
+export function badgeSnippet(theme: BadgeTheme): string {
+  const img = (file: string) =>
+    `<img src="${BADGE_BASE}${file}" alt="${BADGE_ALT}" width="${BADGE_SIZE.width}" height="${BADGE_SIZE.height}">`;
+  if (theme === 'auto') {
+    return [
+      `<a href="${BADGE_HREF}" title="${BADGE_ALT}">`,
+      '  <picture>',
+      `    <source srcset="${BADGE_BASE}${BADGE_FILES.dark}" media="(prefers-color-scheme: dark)">`,
+      `    ${img(BADGE_FILES.light)}`,
+      '  </picture>',
+      '</a>',
+    ].join('\n');
+  }
+  return [`<a href="${BADGE_HREF}" title="${BADGE_ALT}">`, `  ${img(BADGE_FILES[theme])}`, '</a>'].join('\n');
 }

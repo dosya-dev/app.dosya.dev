@@ -46,7 +46,7 @@ async function mount(state: Record<string, unknown> = {}, user: unknown = USER) 
   useSession.setState({ user: user as never });
   useSupportChat.setState({
     panel: 'open', conn: 'open', staffOnline: true, unread: 0, messages: [], typing: false,
-    notAvailable: false, pending: {}, lastFailedDraft: null,
+    notAvailable: false, pending: {}, lastFailedDraft: null, justEnded: false, ratingSkipped: false, lastError: null,
     resume: () => {}, markSeen: () => {}, setTyping: () => {}, send: sendMock,
     ...state,
   } as never);
@@ -176,7 +176,7 @@ describe('SupportChatPanel', () => {
       expect(dialog()!.textContent).toContain('End this conversation? You can start a new one any time.');
       await click(byText('Yes'));
       expect(end).toHaveBeenCalledTimes(1);
-      await act(async () => { useSupportChat.setState({ conversation: conv({ status: 'ended', ended_by: 'user' }) as never }); });
+      await act(async () => { useSupportChat.setState({ conversation: conv({ status: 'ended', ended_by: 'user' }) as never, justEnded: true }); });
       expect(dialog()!.textContent).toContain('How was your chat with Ada?');
       expect(dialog()!.textContent).toContain('Conversation ended');
       expect(dialog()!.querySelector('textarea[aria-label="Write a message"]')).toBeNull();
@@ -185,7 +185,8 @@ describe('SupportChatPanel', () => {
     it('submits stars, solved and the comment, and Start resets', async () => {
       const rate = vi.fn(async () => {});
       const start = vi.fn();
-      await mount({ conversation: conv({ status: 'ended', ended_by: 'user' }), persona: ADA, rate, startConversation: start });
+      await mount({ conversation: conv({ status: 'ended', ended_by: 'user' }), persona: ADA, rate, startConversation: start, justEnded: true, messages: [msg({})] });
+      expect(dialog()!.querySelector('textarea')).toBeNull();
       await click(dialog()!.querySelector('[aria-label="4 of 5 stars"]'));
       await click(byText('Yes'));
       const ta = dialog()!.querySelector('textarea')!;
@@ -197,6 +198,28 @@ describe('SupportChatPanel', () => {
       expect(rate).toHaveBeenCalledWith(4, true, 'great');
       await click(byText('Start a new conversation'));
       expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it('Skip hides the rating ask and keeps Start', async () => {
+      const skip = vi.fn(() => useSupportChat.setState({ ratingSkipped: true }));
+      await mount({ conversation: conv({ status: 'ended', ended_by: 'user' }), persona: ADA, justEnded: true, skipRating: skip, messages: [msg({})] });
+      await click(byText('Skip'));
+      expect(skip).toHaveBeenCalledTimes(1);
+      expect(dialog()!.querySelector('[aria-label$="of 5 stars"]')).toBeNull();
+      expect(byText('Start a new conversation')).toBeDefined();
+    });
+
+    it('reopening after an ended conversation shows a new chat with the composer, not the rating', async () => {
+      await mount({ conversation: conv({ status: 'ended', ended_by: 'staff', ended_at: 1 }), persona: ADA, messages: [msg({})] });
+      expect(dialog()!.textContent).toContain('How can we help?');
+      expect(dialog()!.querySelector('[aria-label$="of 5 stars"]')).toBeNull();
+      expect(dialog()!.textContent).not.toContain('Conversation ended');
+      expect(dialog()!.querySelector('textarea[aria-label="Write a message…"]')).not.toBeNull();
+    });
+
+    it('a first visit with nothing said shows the new-chat screen', async () => {
+      await mount({ conversation: conv(), persona: null, messages: [] });
+      expect(dialog()!.textContent).toContain('How can we help?');
     });
 
     it('explains the daily conversation cap', async () => {

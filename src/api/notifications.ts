@@ -1,8 +1,9 @@
-import { api } from "./client";
+import { api, BACKGROUND_HEADERS } from "./client";
 import type { NotificationItem } from "../lib/notifications";
 
+// Polled every 20 s by NotificationPoller: never activity.
 export function fetchSummary() {
-  return api<{ ok: boolean; unread: number; latest: NotificationItem | null }>("/api/notifications/summary")
+  return api<{ ok: boolean; unread: number; latest: NotificationItem | null }>("/api/notifications/summary", { headers: BACKGROUND_HEADERS })
     .then((r) => ({ unread: r.unread, latest: r.latest }));
 }
 

@@ -28,6 +28,15 @@ export interface UploadItem {
    * queue as a tree. Absent for loose files and for rows saved before it existed.
    */
   relativePath?: string;
+  /**
+   * Upload init said the workspace makes a share link for each uploaded file
+   * (workspace_settings.auto_share_link) and this uploader may make one. The
+   * runner asks the share door for the link once the file lands; see
+   * lib/auto-share.ts. Absent on rows saved before it existed.
+   */
+  auto_share?: boolean;
+  /** The expiry, in days, init said the automatic link should get. */
+  auto_share_days?: number;
   status: UploadStatus;
   progress: number;        // 0..100
   bytesUploaded: number;

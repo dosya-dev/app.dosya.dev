@@ -6,7 +6,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
-import { User, LogOut, LifeBuoy, Sun, Moon, Palette, Gift, Bug, CreditCard, MessageCircle } from 'lucide-react';
+import { User, LogOut, LifeBuoy, Sun, Moon, Palette, Gift, Bug, CreditCard, MessageCircle, MessageSquare } from 'lucide-react';
 import { api, API_BASE } from '@/api/client';
 import { readCache, writeCache, applyThemeAnimated, subscribeThemeChange } from '@/lib/theme';
 import { useSession } from '@/stores/session';
@@ -15,6 +15,7 @@ import { logoutAndRedirect } from '@/lib/logout';
 import { initials } from '@/lib/helpers';
 import { formatBytes } from '@/lib/billing/cart-math';
 import { openReport } from '@/stores/report-problem';
+import { openFeedback } from '@/stores/feedback';
 import { useSupportChat } from '@/stores/support-chat';
 import { PresenceDot } from '@/components/support-chat/panel';
 import { cn } from '@/lib/utils';
@@ -163,6 +164,9 @@ export function ProfileMenu() {
         )}
         <DropdownMenuItem render={<Link to="/support" />}><LifeBuoy /> {t('common.action.getHelp')}</DropdownMenuItem>
         <DropdownMenuItem onClick={() => openReport()}><Bug /> {t('common.action.reportABug')}</DropdownMenuItem>
+        {user?.features?.feedback !== false && (
+          <DropdownMenuItem onClick={() => openFeedback()}><MessageSquare /> {t('feedback.heading.sendFeedback')}</DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => { void logoutAndRedirect(); }}><LogOut className="rtl:-scale-x-100" /> {t('common.action.logOut')}</DropdownMenuItem>
       </DropdownMenuContent>

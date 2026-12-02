@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { clearPendingSignOut } from '@/lib/pending-sign-out';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,10 @@ export default function VerifyPage() {
       // Single-use token: reset on every outcome, not just failures, or a
       // retry after a wrong code fails verification instead.
       turnstileRef.current?.reset();
-      if (res.ok && data.ok) navigate(pendingPostAuthPath() ?? data.redirect ?? '/create-workspace');
+      if (res.ok && data.ok) {
+        clearPendingSignOut();
+        navigate(pendingPostAuthPath() ?? data.redirect ?? '/create-workspace');
+      }
       else if (isTurnstileRejection(data)) setError(turnstileFailureMessage(turnstileRef.current));
       else setError(data.error ?? t('common.error.verificationFailed'));
     } catch {

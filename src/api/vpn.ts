@@ -1,5 +1,5 @@
 import type { components } from '@dosya-dev/vpn-contract';
-import { api, ApiError } from '@/api/client';
+import { api, ApiError, BACKGROUND_HEADERS } from '@/api/client';
 
 /**
  * Typed calls for the VPN routes. Types are generated from
@@ -32,7 +32,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T | VpnFailure
 
 export const isFailure = (r: unknown): r is VpnFailure => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
 
-export const getVpn = () => call<VpnStatus>('/api/vpn');
+/** `background`: a poll or refetch, not the person opening the page (see BACKGROUND_HEADERS). */
+export const getVpn = (background = false) => call<VpnStatus>('/api/vpn', background ? { headers: BACKGROUND_HEADERS } : undefined);
 
 export const createDevice = (name: string, publicKey: string, platform: VpnPlatform) =>
   call<components['schemas']['DeviceCreated']>('/api/vpn/devices', {

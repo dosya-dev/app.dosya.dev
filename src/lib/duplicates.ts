@@ -1,4 +1,4 @@
-import { api } from '@/api/client';
+import { api, BACKGROUND_HEADERS } from '@/api/client';
 
 export interface DuplicateFile {
   id: string;
@@ -37,8 +37,12 @@ export function duplicatesQueryKey(workspaceId: string): [string, string] {
   return [DUPLICATES_QUERY_ROOT, workspaceId];
 }
 
-export function fetchDuplicates(workspaceId: string): Promise<DuplicatesResponse> {
-  return api<DuplicatesResponse>(`/api/duplicates?workspace_id=${encodeURIComponent(workspaceId)}`);
+/** `background`: a poll or refetch, not the person opening the page (see BACKGROUND_HEADERS). */
+export function fetchDuplicates(workspaceId: string, background = false): Promise<DuplicatesResponse> {
+  return api<DuplicatesResponse>(
+    `/api/duplicates?workspace_id=${encodeURIComponent(workspaceId)}`,
+    background ? { headers: BACKGROUND_HEADERS } : {},
+  );
 }
 
 /** Ids of every copy except the newest in each group (files arrive newest-first). */

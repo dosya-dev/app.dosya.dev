@@ -49,6 +49,7 @@ const ExtensionSetup = lazyChunk(() => import('@/pages/integrations/extension'))
 const VpnPage = lazyChunk(() => import('@/pages/vpn'));
 const ZapierSetup = lazyChunk(() => import('@/pages/integrations/zapier'));
 const WordPressSetup = lazyChunk(() => import('@/pages/integrations/wordpress'));
+const BadgeSetup = lazyChunk(() => import('@/pages/integrations/badge'));
 const N8nSetup = lazyChunk(() => import('@/pages/integrations/n8n'));
 const LightroomSetup = lazyChunk(() => import('@/pages/integrations/lightroom'));
 const GoogleSetup = lazyChunk(() => import('@/pages/integrations/google'));
@@ -73,6 +74,7 @@ const ResetPasswordPage = lazyChunk(() => import('@/pages/reset-password'));
 const NotFoundPage = lazyChunk(() => import('@/pages/not-found'));
 const WelcomePage = lazyChunk(() => import('@/pages/welcome'));
 const EditorPage = lazyChunk(() => import('@/pages/editor'));
+const OfficePage = lazyChunk(() => import('@/pages/office'));
 // CodeMirror, marked and DOMPurify ride in this chunk only.
 const TextEditorPage = lazyChunk(() => import('@/pages/text-editor'));
 const ConnectExtensionPage = lazyChunk(() => import('@/pages/connect/extension'));
@@ -140,6 +142,7 @@ export const router = createBrowserRouter([
       { path: '/integrations/extension', element: <ExtensionSetup /> },
       { path: '/integrations/zapier', element: <ZapierSetup /> },
       { path: '/integrations/wordpress', element: <WordPressSetup /> },
+      { path: '/integrations/badge', element: <BadgeSetup /> },
       { path: '/integrations/n8n', element: <N8nSetup /> },
       { path: '/integrations/lightroom', element: <LightroomSetup /> },
       { path: '/integrations/google', element: <GoogleSetup /> },
@@ -197,6 +200,9 @@ export const router = createBrowserRouter([
   // sidebar. Auth is enforced by the API - an unauthenticated visitor gets
   // the page shell with the error card ("Not authenticated").
   { path: '/editor/:fileId', element: <EditorPage /> },
+  // Microsoft 365 for the web: mints a WOPI token and hands the browser to
+  // the host page at office.dosya.dev. Also Office's HostEditUrl/HostViewUrl.
+  { path: '/office/:fileId', element: <OfficePage /> },
   // The Markdown and plain-text editor, full-viewport for the same reason.
   // A data router is what lets it ask before leaving with unsaved changes
   // (useBlocker).

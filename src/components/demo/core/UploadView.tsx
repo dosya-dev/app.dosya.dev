@@ -16,7 +16,7 @@ export function UploadView({ dragging }: { dragging: boolean }) {
       {/* Left column */}
       <div className="min-w-0 flex-1 space-y-4">
         <div>
-          <h1 className="text-xl font-semibold">Upload files</h1>
+          <p className="text-xl font-semibold">Upload files</p>
           <p className="text-sm text-(--demo-muted-fg)">
             Files are end-to-end encrypted in transit. You pick the region.
           </p>
@@ -42,7 +42,7 @@ export function UploadView({ dragging }: { dragging: boolean }) {
         {/* Live queue */}
         {state.uploads.length > 0 && (
           <div className="rounded-xl border border-(--demo-border) p-4">
-            <h3 className="mb-2 text-sm font-semibold">Uploading</h3>
+            <p className="mb-2 text-sm font-semibold">Uploading</p>
             <div className="space-y-1">
               {state.uploads.map((u) => (
                 <div key={u.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm">

@@ -1,4 +1,4 @@
-import { api } from '@/api/client';
+import { api, BACKGROUND_HEADERS } from '@/api/client';
 
 /** Mirrors apps/api/src/lib/rclone-import/types.ts. */
 export interface RcloneOption {
@@ -96,8 +96,9 @@ export const createJob = (input: CreateJobInput) =>
 export const getJob = (id: string) =>
   api<{ job: RcloneJob }>(`/api/rclone/jobs/${encodeURIComponent(id)}`).then((r) => r.job);
 
+// Only called by the self-polling store (stores/rclone-imports.ts): background.
 export const listJobs = (workspaceId: string) =>
-  api<{ jobs: RcloneJob[] }>(`/api/rclone/jobs?workspace_id=${encodeURIComponent(workspaceId)}`).then((r) => r.jobs);
+  api<{ jobs: RcloneJob[] }>(`/api/rclone/jobs?workspace_id=${encodeURIComponent(workspaceId)}`, { headers: BACKGROUND_HEADERS }).then((r) => r.jobs);
 
 export const cancelJob = (id: string) =>
   api<{ status: string }>(`/api/rclone/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' });

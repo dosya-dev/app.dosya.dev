@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { api } from '@/api/client';
+import { api, BACKGROUND_HEADERS } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { rememberActiveJobs } from '@/lib/job-activity';
 
@@ -35,6 +35,7 @@ export const useRemoteDownloads = create<RemoteDownloadsState>((set, get) => ({
     try {
       const data = await api<{ ok: boolean; jobs: RemoteDownloadJob[] }>(
         `/api/remote-downloads?workspace_id=${workspaceId}`,
+        { headers: BACKGROUND_HEADERS },
       );
       set({ jobs: data.jobs });
       const hasActive = data.jobs.some((j) => ACTIVE_REMOTE_STATUSES.has(j.status));

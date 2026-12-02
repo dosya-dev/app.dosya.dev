@@ -2,11 +2,11 @@ import { cancelAll } from './upload-runner';
 import { useUploads } from '@/stores/uploads';
 import { clearShareDefaultsCache } from './share-defaults';
 import { clearAllRecents } from './search/recent';
-import { API_BASE } from '@/api/client';
 import { broadcastLogout } from './session-expiry';
 import { teardownPersonas } from './personas-device/teardown';
 import { wipePersonasDevice } from './personas-device/wipe';
 import { useSession } from '@/stores/session';
+import { clearPendingSignOut, markPendingSignOut, requestServerSignOut } from './pending-sign-out';
 
 // The last signed-in user this tab saw, so a session that expired (user already
 // cleared by the 401) still has its personas key removed.
@@ -24,6 +24,12 @@ useSession.subscribe((s) => {
  * happens, even if the server call fails: the client state is already
  * destroyed, so staying logged-in-looking would be worse.
  *
+ * A server call that fails is NOT forgotten, though. Only the server can end
+ * the session (the cookie is httpOnly), so the request is tried twice and, if
+ * it still has not been confirmed, a marker is left for pending-sign-out.ts to
+ * finish the sign-out on the next load or when the network returns. Without
+ * it a sign-out made offline left the session alive behind a login page.
+ *
  * `to` is required, and deliberately so. Making it optional on
  * logoutAndRedirect instead would have been a quieter change and a worse one:
  * that function is passed by reference as a click handler (MaintenanceScreen's
@@ -33,11 +39,8 @@ useSession.subscribe((s) => {
  */
 export async function logoutAndRedirectTo(to: string): Promise<void> {
   const wiped = clearClientSession();
-  try {
-    await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'include' });
-  } catch {
-    // best-effort - cookie invalidation can fail offline; redirect regardless
-  }
+  if ((await requestServerSignOut()) || (await requestServerSignOut())) clearPendingSignOut();
+  else markPendingSignOut();
   await wiped;
   // After the server call, so the other tabs' /api/me check sees the cookie gone.
   broadcastLogout();

@@ -14,6 +14,7 @@ import { resolveTurnstileToken, turnstileFailureMessage, isTurnstileRejection } 
 import { LegalNotice } from '@/components/legal-notice';
 import { pendingPostAuthPath } from '@/lib/redemption-claim';
 import { consumePostAuthPath } from '@/lib/post-auth-path';
+import { clearPendingSignOut, finishPendingSignOut } from '@/lib/pending-sign-out';
 import { passkeySignInError, signInWithPasskey } from '@/lib/passkey-sign-in';
 import { Logo } from "@/components/brand/logo";
 import { useT } from '@/lib/i18n';
@@ -26,6 +27,17 @@ const PROVIDER_LABELS = {
   google: 'sign-in.label.google',
   apple: 'sign-in.label.apple',
 } as const;
+
+/**
+ * Leaves for Google or Apple. A sign-out this browser still owes the server is
+ * finished first, so it cannot end the session the provider is about to open.
+ */
+function leaveForProvider(url: string): void {
+  void finishPendingSignOut().finally(() => {
+    clearPendingSignOut();
+    window.location.href = url;
+  });
+}
 
 function oauthErrorMessage(code: string | null, t: T): string {
   if (!code) return '';
@@ -109,6 +121,8 @@ export default function LoginPage() {
       // second attempt after a wrong password fails verification instead.
       turnstileRef.current?.reset();
       if (res.ok && data.ok) {
+        // This session is new; it is not the one a failed sign-out still owes.
+        clearPendingSignOut();
         navigate(pendingPostAuthPath() ?? consumePostAuthPath() ?? data.redirect ?? '/');
       } else if (isTurnstileRejection(data)) {
         setError(turnstileFailureMessage(turnstileRef.current));
@@ -127,6 +141,7 @@ export default function LoginPage() {
     setPasskeyBusy(true);
     const result = await signInWithPasskey();
     if (result.status === 'ok') {
+      clearPendingSignOut();
       navigate(pendingPostAuthPath() ?? consumePostAuthPath() ?? result.data.redirect ?? '/');
     } else {
       setError(passkeySignInError(result, t));
@@ -134,9 +149,9 @@ export default function LoginPage() {
     setPasskeyBusy(false);
   };
 
-  const handleGoogle = () => { try { localStorage.setItem('dosya_last_login_method', 'google'); } catch { /* */ } window.location.href = `${API_BASE}/api/auth/google`; };
+  const handleGoogle = () => { try { localStorage.setItem('dosya_last_login_method', 'google'); } catch { /* */ } leaveForProvider(`${API_BASE}/api/auth/google`); };
   const handleGithub = () => { try { localStorage.setItem('dosya_last_login_method', 'github'); } catch { /* */ } window.location.href = `${API_BASE}/api/auth/github`; };
-  const handleApple = () => { try { localStorage.setItem('dosya_last_login_method', 'apple'); } catch { /* */ } window.location.href = `${API_BASE}/api/auth/apple`; };
+  const handleApple = () => { try { localStorage.setItem('dosya_last_login_method', 'apple'); } catch { /* */ } leaveForProvider(`${API_BASE}/api/auth/apple`); };
 
   const lastUsedBadge = (
     <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold px-2 py-0.5 leading-none whitespace-nowrap z-10">

@@ -26,7 +26,7 @@ export function WebIntegrations() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6">
       <div className="mb-6">
-        <h1 className="text-lg font-semibold">Integrations</h1>
+        <p className="text-lg font-semibold">Integrations</p>
         <p className="mt-0.5 text-sm text-(--demo-muted-fg)">Connect external tools and apps to your dosya workspace.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

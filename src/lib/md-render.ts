@@ -49,7 +49,17 @@ export function renderMarkdown(src: string): string {
     FORBID_ATTR: ["style", "class", "id", "name", "srcset", "formaction", "action"],
     ALLOW_DATA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
-  });
+  }) as DocumentFragment | null;
+
+  // DOMPurify answers null instead of a fragment when its parse yields no
+  // body, which some inputs do (an XML file opened in the Markdown preview,
+  // Sentry dosya-web 164931644): the render crashed the editor page. The
+  // source shown as plain text is the safe answer.
+  if (!fragment) {
+    const pre = document.createElement("pre");
+    pre.textContent = src;
+    return pre.outerHTML;
+  }
 
   for (const a of fragment.querySelectorAll("a")) {
     if (isPreviewLink(a.getAttribute("href"))) {

@@ -29,42 +29,39 @@ describe('RatingCard', () => {
     expect(stars()[0].getAttribute('aria-checked')).toBe('true');
   });
 
-  it('keeps Send disabled until stars and solved are chosen, and caps the comment at 500', async () => {
+  it('asks with stars and Skip only; picking stars opens solved, note and Send', async () => {
     const onRate = vi.fn(async () => {});
-    await mount({ onRate });
-    const send = () => Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === 'Send')!;
-    expect(send().disabled).toBe(true);
+    const onSkip = vi.fn();
+    await mount({ onRate, onSkip });
+    const btn = (txt: string) => Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === txt);
+    expect(container!.querySelector('textarea')).toBeNull();
+    expect(btn('Send')).toBeUndefined();
+    btn('Skip')!.click();
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    await act(async () => { stars()[3].click(); });
     expect(container!.querySelector('textarea')!.maxLength).toBe(500);
+    expect(btn('Send')!.disabled).toBe(true);
+    await act(async () => { btn('Yes')!.click(); });
+    expect(btn('Send')!.disabled).toBe(false);
+    await act(async () => { btn('Send')!.click(); });
+    expect(onRate).toHaveBeenCalledWith(4, true, '');
   });
 
-  it('keeps a saved rating editable inside the window: thanks line, prefilled choices, Send once something changed', async () => {
-    const onRate = vi.fn(async () => {});
-    await mount({ rating: { stars: 3, solved: false, comment: 'ok', created_at: 1 }, onRate });
-    expect(container!.textContent).toContain('Thanks for your feedback');
-    expect(stars().every((s) => s.tagName === 'BUTTON')).toBe(true);
-    expect(stars()[2].getAttribute('aria-checked')).toBe('true');
-    const pill = (txt: string) => Array.from(container!.querySelectorAll('button')).find((b) => b.textContent === txt)!;
-    expect(pill('No').getAttribute('aria-pressed')).toBe('true');
-    expect(container!.querySelector('textarea')!.value).toBe('ok');
-    const send = () => pill('Send');
-    expect(send().disabled).toBe(true);
-    await act(async () => { stars()[4].click(); });
-    expect(send().disabled).toBe(false);
-    await act(async () => { send().click(); });
-    expect(onRate).toHaveBeenCalledWith(5, false, 'ok');
+  it('has no Skip without onSkip', async () => {
+    await mount({});
+    expect(Array.from(container!.querySelectorAll('button')).some((b) => b.textContent === 'Skip')).toBe(false);
   });
 
-  it('shows a saved rating read-only once the window has closed', async () => {
-    await mount({ rating: { stars: 3, solved: false, comment: 'ok', created_at: 1 }, closed: true });
+  it('shows a saved rating as a short read-only thanks line', async () => {
+    await mount({ rating: { stars: 3, solved: false, comment: 'ok', created_at: 1 } });
     expect(container!.textContent).toContain('Thanks for your feedback');
     expect(container!.textContent).toContain('Not solved');
     expect(container!.querySelector('textarea')).toBeNull();
-    expect(stars().every((s) => s.tagName !== 'BUTTON')).toBe(true);
+    expect(container!.querySelector('[aria-label="3 of 5 stars"]')!.tagName).not.toBe('BUTTON');
   });
 
-  it('is read-only when the rating window has closed', async () => {
+  it('shows nothing for an unrated conversation once the window has closed', async () => {
     await mount({ closed: true });
-    expect(container!.querySelector('textarea')).toBeNull();
-    expect(Array.from(container!.querySelectorAll('button')).some((b) => b.textContent === 'Send')).toBe(false);
+    expect(container!.innerHTML).toBe('');
   });
 });

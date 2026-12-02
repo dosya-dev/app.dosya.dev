@@ -3,6 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import WebDemo from './WebDemo';
 
+// SharedView's title. The demo mockups emit no h1/h2/h3 (one <main> per marketing page), so it is a styled <p>.
+const SHARED_TITLE = 'p.mb-1.text-xl';
+
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -99,12 +102,12 @@ describe('initialView re-sync on the same mounted instance', () => {
 
   it('switches the rendered view when initialView changes on a re-render, not just at mount', () => {
     render(<WebDemo initialView="shared" />);
-    expect(container!.querySelector('h1')!.textContent).toBe('Shared');
+    expect(container!.querySelector(SHARED_TITLE)!.textContent).toBe('Shared');
     expect(container!.textContent).not.toContain('A separate, extra-protected space');
 
     rerender(<WebDemo initialView="vault" />);
     expect(container!.textContent).toContain('A separate, extra-protected space for your most sensitive files.');
-    expect(container!.querySelector('h1')).toBeNull(); // Vault is a Placeholder, not SharedView's <h1>
+    expect(container!.querySelector(SHARED_TITLE)).toBeNull(); // Vault is a Placeholder, not SharedView's title
 
     rerender(<WebDemo initialView="integrations" />);
     expect(container!.textContent).not.toContain('A separate, extra-protected space');
@@ -134,10 +137,10 @@ describe('initialView re-sync on the same mounted instance', () => {
     const sharedBtn = Array.from(container!.querySelectorAll('button'))
       .find((b) => b.textContent?.trim() === 'Shared')!;
     act(() => { sharedBtn.click(); });
-    expect(container!.querySelector('h1')!.textContent).toBe('Shared');
+    expect(container!.querySelector(SHARED_TITLE)!.textContent).toBe('Shared');
     // Re-rendering with no initialView at all (as every marketing call site
     // does) must not reset the user's own navigation.
     rerender(<WebDemo />);
-    expect(container!.querySelector('h1')!.textContent).toBe('Shared');
+    expect(container!.querySelector(SHARED_TITLE)!.textContent).toBe('Shared');
   });
 });

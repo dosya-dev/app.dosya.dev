@@ -5,6 +5,7 @@ import { useUploads } from '@/stores/uploads';
 import { createScheduler } from '@/lib/upload-scheduler';
 import { getUserConcurrency, effectiveConcurrency } from '@/lib/upload-concurrency';
 import type { UploadInput, UploadItem } from '@/lib/upload-types';
+import { createAutoShareBatcher } from '@/lib/auto-share';
 
 // File bytes live only here - never in the store or localStorage.
 const fileMap = new Map<string, File>();
@@ -140,8 +141,17 @@ const getItem = (id: string): UploadItem | undefined => store().items.find((x) =
 function markComplete(id: string, patch: Partial<UploadItem>): void {
   store().patchItem(id, { status: 'complete', progress: 100, ...patch });
   window.dispatchEvent(new Event('dosya:upload-complete'));
-  void enrolInGroup(getItem(id));
+  const item = getItem(id);
+  void enrolInGroup(item);
+  // The workspace makes a share link for each uploaded file (init said so,
+  // see lib/auto-share.ts). Best-effort: the file is stored either way.
+  if (item?.auto_share && item.fileId) void autoShare.add(item.fileId, item.fileName, item.auto_share_days);
 }
+
+/** One summary toast per batch of auto share links, raised once the queue is quiet. */
+const autoShare = createAutoShareBatcher({
+  isBusy: () => store().items.some((i) => i.status === 'queued' || i.status === 'uploading'),
+});
 
 /**
  * Uploads started from a group view still land in a real folder - a group is a
@@ -378,7 +388,7 @@ async function runOne(id: string): Promise<void> {
     } else {
       const init = await initSession(item);
       if (bailIfCanceled(id)) return;
-      store().patchItem(id, { session_id: init.session_id });
+      store().patchItem(id, { session_id: init.session_id, auto_share: init.auto_share_link === true, auto_share_days: typeof init.auto_share_expires_in_days === 'number' ? init.auto_share_expires_in_days : undefined });
       if (init.resumable) {
         await uploadParts(id, file, init.session_id, init.resumable.part_size, init.resumable.total_parts);
       } else {

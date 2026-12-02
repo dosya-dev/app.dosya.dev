@@ -63,6 +63,18 @@ describe("renderMarkdown", () => {
     expect(srcs).toEqual(["https://x.test/a.png", "data:image/png;base64,AAAA"]);
   });
 
+  // Strix 2026-12-01 F41: a <frameset> makes the browser parse a frameset
+  // document with no body, and DOMPurify's RETURN_DOM_FRAGMENT then hands
+  // back null - the querySelectorAll after it threw and crashed the editor.
+  // The source is shown as inert text instead (eb03592953).
+  it("renders a frameset document as inert text instead of throwing", () => {
+    expect(() => renderMarkdown("<frameset><frame src=\"https://x.test\"></frameset>")).not.toThrow();
+    const el = dom("<frameset><frame src=\"https://x.test\"></frameset>");
+    expect(el.querySelector("frameset, frame")).toBeNull();
+    expect(el.textContent).toContain("<frameset>");
+    expect(() => renderMarkdown("<frameset rows=\"*\"></frameset>\n\n# after")).not.toThrow();
+  });
+
   it("refuses forms, iframes and svg", () => {
     const el = dom('<form action="https://x.test"><input name="p"></form><iframe src="https://x.test"></iframe><svg><script>x</script></svg>');
     expect(el.querySelector("form, iframe, svg, input:not([type=checkbox])")).toBeNull();

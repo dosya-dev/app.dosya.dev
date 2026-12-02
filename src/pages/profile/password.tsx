@@ -52,6 +52,8 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
   const [disableModal, setDisableModal] = useState(false);
   const [regenModal, setRegenModal] = useState(false);
   const [enablingEmail, setEnablingEmail] = useState(false);
+  const [emailModal, setEmailModal] = useState(false);
+  const [emailPw, setEmailPw] = useState('');
 
   // "Also sign out apps and API keys": PUT /api/me/password revokes every key
   // unless told `revoke_api_keys: false` (bug bounty 2026-11, report 08), so
@@ -110,10 +112,13 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
   };
   const passwordVerb = hasPassword ? t('profile.label.changePassword') : t('profile.label.setAPassword');
 
+  // The route has required the password since 2026-07 (M2) but this button
+  // never sent one, so it always failed. It now asks first.
   const enableEmail = async () => {
+    if (!emailPw) { toast.error(t('common.error.passwordRequired'), t('profile.error.enterYourCurrentPasswordToContinue')); return; }
     setEnablingEmail(true);
-    const res = await req('/api/me/2fa/enable-email', { method: 'POST' });
-    if (res.ok) { toast.success(t('profile.feedback.enabled'), t('profile.feedback.emailTwoFactorAuthenticationIsNowOn')); onTfaChanged(); } else toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.emailTwoFactorAuthenticationCouldNotBeEnabled'));
+    const res = await req('/api/me/2fa/enable-email', { method: 'POST', body: JSON.stringify({ password: emailPw }) });
+    if (res.ok) { toast.success(t('profile.feedback.enabled'), t('profile.feedback.emailTwoFactorAuthenticationIsNowOn')); setEmailModal(false); setEmailPw(''); onTfaChanged(); } else toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.emailTwoFactorAuthenticationCouldNotBeEnabled'));
     setEnablingEmail(false);
   };
 
@@ -159,15 +164,15 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
                 <Button variant="outline" size="sm" className="text-xs" onClick={() => setDisableModal(true)} disabled={!hasPassword}>{t('profile.action.disable')}</Button>
               </div>
             ) : !hasPassword ? (
-              // Enrolling needs no password but disabling verifies one, so without a
-              // password this is a one-way door. Block the door, don't just warn later.
+              // Enrolling and disabling both verify the password, so an account
+              // without one (OAuth sign-up) has to set it first.
               <p className="text-[11px] text-muted-foreground max-w-[16rem] text-end">
                 {t('profile.description.setYourPasswordFirstAboveTurning2faOffLaterRequires')}
               </p>
             ) : (
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" className="text-xs" onClick={enableEmail} disabled={enablingEmail}>
-                  {enablingEmail ? <Loader2 className="size-3 animate-spin me-1" /> : null} {t('profile.action.enableEmail2fa')}
+                <Button variant="outline" size="sm" className="text-xs" onClick={() => setEmailModal(true)} disabled={enablingEmail}>
+                  {t('profile.action.enableEmail2fa')}
                 </Button>
                 <Button variant="outline" size="sm" className="text-xs gap-1" onClick={() => setTotpModal(true)}>
                   <Smartphone className="size-3" /> {t('profile.action.enableAuthenticator')}
@@ -225,6 +230,20 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
         </DialogContent>
       </Dialog>
 
+      <Dialog open={emailModal} onOpenChange={(v) => { setEmailModal(v); if (!v) setEmailPw(''); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{t('profile.heading.confirmYourPassword')}</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToConfirm')}</p>
+          <Input type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={emailPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmailPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && enableEmail()} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailModal(false)}>{t('common.cancel')}</Button>
+            <Button onClick={enableEmail} disabled={enablingEmail || !emailPw}>
+              {enablingEmail ? <Loader2 className="size-4 animate-spin me-1.5" /> : null} {t('profile.action.enableEmail2fa')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <TotpSetupModal open={totpModal} onOpenChange={setTotpModal} onEnabled={onTfaChanged} />
       <DisableTfaModal open={disableModal} onOpenChange={setDisableModal} onDisabled={onTfaChanged} />
       <RegenCodesModal open={regenModal} onOpenChange={setRegenModal} onDone={onTfaChanged} />
@@ -275,15 +294,26 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
   const [verifying, setVerifying] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  // The API asks for the password on both setup and verify, so a borrowed
+  // session cannot enrol its own authenticator. It is held here only while
+  // the dialog is open and cleared on close.
+  const [pw, setPw] = useState('');
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
-    if (!open) { setSecret(''); setUri(''); setCode(''); setCodes(null); return; }
-    (async () => {
-      const res = await req<{ ok: boolean; secret?: string; uri?: string; error?: string }>('/api/me/2fa/setup-totp', { method: 'POST' });
-      if (res.ok && res.secret && res.uri) { setSecret(res.secret); setUri(res.uri); }
-      else toast.error(t('profile.error.setupFailed'), res.error ?? t('profile.error.authenticatorSetupCouldNotBeStarted'));
-    })();
+    if (!open) { setSecret(''); setUri(''); setCode(''); setCodes(null); setPw(''); }
   }, [open]);
+
+  const start = async () => {
+    if (!pw) { toast.error(t('common.error.passwordRequired'), t('profile.error.enterYourCurrentPasswordToContinue')); return; }
+    setStarting(true);
+    const res = await req<{ ok: boolean; secret?: string; uri?: string; error?: string }>('/api/me/2fa/setup-totp', {
+      method: 'POST', body: JSON.stringify({ password: pw }),
+    });
+    if (res.ok && res.secret && res.uri) { setSecret(res.secret); setUri(res.uri); }
+    else toast.error(t('profile.error.setupFailed'), res.error ?? t('profile.error.authenticatorSetupCouldNotBeStarted'));
+    setStarting(false);
+  };
 
   // The otpauth:// URI embeds the raw TOTP shared secret, so the QR must be
   // rendered on-device - never sent to a third-party image service. Error
@@ -326,9 +356,9 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
     if (code.length !== 6) return;
     setVerifying(true);
     const res = await req<{ ok: boolean; recovery_codes?: string[]; error?: string }>('/api/me/2fa/verify-totp', {
-      method: 'POST', body: JSON.stringify({ code }),
+      method: 'POST', body: JSON.stringify({ code, password: pw }),
     });
-    if (res.ok && res.recovery_codes) { setCodes(res.recovery_codes); onEnabled(); }
+    if (res.ok && res.recovery_codes) { setCodes(res.recovery_codes); setPw(''); onEnabled(); }
     else toast.error(t('common.error.verificationFailed'), res.error ?? t('profile.error.theCodeCouldNotBeVerified'));
     setVerifying(false);
   };
@@ -341,6 +371,17 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
           <>
             <RecoveryCodes codes={codes} />
             <DialogFooter><Button onClick={() => onOpenChange(false)}>{t('common.done')}</Button></DialogFooter>
+          </>
+        ) : !secret ? (
+          <>
+            <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToConfirm')}</p>
+            <Input type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && start()} />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+              <Button onClick={start} disabled={starting || !pw}>
+                {starting ? <Loader2 className="size-4 animate-spin me-1.5" /> : null} {t('common.continue')}
+              </Button>
+            </DialogFooter>
           </>
         ) : (
           <>

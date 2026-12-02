@@ -15,6 +15,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Trash2, Zap } from 'lucide-react';
+import { ExitReasonStep, type ExitReasonAnswer } from '@/components/feedback/exit-reason-step';
+import { sendExitReason } from '@/api/feedback';
 import { DeleteAccountNowDialog } from '@/components/delete-account-now-dialog';
 import { sectionPath, type ProfileContext } from './shared';
 
@@ -39,7 +41,8 @@ export function DeleteAccountSection({ user }: Partial<ProfileContext> = {}) {
   const t = useT();
   const [preview, setPreview] = useState<DeletePreview | null>(null);
   const [nowOpen, setNowOpen] = useState(false);
-  const [step, setStep] = useState<'idle' | 'code'>('idle');
+  const [step, setStep] = useState<'idle' | 'reason' | 'code'>('idle');
+  const [exit, setExit] = useState<ExitReasonAnswer | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,7 @@ export function DeleteAccountSection({ user }: Partial<ProfileContext> = {}) {
       });
       setScheduledFor(res.deletion_scheduled_for);
       setStep('idle');
+      try { if (exit) sendExitReason({ context: 'delete_account', ...exit }); } catch { /* optional */ }
       // The server signed out every OTHER device and kept this session, so
       // the person lands on the scheduled state with "Cancel deletion" and
       // "Delete immediately" right in front of them. Signing them out here
@@ -181,6 +185,15 @@ export function DeleteAccountSection({ user }: Partial<ProfileContext> = {}) {
                   onDeleted={deletedNow}
                 />
               </div>
+            ) : step === 'reason' ? (
+              <div data-testid="delete-reason-step">
+                <ExitReasonStep
+                  continueLabel={t('feedback.action.continue')}
+                  busy={busy}
+                  onCancel={() => { setError(null); setExit(null); setStep('idle'); }}
+                  onContinue={(answer) => { setExit(answer); void requestCode(); }}
+                />
+              </div>
             ) : step === 'code' ? (
               <div data-testid="delete-code-step">
                 <p className="text-sm font-medium">{t('profile.label.enterYourCode')}</p>
@@ -239,7 +252,7 @@ export function DeleteAccountSection({ user }: Partial<ProfileContext> = {}) {
                 </div>
                 <Button
                   variant="destructive" size="sm" className="text-xs shrink-0"
-                  onClick={requestCode}
+                  onClick={() => { setError(null); setExit(null); setStep('reason'); }}
                   disabled={blockers.length > 0 || busy}
                   data-testid="start-delete"
                 >

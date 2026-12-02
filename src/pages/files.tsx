@@ -2560,6 +2560,7 @@ export default function FilesPage() {
       {viewerFile && (
         <FileViewer
           file={viewerFile}
+          unlockToken={unlockedFiles.get(viewerFile.id) ?? null}
           files={files}
           workspaceId={wsId}
           initialTab={viewerFile.id === viewerIntent.current.fileId ? viewerIntent.current.tab ?? undefined : undefined}

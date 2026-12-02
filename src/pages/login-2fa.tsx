@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Lock, Loader2, ArrowLeft } from 'lucide-react';
 import { pendingPostAuthPath } from '@/lib/redemption-claim';
 import { consumePostAuthPath } from '@/lib/post-auth-path';
+import { clearPendingSignOut } from '@/lib/pending-sign-out';
 import { useT } from '@/lib/i18n';
 
 export default function Login2faPage() {
@@ -30,6 +31,7 @@ export default function Login2faPage() {
         body: JSON.stringify(showRecovery ? { code: value, is_recovery: true } : { code: value }),
       });
       if (res.ok) {
+        clearPendingSignOut();
         navigate(pendingPostAuthPath() ?? consumePostAuthPath() ?? res.redirect ?? '/');
       } else {
         setError(res.error ?? t('common.error.verificationFailed'));

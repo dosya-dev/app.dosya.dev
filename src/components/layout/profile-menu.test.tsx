@@ -13,6 +13,9 @@ vi.mock('@/lib/logout', () => ({ logoutAndRedirect: () => logoutMock() }));
 const openReportMock = vi.fn();
 vi.mock('@/stores/report-problem', () => ({ openReport: (...args: unknown[]) => openReportMock(...args) }));
 
+const openFeedbackMock = vi.fn();
+vi.mock('@/stores/feedback', () => ({ openFeedback: (...args: unknown[]) => openFeedbackMock(...args) }));
+
 const { ProfileMenu } = await import('./profile-menu');
 const { useSession } = await import('@/stores/session');
 const { useWorkspace } = await import('@/stores/workspace');
@@ -51,6 +54,7 @@ afterEach(() => {
   apiMock.mockReset();
   logoutMock.mockReset();
   openReportMock.mockReset();
+  openFeedbackMock.mockReset();
   document.documentElement.classList.remove('dark');
   localStorage.clear();
 });
@@ -60,7 +64,7 @@ async function flush(ticks = 20) {
   await new Promise((r) => setTimeout(r, 0));
 }
 
-async function mount(opts: { user?: typeof USER | null; workspaces?: SessionWorkspace[] | null } = {}) {
+async function mount(opts: { user?: (typeof USER & { features?: { support_chat: boolean; feedback: boolean } }) | null; workspaces?: SessionWorkspace[] | null } = {}) {
   useSession.setState({ user: opts.user === undefined ? USER : opts.user, workspaces: opts.workspaces === undefined ? [WS] : opts.workspaces });
   useWorkspace.setState({ activeId: 'ws_1' });
   apiMock.mockResolvedValue({ ok: true });
@@ -87,6 +91,20 @@ const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"
 const item = (text: string) => items().find((el) => el.textContent?.trim().startsWith(text)) ?? null;
 
 describe('ProfileMenu', () => {
+  it('Send feedback opens the feedback dialog', async () => {
+    await mount();
+    await open();
+    await click(item('Send feedback'));
+    expect(openFeedbackMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('menu item hidden when features.feedback false', async () => {
+    await mount({ user: { ...USER, features: { support_chat: false, feedback: false } } });
+    await open();
+    expect(item('Report a bug')).toBeTruthy();
+    expect(item('Send feedback')).toBeNull();
+  });
+
   it('shows who you are, your plan and your account storage in the header card', async () => {
     await mount();
     await open();

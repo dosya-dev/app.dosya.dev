@@ -22,6 +22,7 @@ import { LegalLinks, LegalNotice } from '@/components/legal-notice';
 import { Logo } from "@/components/brand/logo";
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
+import { computeDeviceSignal } from '@/lib/device-signal';
 
 export default function SignUpPage() {
   useEffect(() => { consumeAcquisition(import.meta.env.VITE_ACQUISITION_MEASUREMENT_ENABLED === 'true'); }, []);
@@ -87,7 +88,10 @@ export default function SignUpPage() {
     setLoading(true);
     try {
       const ref = searchParams.get('ref') ?? sessionStorage.getItem('dosya_ref') ?? undefined;
-      const challengeToken = await resolveTurnstileToken(turnstileRef.current);
+      const [challengeToken, deviceId] = await Promise.all([
+        resolveTurnstileToken(turnstileRef.current),
+        computeDeviceSignal(),
+      ]);
       const res = await fetch(`${API_BASE}/api/auth/signup`, {
         method: 'POST',
         credentials: 'include',
@@ -99,7 +103,12 @@ export default function SignUpPage() {
         // user row. Submitting is gated on the checkbox above, so this is
         // always true by the time we get here - it is sent explicitly rather
         // than assumed server-side so the acceptance is the client's claim.
-        body: JSON.stringify({ name, email, password, terms: true, ...(ref ? { ref } : {}) }),
+        // `device_id` feeds the sign-up cooldown (lib/device-signal.ts).
+        body: JSON.stringify({
+          name, email, password, terms: true,
+          ...(ref ? { ref } : {}),
+          ...(deviceId ? { device_id: deviceId } : {}),
+        }),
       });
       const data = await res.json();
       // Single-use token: reset on every outcome, not just failures, or a

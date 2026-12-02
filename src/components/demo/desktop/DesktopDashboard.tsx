@@ -152,7 +152,7 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
   return (
     <div className="rounded-xl border border-(--demo-border) p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-(--demo-fg)">{title}</h2>
+        <p className="text-sm font-semibold text-(--demo-fg)">{title}</p>
         {action}
       </div>
       {children}

@@ -107,7 +107,7 @@ export function titleForPath(pathname: string): string {
   if (pathname.startsWith('/file-requests/')) return t('common.heading.fileRequest');
   if (pathname.startsWith('/personas/')) return t('common.label.personas');
   if (pathname.startsWith('/integrations')) return t('common.heading.integrations');
-  if (pathname.startsWith('/editor/')) return t('common.heading.editor');
+  if (pathname.startsWith('/editor/') || pathname.startsWith('/office/')) return t('common.heading.editor');
   if (pathname.startsWith('/family/join/')) return t('common.heading.familyInvitation');
   if (pathname.startsWith('/save/')) return t('common.action.saveToDosya');
   return '';
@@ -118,7 +118,7 @@ export function iconForPath(pathname: string): LucideIcon | null {
   if (pathname.startsWith('/file-requests/')) return Inbox;
   if (pathname.startsWith('/personas/')) return ScanFace;
   if (pathname.startsWith('/integrations')) return Plug;
-  if (pathname.startsWith('/editor/')) return FileText;
+  if (pathname.startsWith('/editor/') || pathname.startsWith('/office/')) return FileText;
   return null;
 }
 

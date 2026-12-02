@@ -15,6 +15,7 @@ import { DecodedPreview } from '@/components/decoded-preview';
 import { ArchiveViewer } from '@/components/archive-viewer/archive-viewer';
 import { toast } from '@/lib/toast';
 import { openReport } from '@/stores/report-problem';
+import { OpenInOffice } from '@/components/open-in-office';
 import { lazyChunk } from '@/lib/chunk-reload';
 import { decodeTextBytes, isTextReadable, langFromExtension, looksBinary } from '@/lib/text-detect';
 import { previewKindFor } from '@/lib/preview-formats.generated';
@@ -73,6 +74,8 @@ export interface FileViewerActions {
 }
 
 interface FileViewerProps {
+  /** Unlock token for a full_lock file; its version list is refused without it. */
+  unlockToken?: string | null;
   file: FileItem;
   files: FileItem[];
   workspaceId: string;
@@ -164,7 +167,7 @@ function applyEditorTheme(container: HTMLElement, attempt = 0): void {
 
 // ── Component ─────────────────────────────────────────────
 
-export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRefresh, actions, initialTab, initialAnchor, initialCommentId, onEditText }: FileViewerProps) {
+export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRefresh, actions, initialTab, initialAnchor, initialCommentId, onEditText, unlockToken }: FileViewerProps) {
   const t = useT();
   const [versions, setVersions] = useState<Version[]>([]);
   const [activeVersion, setActiveVersion] = useState(-1);
@@ -228,7 +231,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     const forId = file.id;
     try {
       const data = await api<{ ok: boolean; current_version: number; versions: Version[] }>(
-        `/api/files/${file.id}/versions`
+        `/api/files/${file.id}/versions${unlockToken ? `?ut=${encodeURIComponent(unlockToken)}` : ''}`
       );
       // A slow response for the previous file must not repaint this one.
       if (currentFileIdRef.current !== forId) return;
@@ -242,7 +245,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     } catch {
       if (currentFileIdRef.current === forId) setVersions([]);
     }
-  }, [file.id]);
+  }, [file.id, unlockToken]);
 
   useEffect(() => { loadVersions(); }, [loadVersions]);
 
@@ -611,6 +614,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                 <Pencil className="size-3 text-muted-foreground" /> {t('common.edit')}
               </button>
             )}
+            <OpenInOffice fileId={file.id} fileName={file.name} variant="toolbar" />
             <a href={downloadUrl} download className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')}>
               <Download className="size-4 text-muted-foreground" />
             </a>

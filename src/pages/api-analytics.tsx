@@ -23,6 +23,9 @@ import { shortDateTime } from '@/lib/helpers';
 import { useDir, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 
+/** Protocol names are the same in every language, so only REST is translated. */
+const PROTOCOL_LABELS: Record<string, string | undefined> = { s3: 'S3', webdav: 'WebDAV', sftp: 'SFTP' };
+
 interface ApiKeyOption { id: string; name: string }
 
 const RANGE_TABS: { value: AnalyticsRange; labelKey: MessageKey }[] = [
@@ -281,8 +284,8 @@ export default function ApiAnalyticsPage() {
                             {row.action}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={row.source === 's3' ? 'secondary' : 'outline'} className="text-[10px]">
-                              {row.source === 's3' ? 'S3' : t('api-analytics.status.rest')}
+                            <Badge variant={PROTOCOL_LABELS[row.source] ? 'secondary' : 'outline'} className="text-[10px]">
+                              {PROTOCOL_LABELS[row.source] ?? t('api-analytics.status.rest')}
                             </Badge>
                           </TableCell>
                           <TableCell

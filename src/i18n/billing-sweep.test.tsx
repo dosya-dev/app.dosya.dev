@@ -236,6 +236,7 @@ describe('billing page in Turkish', () => {
     api.mockResolvedValue({ card: null });
     const r = await show(<BillingPage />);
     await clickText(tr['billing.action.cancelSubscription'], 'first');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === tr['feedback.action.skip'])!.click(); });
     expect(text()).toContain(tr['billing.description.youKeepTheOldStorageLimitFor14MoreDaysAsAGracePeriodOnceTheSubscriptionEnds'] ?? tr['billing.description.youKeepTheOldStorageLimitFor14MoreDaysAs']);
     expect(mine(r.leftover())).toEqual([]);
     shown!.unmount(); shown = null;
@@ -243,6 +244,7 @@ describe('billing page in Turkish', () => {
     getBillingStatus.mockResolvedValue(status({ subscription: { status: 'active', current_period_end: trialEnd, has_subscription: true, cancel_at_period_end: false, grace_period_end: null, trial_end: trialEnd }, usage: { used_bytes: 9 * GB, used_label: '9 GB', limit_bytes: 20 * GB, limit_label: '20 GB', pct: 45 }, license_grants: [] }));
     const r2 = await show(<BillingPage />);
     await clickText(tr['billing.action.cancelSubscription'], 'first');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === tr['feedback.action.skip'])!.click(); });
     expect(text()).toContain(tr['billing.heading.cancelYourTrial']);
     expect(mine(r2.leftover())).toEqual([]);
   });
@@ -830,6 +832,7 @@ describe('English text assembled from catalog fragments is unchanged', () => {
     api.mockResolvedValue({ card: null });
     await showEn(<BillingPage />);
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel subscription')!.click(); });
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Skip')!.click(); });
     const dialog = document.querySelector('[role="dialog"]')!;
     const first = [...dialog.querySelectorAll('p')][0];
     expect(first.textContent).toBe(`Your Pro plan and every add-on stay active until ${longEn(1_800_000_000)}. After that you move to Free (5 GB).`);
@@ -842,6 +845,7 @@ describe('English text assembled from catalog fragments is unchanged', () => {
     api.mockResolvedValue({ card: null });
     await showEn(<BillingPage />);
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel subscription')!.click(); });
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Skip')!.click(); });
     const first = [...document.querySelector('[role="dialog"]')!.querySelectorAll('p')][0];
     expect(first.textContent).toBe('Your Pro plan and every add-on stay active until the end of the current period. After that you move to Free (5 GB).');
   });

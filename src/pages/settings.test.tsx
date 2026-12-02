@@ -40,6 +40,9 @@ const settings: WsSettings = {
   session_timeout_minutes: null, download_rate_limit: null, disable_share_links: 0, force_share_password: 0,
   share_max_expiry_days: null, default_share_expiry_days: 30, require_2fa: 0, disable_password_login: 0,
   record_upload_origin: 1,
+  notify_on_upload: 0,
+  auto_share_link: 0,
+  download_tracking: 0,
 };
 
 const wsData: WsData = {

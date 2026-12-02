@@ -30,6 +30,8 @@ import { LoadingEscape } from '@/components/ui/loading-escape';
 import { useT } from '@/lib/i18n';
 import { SupportChatPanel } from '@/components/support-chat/panel';
 import { ReportProblemDialog } from '@/components/support/report-problem-dialog';
+import { FeedbackDialog } from '@/components/feedback/feedback-dialog';
+import { SurveyHost } from '@/components/feedback/survey-host';
 
 /** The pathname of a remembered same-origin path ("/files?folder=x" -> "/files"). */
 function pathOf(path: string): string {
@@ -232,6 +234,8 @@ export function DashboardLayout() {
         <NotificationPoller />
         <DashboardTopbar />
         <ReportProblemDialog />
+        <FeedbackDialog />
+        <SurveyHost />
         <SupportChatPanel />
         {/* Above the scroll container on purpose: a pending deletion must stay
             visible while the user scrolls, not scroll away with the page. */}

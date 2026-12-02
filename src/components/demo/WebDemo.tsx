@@ -72,7 +72,7 @@ function SharedView() {
   const shared = state.files.filter((f) => f.shared);
   return (
     <div className="p-5">
-      <h1 className="mb-1 text-xl font-semibold">Shared</h1>
+      <p className="mb-1 text-xl font-semibold">Shared</p>
       <p className="mb-4 text-sm text-(--demo-muted-fg)">Files you've shared with a public link.</p>
       {shared.length === 0 ? (
         <p className="py-8 text-center text-sm text-(--demo-muted-fg)">Nothing shared yet - open a file and hit Share.</p>

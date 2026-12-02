@@ -322,3 +322,37 @@ describe('initSession', () => {
     expect(body).not.toHaveProperty('region');
   });
 });
+
+// auto_share_link: init says whether this workspace makes a share link for
+// each uploaded file; the row keeps the answer so the runner asks the share
+// door once the file lands (lib/auto-share.ts).
+describe('auto share hint', () => {
+  async function initWith(answer: Record<string, unknown>) {
+    localStorage.clear();
+    useUploads.setState({ items: [] });
+    const realFetch = globalThis.fetch;
+    const RealXhr = globalThis.XMLHttpRequest;
+    // The PUT never leaves: the test is about what init's answer did to the row.
+    globalThis.XMLHttpRequest = class { upload = {}; open() {} setRequestHeader() {} send() {} abort() {} } as unknown as typeof XMLHttpRequest;
+    globalThis.fetch = (async () => ({
+      ok: true, status: 201,
+      json: async () => ({ ok: true, session_id: 'ses_1', upload_url: '/api/upload/ses_1', resumable: null, ...answer }),
+    })) as unknown as typeof fetch;
+    try {
+      enqueue([new File(['x'], 'a.txt')], { workspace_id: 'ws_1', folder_id: null });
+      await vi.waitFor(() => expect(useUploads.getState().items[0]?.session_id).toBe('ses_1'));
+      return useUploads.getState().items[0];
+    } finally {
+      globalThis.fetch = realFetch;
+      globalThis.XMLHttpRequest = RealXhr;
+    }
+  }
+
+  it('keeps auto_share on the row when init offers it', async () => {
+    expect((await initWith({ auto_share_link: true })).auto_share).toBe(true);
+  });
+
+  it('leaves it off when init does not', async () => {
+    expect((await initWith({})).auto_share).toBe(false);
+  });
+});

@@ -8,6 +8,7 @@ import {
   RotateCcw, Loader2, SquarePen,
 } from 'lucide-react';
 import { humanSize, timeAgo, expiryLabel, extOf, isImage, isVideo, isText, isAudio, fileIconSrc, regionLabel, colorFor, isOfficeFile } from '@/lib/helpers';
+import { OpenInOffice } from '@/components/open-in-office';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { OfficePreview } from '@/components/office-preview';
 import { DosyaVideo } from '@dosya-dev/video-player/react';
@@ -74,12 +75,14 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
   const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
   const [revokingLink, setRevokingLink] = useState<string | null>(null);
 
-  const loadVersions = useCallback(async (fileId: string) => {
+  // A full_lock file's history needs the unlock token too (the API refuses
+  // it without `?ut=`, as it does /download and /thumb).
+  const loadVersions = useCallback(async (fileId: string, ut?: string | null) => {
     try {
       const data = await api<{
         ok: boolean; current_version: number;
         versions: Version[];
-      }>(`/api/files/${fileId}/versions`);
+      }>(`/api/files/${fileId}/versions${ut ? `?ut=${encodeURIComponent(ut)}` : ''}`);
       if (data.ok && data.versions && data.versions.length > 1) {
         setVersions(data.versions);
         setCurrentVersion(data.current_version);
@@ -131,7 +134,7 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
       });
       if (res.ok) {
         toast.success(t('common.feedback.restored'), t('common.feedback.restoredToVVersionnumber', { versionNumber }));
-        loadVersions(fileId);
+        loadVersions(fileId, unlockToken);
         onRefresh();
       } else {
         toast.error(t('common.error.restoreFailed'), res.error ?? t('common.error.restoreFailed'));
@@ -153,7 +156,7 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
       });
       if (res.ok && res.unlock_token) {
         setUnlockToken(res.unlock_token);
-        loadVersions(file.id);
+        loadVersions(file.id, res.unlock_token);
       } else {
         setLockError(res.error ?? t('files.error.incorrectPassword'));
         setLockPassword('');
@@ -354,6 +357,7 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
                     <SquarePen className="size-3.5 text-muted-foreground" /> {t('common.label.openInEditor')}
                   </Button>
                 )}
+                <OpenInOffice fileId={file.id} fileName={file.name} variant="panel" />
                 {onShare && (
                   <Button variant="outline" size="sm" className="w-full justify-start gap-2 h-10 text-xs" onClick={() => onShare(file.id, file.name)}>
                     <Share2 className="size-3.5 text-muted-foreground" /> {t('common.action.share')}

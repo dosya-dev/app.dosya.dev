@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { api, API_BASE } from '@/api/client';
 import { onMaintenance, type MaintenanceInfo } from '@/lib/maintenance-signal';
 import { setSentryUser } from '@/lib/sentry';
+import { finishPendingSignOut, hasPendingSignOut } from '@/lib/pending-sign-out';
 
 /**
  * The signed-in user and their workspace list, fetched once at boot.
@@ -28,7 +29,7 @@ export interface SessionUser {
   /** Family plan role (API 0401). Older API builds omit it. */
   family?: { role: 'none' | 'payer' | 'member' } | null;
   /** Feature gates the API turns on per account. Older API builds omit it. */
-  features?: { support_chat: boolean };
+  features?: { support_chat: boolean; feedback?: boolean; office_online?: boolean };
   /** False for an Apple or Google sign-in account that never set a password. */
   has_password?: boolean;
 }
@@ -103,6 +104,10 @@ export const useSession = create<SessionState>((set) => ({
   fetchMe: async () => {
     // A raw fetch rather than api(): the boot gate tells a 401 (signed out)
     // apart from a network failure by the response, and api() throws on both.
+    //
+    // A sign-out this browser still owes the server goes first: otherwise the
+    // session it was meant to end answers this request as signed in.
+    await finishPendingSignOut();
     const res = await fetch(`${API_BASE}/api/me`, { credentials: 'include' });
     let body: unknown = null;
     try {
@@ -111,6 +116,14 @@ export const useSession = create<SessionState>((set) => ({
       body = null;
     }
     const me = body as MeResponse | null;
+    // Still owed (the server keeps refusing the sign-out) and the session
+    // answers: the person signed out, so this browser treats it as gone. A
+    // new sign-in clears the marker.
+    if (res.ok && hasPendingSignOut()) {
+      set({ user: null });
+      setSentryUser(null);
+      return { ok: false, status: 401, json: async () => null };
+    }
     // Crash reports carry the opaque account id (never the email or name);
     // a 401 clears it so a shared machine's next user is not tagged.
     if (res.ok && me?.ok && me.user) {

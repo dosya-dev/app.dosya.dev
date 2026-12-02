@@ -22,6 +22,7 @@ import { humanSize, timeAgo, colorFor, labelFor } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
 import { t as translate, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
+import { linkNeedsPassword } from '@/lib/share-password-policy';
 import type { MessageKey } from '@/i18n/keys';
 
 // ── Types ──────────────────────────────────────────────────
@@ -114,13 +115,19 @@ export default function SharedPage() {
   const [withMeLoading, setWithMeLoading] = useState(true);
   /** False means the account's address is unverified, so the list is empty BY RULE. */
   const [emailVerified, setEmailVerified] = useState(true);
+  /** The workspace requires a password on every share link. A link without
+      one does not open while this is on, so its row says so. */
+  const [forcePassword, setForcePassword] = useState(false);
 
   const load = useCallback(async () => {
     if (!wsId) return;
     setLoadError(null);
     try {
-      const data = await api<{ ok: boolean; links: ShareLink[] }>(`/api/shares?workspace_id=${wsId}`);
-      if (data.ok) setLinks(data.links);
+      const data = await api<{ ok: boolean; links: ShareLink[]; force_share_password?: boolean }>(`/api/shares?workspace_id=${wsId}`);
+      if (data.ok) {
+        setLinks(data.links);
+        setForcePassword(data.force_share_password === true);
+      }
     } catch (err) {
       // Swallowing this rendered the empty state over a 403, so a role
       // without access_shared read "nothing shared yet" instead of the truth.
@@ -256,7 +263,7 @@ export default function SharedPage() {
               </TableHeader>
               <TableBody>
                 {filtered.map((l) => (
-                  <ShareRow key={l.link_id} link={l} onRevoke={() => setRevokeTarget(l)} />
+                  <ShareRow key={l.link_id} link={l} forcePassword={forcePassword} onRevoke={() => setRevokeTarget(l)} />
                 ))}
               </TableBody>
             </Table>
@@ -324,7 +331,7 @@ export default function SharedPage() {
 
 // ── Share Row ──────────────────────────────────────────────
 
-function ShareRow({ link: l, onRevoke }: { link: ShareLink; onRevoke: () => void }) {
+function ShareRow({ link: l, forcePassword, onRevoke }: { link: ShareLink; forcePassword: boolean; onRevoke: () => void }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const navigate = useNavigate();
@@ -369,6 +376,12 @@ function ShareRow({ link: l, onRevoke }: { link: ShareLink; onRevoke: () => void
                 size to report for a subtree - so the whole clause drops out
                 rather than rendering a humanSize(null). */}
             <p className="text-[11px] text-muted-foreground">{sharedText}</p>
+            {linkNeedsPassword(l, forcePassword) && (
+              <p className="text-[11px] font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
+                <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+                {t('shared.label.needsAPasswordToOpen')}
+              </p>
+            )}
           </div>
           {/* How protected this link is, at a glance. Ordered strongest-signal
               first so a narrow column keeps the one that matters most. */}

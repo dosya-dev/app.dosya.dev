@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
+import { ExitReasonStep, type ExitReasonAnswer } from '@/components/feedback/exit-reason-step';
+import { sendExitReason } from '@/api/feedback';
 import { Loader2 } from 'lucide-react';
 
 /** Storage every account keeps on the Free plan. Mirrors the `free` row in D1. */
@@ -22,6 +24,9 @@ export function CancelSubscriptionDialog({ data, onClose, onCancelled }: {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The optional leaving-reason step comes first; its answer is only sent once the cancel has gone through.
+  const [step, setStep] = useState<'reason' | 'confirm'>('reason');
+  const [exit, setExit] = useState<ExitReasonAnswer | null>(null);
 
   const endsOn = data.subscription.current_period_end
     ? formatDateWith(data.subscription.current_period_end, { month: 'long', day: 'numeric', year: 'numeric' }, 'en-US')
@@ -36,13 +41,23 @@ export function CancelSubscriptionDialog({ data, onClose, onCancelled }: {
     setBusy(true);
     setError(null);
     cancelSubscription()
-      .then(() => { onCancelled(); onClose(); })
+      .then(() => {
+        try { if (exit) sendExitReason({ context: trialEnd ? 'cancel_trial' : 'cancel', ...exit }); } catch { /* optional */ }
+        onCancelled(); onClose();
+      })
       .catch((e) => { setError(apiErrorMessage(e)); setBusy(false); });
   };
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent>
+        {step === 'reason' ? (
+          <ExitReasonStep
+            inDialog
+            continueLabel={t('feedback.action.continueToCancel')}
+            onContinue={(answer) => { setExit(answer); setStep('confirm'); }}
+          />
+        ) : (<>
         <DialogHeader>
           <DialogTitle>{trialEndsOn ? t('billing.heading.cancelYourTrial') : t('billing.heading.cancelSubscription')}</DialogTitle>
         </DialogHeader>
@@ -86,6 +101,7 @@ export function CancelSubscriptionDialog({ data, onClose, onCancelled }: {
             {busy ? t('common.status.cancelling') : trialEndsOn ? t('billing.action.cancelTrial') : t('billing.action.cancelSubscription')}
           </Button>
         </DialogFooter>
+        </>)}
       </DialogContent>
     </Dialog>
   );

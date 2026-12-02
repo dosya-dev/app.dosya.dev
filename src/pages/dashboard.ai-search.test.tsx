@@ -52,20 +52,33 @@ const text = () => container!.textContent ?? '';
 const card = () => container!.querySelector('[data-testid="dashboard-ai-search"]');
 
 describe('dashboard AI search card', () => {
-  it('off, for someone who can edit: the description and a Turn on link to Settings', async () => {
+  it('off, for someone who can edit: Off pill, what it finds, the plan allowance and a Turn on link to Settings', async () => {
     await mount();
     expect(card()).toBeTruthy();
     expect(text()).toContain('AI search');
+    expect(text()).toContain('Off');
     expect(text()).toContain('Search inside documents and photos, not just file names.');
-    const turnOn = [...container!.querySelectorAll('a')].find((a) => a.textContent === 'Turn on');
+    expect(text()).toContain('Words inside PDFs and documents');
+    expect(text()).toContain('Text in photos and scans');
+    expect(text()).toContain('What a photo shows: places, objects, scenes');
+    expect(text()).toContain('Your plan: 2,000 images and 1,000 documents');
+    const turnOn = [...container!.querySelectorAll('a')].find((a) => a.textContent === 'Turn on AI search');
     expect(turnOn?.getAttribute('href')).toBe('/settings#section-ai');
     expect(text()).not.toContain('Indexed');
+    expect(text()).not.toContain('Manage');
+  });
+
+  it('off, plan allowance of one: singular forms', async () => {
+    response = { ...OFF, status: { ...STATUS, limits: { ...LIMITS, imagesMax: 1, documentsMax: 1 } } };
+    await mount();
+    expect(text()).toContain('Your plan: 1 image and 1 document');
   });
 
   it('off, for someone who cannot edit: no Turn on link', async () => {
     response = { ...OFF, can_edit: false };
     await mount();
     expect(card()).toBeTruthy();
+    expect(text()).toContain('Words inside PDFs and documents');
     expect(text()).not.toContain('Turn on');
   });
 

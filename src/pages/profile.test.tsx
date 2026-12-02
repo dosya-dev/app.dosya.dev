@@ -11,6 +11,8 @@ vi.mock('@/api/client', async (importOriginal) => {
 
 const { IntegrationsSection, IdentitySection, PasswordSection, DeleteAccountSection } = await import('./profile');
 const { toast } = await import('@/lib/toast');
+const sendExitReason = vi.fn();
+vi.mock('@/api/feedback', () => ({ sendExitReason: (...a: unknown[]) => sendExitReason(...a) }));
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -404,5 +406,99 @@ describe('DeleteAccountSection', () => {
     expect(uncaught).toEqual([]);
     expect(container.querySelector('[data-testid="delete-summary"]')!.textContent)
       .toContain('1 workspace and 1 file');
+  });
+
+  async function renderFlow() {
+    apiMock.mockImplementation((path: string, init?: { method?: string }) => {
+      if (path === '/api/me/delete-preview') {
+        return Promise.resolve({ ok: true, workspaces: [], file_count: 0, total_bytes: 0, blockers: [], window_days: 30, deletion_scheduled_for: null });
+      }
+      if (path === '/api/me' && init?.method === 'DELETE') return Promise.resolve({ ok: true, deletion_scheduled_for: 4_000_000_000 });
+      return Promise.resolve({ ok: true });
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root!.render(<MemoryRouter><DeleteAccountSection /></MemoryRouter>); await Promise.resolve(); });
+  }
+  const btn = (text: string) => [...container!.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+  const tid = <T extends Element>(id: string) => container!.querySelector<T>(`[data-testid="${id}"]`)!;
+  const press = (el: HTMLElement) => act(async () => { el.click(); });
+  async function enterCode() {
+    const input = tid<HTMLInputElement>('delete-code');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '123456');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  const deleteCalls = () => apiMock.mock.calls.filter((c) => c[0] === '/api/me' && c[1]?.method === 'DELETE');
+
+  it('asks for a reason before the code step; Skip goes on and sends nothing', async () => {
+    sendExitReason.mockReset();
+    await renderFlow();
+    await press(tid('start-delete'));
+    expect(container!.textContent).toContain("Before you go, what's the main reason?");
+    expect(tid('delete-code-step')).toBeNull();
+    await press(btn('Skip'));
+    expect(tid('delete-code-step')).not.toBeNull();
+    await enterCode();
+    await press(tid('confirm-delete'));
+    expect(deleteCalls()).toHaveLength(1);
+    expect(sendExitReason).not.toHaveBeenCalled();
+  });
+
+  const requestCalls = () => apiMock.mock.calls.filter((c) => c[0] === '/api/me/delete-request');
+
+  it('Skip and Continue are disabled while the code request is in flight', async () => {
+    await renderFlow();
+    const base = apiMock.getMockImplementation()!;
+    let release!: () => void;
+    apiMock.mockImplementation((path: string, init?: { method?: string }) =>
+      path === '/api/me/delete-request' ? new Promise((r) => { release = () => r({ ok: true }); }) : base(path, init));
+    await press(tid('start-delete'));
+    await press(btn('Skip'));
+    expect(btn('Skip').disabled).toBe(true);
+    expect(btn('Continue').disabled).toBe(true);
+    await press(btn('Skip'));
+    expect(requestCalls()).toHaveLength(1);
+    await act(async () => { release(); });
+    expect(tid('delete-code-step')).not.toBeNull();
+  });
+
+  it('Cancel on the reason step goes back to the start without a code request', async () => {
+    await renderFlow();
+    apiMock.mockClear();
+    await press(tid('start-delete'));
+    expect(tid('delete-reason-step')).not.toBeNull();
+    await press(btn('Cancel'));
+    expect(container!.querySelector('[data-testid="delete-reason-step"]')).toBeNull();
+    expect(tid('start-delete')).not.toBeNull();
+    expect(requestCalls()).toHaveLength(0);
+  });
+
+  it('delete sends reason only after DELETE succeeds', async () => {
+    sendExitReason.mockReset();
+    await renderFlow();
+    await press(tid('start-delete'));
+    await press(btn("I don't use it enough"));
+    await press(btn('Continue'));
+    expect(sendExitReason).not.toHaveBeenCalled();
+    await enterCode();
+    await press(tid('confirm-delete'));
+    expect(deleteCalls()).toHaveLength(1);
+    expect(sendExitReason).toHaveBeenCalledExactlyOnceWith({ context: 'delete_account', reason: 'not_using' });
+  });
+
+  it('does not send the reason when DELETE fails', async () => {
+    sendExitReason.mockReset();
+    await renderFlow();
+    apiMock.mockImplementation((path: string, init?: { method?: string }) =>
+      path === '/api/me' && init?.method === 'DELETE' ? Promise.reject(new Error('bad code')) : Promise.resolve({ ok: true }));
+    await press(tid('start-delete'));
+    await press(btn("I don't use it enough"));
+    await press(btn('Continue'));
+    await enterCode();
+    await press(tid('confirm-delete'));
+    expect(sendExitReason).not.toHaveBeenCalled();
   });
 });

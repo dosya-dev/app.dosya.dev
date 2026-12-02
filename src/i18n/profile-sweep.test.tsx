@@ -208,13 +208,53 @@ describe('password modals in Turkish', () => {
     expect(mine(r.leftover())).toEqual([]);
   });
 
-  it('authenticator setup modal', async () => {
-    apiMock.mockResolvedValue({ ok: true, secret: 'ABCDEF', uri: 'otpauth://totp/x?secret=ABCDEF' });
+  // The API asks for the password before it hands out a secret and again
+  // before it turns TOTP on (bug bounty 2026-11-28, report 10).
+  it('authenticator setup modal asks for the password, then sends it to setup and verify', async () => {
+    apiMock.mockImplementation(async (path: string) => path.endsWith('/setup-totp')
+      ? { ok: true, secret: 'ABCDEF', uri: 'otpauth://totp/x?secret=ABCDEF' }
+      : { ok: true, recovery_codes: ['aaaa-1111'] });
     const r = await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
     await clickText(tr['profile.action.enableAuthenticator']);
     await flush();
     expect(document.body.textContent).toContain(tr['profile.heading.setUpAuthenticatorApp']);
+    expect(document.body.textContent).toContain(tr['profile.description.enterYourPasswordToConfirm']);
+    expect(apiMock).not.toHaveBeenCalled();
     expect(mine(r.leftover())).toEqual([]);
+
+    const setValue = async (el: HTMLInputElement, v: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await setValue(document.querySelector<HTMLInputElement>(`input[placeholder="${tr['profile.placeholder.currentPassword']}"]`)!, 'secret-pass');
+    await clickText(tr['common.continue']);
+    await flush();
+    expect(apiMock).toHaveBeenCalledWith('/api/me/2fa/setup-totp', expect.objectContaining({ body: JSON.stringify({ password: 'secret-pass' }) }));
+    expect(document.body.textContent).toContain('ABCDEF');
+
+    await setValue(document.querySelector<HTMLInputElement>(`input[placeholder="${tr['common.placeholder.6DigitCode']}"]`)!, '123456');
+    await clickText(tr['profile.action.verifyEnable']);
+    await flush();
+    expect(apiMock).toHaveBeenCalledWith('/api/me/2fa/verify-totp', expect.objectContaining({ body: JSON.stringify({ code: '123456', password: 'secret-pass' }) }));
+    expect(document.body.textContent).toContain('aaaa-1111');
+  });
+
+  it('email 2FA asks for the password and sends it', async () => {
+    apiMock.mockResolvedValue({ ok: true, method: 'email' });
+    const r = await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
+    await clickText(tr['profile.action.enableEmail2fa']);
+    expect(document.body.textContent).toContain(tr['profile.heading.confirmYourPassword']);
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(mine(r.leftover())).toEqual([]);
+    const pw = document.querySelector<HTMLInputElement>(`input[placeholder="${tr['profile.placeholder.currentPassword']}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(pw, 'secret-pass');
+      pw.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].filter((b) => b.textContent?.includes(tr['profile.action.enableEmail2fa']));
+    await act(async () => { buttons[0]!.click(); });
+    await flush();
+    expect(apiMock).toHaveBeenCalledWith('/api/me/2fa/enable-email', expect.objectContaining({ body: JSON.stringify({ password: 'secret-pass' }) }));
   });
 
   it('disable and regenerate modals', async () => {

@@ -6,17 +6,17 @@ import {
   INTEGRATIONS, getIntegration, API_HOST, S3_REGION, ZAPIER_INVITE_URL, WORDPRESS_ORG_URL,
   MAC_APP_STORE_URL, MS_STORE_URL, SNAP_STORE_URL, N8N_NODE_PUBLISHED, N8N_PACKAGE_NAME, N8N_EXAMPLES_URL,
   rcloneConfig, webdavUrl, webdavWindowsMount, webdavLinuxMount,
-  sftpConnect, sftpConfig, s3Endpoint, s3Examples, desktopDownload,
-  cliExamples, restExample,
+  sftpConnect, sftpConfig, s3Endpoint, s3Examples, s3BucketAlias, desktopDownload,
+  cliExamples, restExample, badgeSnippet, BADGE_FILES, BADGE_HREF,
 } from './integrations';
 import { ZAPIER_BRAND } from './zapier-brand';
 
 const ctx = { workspaceId: 'ws_abc123', workspaceName: 'My Team', email: 'ada@example.com' };
 
 describe('integrations metadata', () => {
-  it('exposes exactly the nineteen integrations in order', () => {
+  it('exposes exactly the twenty integrations in order', () => {
     expect(INTEGRATIONS.map((i) => i.slug)).toEqual([
-      'rclone', 'webdav', 'sftp', 's3', 'desktop', 'cli', 'rest-api', 'extension', 'zapier', 'n8n', 'lightroom', 'wordpress',
+      'rclone', 'webdav', 'sftp', 's3', 'desktop', 'cli', 'rest-api', 'extension', 'zapier', 'n8n', 'lightroom', 'wordpress', 'badge',
       'google', 'google-takeout', 'onedrive', 'dropbox', 'webhooks', 'remote-download', 'remote-rclone',
     ]);
   });
@@ -318,5 +318,48 @@ describe('snippet builders inject context + use the API host', () => {
     const c = restExample();
     expect(c).toContain('https://api.dosya.dev/api/me');
     expect(c).toContain('Authorization: Bearer dos_your_api_key');
+  });
+});
+
+describe('s3BucketAlias', () => {
+  it('lowercases a workspace id and swaps ws_ for ws-', () => {
+    expect(s3BucketAlias('ws_AbC123dEf456GhI789jKl')).toBe('ws-abc123def456ghi789jkl');
+  });
+  it('has no alias for an id of another shape', () => {
+    expect(s3BucketAlias('ws_abc123')).toBeNull();
+    expect(s3BucketAlias('')).toBeNull();
+  });
+});
+
+describe('website badge', () => {
+  const webPublic = resolve(import.meta.dirname, '../../public/badges');
+  const sitePublic = resolve(import.meta.dirname, '../../../../public/badges');
+
+  it('auto lets the visitor theme pick between the two files', () => {
+    const html = badgeSnippet('auto');
+    expect(html).toContain('<picture>');
+    expect(html).toContain(`srcset="https://dosya.dev/badges/${BADGE_FILES.dark}" media="(prefers-color-scheme: dark)"`);
+    expect(html).toContain(`src="https://dosya.dev/badges/${BADGE_FILES.light}"`);
+  });
+  it('light and dark are one plain image each', () => {
+    expect(badgeSnippet('light')).not.toContain('<picture>');
+    expect(badgeSnippet('light')).toContain(BADGE_FILES.light);
+    expect(badgeSnippet('dark')).toContain(BADGE_FILES.dark);
+    expect(badgeSnippet('dark')).not.toContain(`/${BADGE_FILES.light}"`);
+  });
+  it('every snippet links to dosya.dev, says what it is, and reserves its size', () => {
+    for (const theme of ['auto', 'light', 'dark'] as const) {
+      const html = badgeSnippet(theme);
+      expect(html.startsWith(`<a href="${BADGE_HREF}"`)).toBe(true);
+      expect(html).toContain('alt="Backed up with dosya.dev"');
+      expect(html).toContain('width="213" height="32"');
+    }
+  });
+  it('the files it names exist, and the web preview copy matches the hotlinked one', () => {
+    for (const f of Object.values(BADGE_FILES)) {
+      const site = readFileSync(resolve(sitePublic, f), 'utf8');
+      expect(readFileSync(resolve(webPublic, f), 'utf8')).toBe(site);
+      expect(site).toContain('viewBox="0 0 213 32"');
+    }
   });
 });

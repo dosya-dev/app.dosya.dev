@@ -36,7 +36,8 @@ export default function DuplicatesPage() {
 
   const query = useQuery({
     queryKey: duplicatesQueryKey(wsId),
-    queryFn: () => fetchDuplicates(wsId),
+    // Only the first load is the person's doing; the scan poll is background.
+    queryFn: () => fetchDuplicates(wsId, queryClient.getQueryData(duplicatesQueryKey(wsId)) !== undefined),
     enabled: !!wsId,
     refetchInterval: (q) =>
       ((q.state.data as DuplicatesResponse | undefined)?.scanning.pending ?? 0) > 0

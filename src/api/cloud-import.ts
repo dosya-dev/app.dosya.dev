@@ -1,4 +1,4 @@
-import { api } from '@/api/client';
+import { api, BACKGROUND_HEADERS } from '@/api/client';
 
 export interface CloudProvider { id: string; label: string }
 
@@ -83,8 +83,9 @@ export const createImport = (args: {
     }),
   });
 
+// Only called by the self-polling store (stores/cloud-imports.ts): background.
 export const listJobs = () =>
-  api<{ jobs: CloudJob[] }>('/api/cloud/imports').then((r) => r.jobs);
+  api<{ jobs: CloudJob[] }>('/api/cloud/imports', { headers: BACKGROUND_HEADERS }).then((r) => r.jobs);
 
 export const getJob = (id: string) =>
   api<{

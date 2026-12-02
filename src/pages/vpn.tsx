@@ -42,7 +42,8 @@ export default function VpnPage() {
   const query = useQuery({
     queryKey: VPN_QUERY_KEY,
     queryFn: async () => {
-      const r = await getVpn();
+      // Only the first load is the person's doing; the status poll is background.
+      const r = await getVpn(qc.getQueryData(VPN_QUERY_KEY) !== undefined);
       if (isFailure(r)) throw r;
       return r;
     },

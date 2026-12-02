@@ -314,12 +314,65 @@ describe('support chat store: conversations, sounds and attention', () => {
     fake.frame({ v: 1, type: 'conversation', conversation: conv('c1', { persona: carl, status: 'ended', ended_by: 'user', ended_at: 5 }) });
     expect(useSupportChat.getState().conversation?.status).toBe('ended');
     expect(useSupportChat.getState().messages.map((m) => m.id)).toEqual(['m1']);
+    expect(useSupportChat.getState().justEnded).toBe(true);
+    // Start after an end only clears the screen; the room hears nothing until the first message.
     useSupportChat.getState().startConversation();
-    expect(fake.sent.at(-1)).toEqual({ v: 1, type: 'start' });
+    expect(fake.sent.at(-1)).toEqual({ v: 1, type: 'end' });
+    expect(useSupportChat.getState().justEnded).toBe(false);
     fake.frame({ v: 1, type: 'conversation', conversation: conv('c2') });
     expect(useSupportChat.getState().conversation?.id).toBe('c2');
     expect(useSupportChat.getState().messages).toEqual([]);
     expect(useSupportChat.getState().persona).toBeNull();
+  });
+
+  it('startConversation on an open conversation still sends start', () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready());
+    useSupportChat.getState().startConversation();
+    expect(fake.sent.at(-1)).toEqual({ v: 1, type: 'start' });
+  });
+
+  it('an ended conversation from ready is not "just ended"; one that ends on screen is, until the panel closes', () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
+    expect(useSupportChat.getState().justEnded).toBe(false);
+    fake.frame(ready({ conversation: conv('c2') }));
+    fake.frame({ v: 1, type: 'conversation', conversation: conv('c2', { status: 'ended', ended_at: 6 }) });
+    expect(useSupportChat.getState().justEnded).toBe(true);
+    useSupportChat.getState().skipRating();
+    expect(useSupportChat.getState().ratingSkipped).toBe(true);
+    useSupportChat.getState().closePanel();
+    expect(useSupportChat.getState()).toMatchObject({ justEnded: false, ratingSkipped: false });
+  });
+
+  it('a conversation that ends while minimized is not "just ended"', () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready());
+    useSupportChat.getState().minimizePanel();
+    fake.frame({ v: 1, type: 'conversation', conversation: conv('c1', { status: 'ended', ended_at: 6 }) });
+    expect(useSupportChat.getState().justEnded).toBe(false);
+  });
+
+  it('sending after an end starts a conversation first, then sends the message on it', async () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
+    await useSupportChat.getState().send('new question', []);
+    expect(fake.sent.at(-1)).toEqual({ v: 1, type: 'start' });
+    expect(fake.messages).toEqual([]);
+    await useSupportChat.getState().send('twice', []);
+    expect(fake.sent.filter((f) => f.type === 'start')).toHaveLength(1);
+    fake.frame({ v: 1, type: 'conversation', conversation: conv('c2', { status: 'waiting' }) });
+    expect(useSupportChat.getState().queued).toBeNull();
+    expect(fake.messages.map((m) => m.body)).toEqual(['new question']);
+  });
+
+  it('a refused start hands the queued message back to the composer', async () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
+    await useSupportChat.getState().send('new question', []);
+    fake.frame({ v: 1, type: 'error', code: 'too_many_conversations', message: 'x' });
+    expect(useSupportChat.getState()).toMatchObject({ queued: null, lastFailedDraft: 'new question', lastError: 'too_many_conversations' });
+    expect(fake.messages).toEqual([]);
   });
 
   it('a ready for a different conversation replaces the thread instead of merging', () => {
@@ -403,7 +456,8 @@ describe('support chat store: conversations, sounds and attention', () => {
     await useSupportChat.getState().send('next', []);
     fake.frame({ v: 1, type: 'error', code: 'too_many_conversations', message: 'x' });
     expect(useSupportChat.getState().lastError).toBe('too_many_conversations');
-    expect(useSupportChat.getState().lastFailedDraft).toBeNull(); // not a message refusal
+    // After an end the send opened a new conversation first; its refusal hands the text back.
+    expect(useSupportChat.getState().lastFailedDraft).toBe('next');
     useSupportChat.getState().clearError();
     expect(useSupportChat.getState().lastError).toBeNull();
   });

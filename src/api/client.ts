@@ -82,6 +82,14 @@ export function apiErrorMessage(err: unknown, fallback = t('common.description.n
   return fallback;
 }
 
+/**
+ * Headers for a request the app makes on its own (a poll, a progress refresh),
+ * not because the person did something. The API still authenticates it, but
+ * does not count it as activity for the workspace "Auto-logout after
+ * inactivity" timer - otherwise an open tab would never go idle.
+ */
+export const BACKGROUND_HEADERS: Record<string, string> = { 'X-Dosya-Background': '1' };
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},

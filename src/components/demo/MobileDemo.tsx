@@ -217,7 +217,7 @@ function FilesTab() {
       <WorkspaceHeader back={trail.length > 0} onBack={goBack} />
       {current && (
         <div className="px-5 pb-1 pt-1">
-          <h3 className="text-2xl font-bold text-(--demo-fg)">{current.name}</h3>
+          <p className="text-2xl font-bold text-(--demo-fg)">{current.name}</p>
         </div>
       )}
       {/* Chips scroll; the action icons stay pinned outside the scroller. */}
@@ -468,7 +468,7 @@ function SettingsTab() {
   return (
     <>
       <WorkspaceHeader />
-      <div className="px-5 pb-2 pt-1"><h3 className="text-2xl font-bold text-(--demo-fg)">Settings</h3></div>
+      <div className="px-5 pb-2 pt-1"><p className="text-2xl font-bold text-(--demo-fg)">Settings</p></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
         <button onClick={() => tell('Your profile')} className="mb-6 flex w-full items-center gap-3 rounded-lg border border-(--demo-border) bg-(--demo-card) p-4 text-left">
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-(--demo-muted) text-[15px] font-bold text-(--demo-muted-fg)">{initials}</span>

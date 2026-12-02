@@ -10,7 +10,8 @@ export function useVpnAvailable(): boolean {
   const q = useQuery({
     queryKey: ['vpn', 'available'],
     queryFn: async () => {
-      const r = await getVpn();
+      // A sidebar probe the app makes on its own: background.
+      const r = await getVpn(true);
       return !isFailure(r) && Array.isArray((r as { locations?: unknown }).locations);
     },
     staleTime: 5 * 60_000,

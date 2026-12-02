@@ -248,7 +248,7 @@ describe("v2 observed AI-site referrers", () => {
         ?.source_group,
     ).not.toBe("ai_referrer");
   });
-  it("keeps missing refs, Google AI ambiguity and tag-only claims separate", () => {
+  it("keeps missing refs and Google AI ambiguity separate, counts assistant utm_source tags", () => {
     expect(
       capturePublicContext(true, true, "https://dosya.dev/", ""),
     ).toMatchObject({ v: 2, source_group: "direct_or_unknown" });
@@ -260,7 +260,34 @@ describe("v2 observed AI-site referrers", () => {
         "https://dosya.dev/?utm_source=chatgpt.com",
         "",
       ),
+    ).toMatchObject({ source_group: "ai_referrer" });
+    sessionStorage.clear();
+    expect(
+      capturePublicContext(
+        true,
+        true,
+        "https://dosya.dev/?utm_medium=chatgpt.com&ref=chatgpt.com",
+        "",
+      ),
     ).toMatchObject({ source_group: "other_external" });
+    sessionStorage.clear();
+    expect(
+      capturePublicContext(
+        true,
+        true,
+        "https://dosya.dev/?utm_source=chatgpt.com.evil.test",
+        "",
+      ),
+    ).toMatchObject({ source_group: "other_external" });
+    sessionStorage.clear();
+    expect(
+      capturePublicContext(
+        true,
+        true,
+        "https://dosya.dev/pricing/",
+        "https://gemini.google.com/",
+      ),
+    ).toMatchObject({ source_group: "ai_referrer" });
     sessionStorage.clear();
     expect(
       capturePublicContext(
