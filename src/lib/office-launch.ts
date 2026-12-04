@@ -29,10 +29,35 @@ export const OFFICE_APP_ICONS: Record<OfficeApp, string> = {
 // apps/api/src/lib/wopi/access.ts. The validator's .wopitest/.wopitestx files
 // open through the Word entry.
 const EXT_APP: Record<string, OfficeApp> = {
-  docx: 'word', doc: 'word', docm: 'word', odt: 'word', rtf: 'word', wopitest: 'word', wopitestx: 'word',
+  docx: 'word', doc: 'word', docm: 'word', odt: 'word', rtf: 'word', dot: 'word', dotm: 'word', dotx: 'word',
+  wopitest: 'word', wopitestx: 'word',
   xlsx: 'excel', xls: 'excel', xlsm: 'excel', xlsb: 'excel', ods: 'excel', csv: 'excel',
   pptx: 'powerpoint', ppt: 'powerpoint', pptm: 'powerpoint', ppsx: 'powerpoint', odp: 'powerpoint',
+  pps: 'powerpoint', ppsm: 'powerpoint', pot: 'powerpoint', potm: 'powerpoint', potx: 'powerpoint',
 };
+
+/**
+ * A new document's file: the extension Office creates for the app, and the
+ * name Office itself gives a new one (product UI wording, like the app names).
+ */
+export const OFFICE_NEW_FILE: Record<OfficeApp, { stem: string; ext: string }> = {
+  word: { stem: 'Document', ext: 'docx' },
+  excel: { stem: 'Book', ext: 'xlsx' },
+  powerpoint: { stem: 'Presentation', ext: 'pptx' },
+};
+
+/**
+ * Legacy formats Office edits by converting to a modern copy. They open in
+ * the viewer; Office's own Edit button (HostEditUrl) starts the conversion,
+ * so a copy is only ever made when the user asks to edit. Keep in sync with
+ * WOPI_CONVERT_EXTENSIONS in apps/api/src/lib/wopi/access.ts.
+ */
+const CONVERT_EXTS = new Set(['doc', 'xls', 'ppt', 'pps', 'csv']);
+
+export function isLegacyOfficeFormat(name: string): boolean {
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+  return CONVERT_EXTS.has(ext);
+}
 
 /** Which Office app opens this file in Microsoft 365 for the web, if any. */
 export function officeAppFor(name: string): OfficeApp | null {
@@ -86,18 +111,102 @@ export function postToHost(res: LaunchResponse, search: URLSearchParams, doc: Do
  * user sees Office load and never an intermediate page. Rejects with the API
  * error after closing the tab when the file cannot be opened.
  */
-export async function openInOffice(fileId: string, opts: { win?: Window; doc?: Document } = {}): Promise<void> {
+export async function openInOffice(
+  fileId: string,
+  opts: { win?: Window; doc?: Document; action?: 'edit' | 'view' } = {},
+): Promise<void> {
   const target = `office_${fileId}_${Date.now()}`;
   const win = opts.win ?? window.open('', target);
   try {
-    const res = await api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'edit' }),
+    await launchInto(fileId, win && !opts.win ? target : null, opts.doc, opts.action ?? 'edit');
+  } catch (e) {
+    if (win && !opts.win) win.close();
+    throw e;
+  }
+}
+
+/**
+ * The tester switch, localStorage `dosya.office.site`, while Microsoft 365
+ * for the web is in testing. The Office buttons and menu items show only when
+ * it is set (and the account has the feature):
+ *   "on"   - show them, open Office through the production domain
+ *   "test" - show them, open Office through the WOPI test site
+ *            (office-test.dosya.dev, Microsoft's test environment)
+ * The API ignores "test" when no test site is configured.
+ */
+export const OFFICE_SITE_KEY = 'dosya.office.site';
+
+function officeSwitch(): string | null {
+  try {
+    return localStorage.getItem(OFFICE_SITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function officeSite(): 'test' | undefined {
+  return officeSwitch() === 'test' ? 'test' : undefined;
+}
+
+/** Microsoft's CSPP verification accounts see the entry points without the switch. */
+const CSPP_VERIFY_EMAIL = /^csppverify\d+@microsoft\.com$/i;
+
+/** Whether the Office entry points show: the tester switch, or a Microsoft verification account. */
+export function officeSwitchOn(email?: string | null): boolean {
+  if (email && CSPP_VERIFY_EMAIL.test(email.trim())) return true;
+  const v = officeSwitch();
+  return v === 'on' || v === 'test';
+}
+
+async function launchInto(fileId: string, target: string | null, doc?: Document, action: 'edit' | 'view' = 'edit'): Promise<void> {
+  const res = await api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, {
+    method: 'POST',
+    body: JSON.stringify({ action, site: officeSite() }),
+  });
+  const form = postToHost(res, new URLSearchParams(), doc);
+  if (target) form.target = target;
+  form.submit();
+  form.remove();
+}
+
+export interface NewInOfficeInput {
+  app: OfficeApp;
+  workspaceId: string;
+  /** null = workspace root. */
+  folderId: string | null;
+  /** Whether a name is already used in the folder (lib/new-file folderHasName). */
+  nameTaken: (name: string) => Promise<boolean>;
+}
+
+/**
+ * "New in Microsoft Word for the web" (or Excel, PowerPoint): opens the app
+ * in a new tab straight from the click, as the CSPP UI guidelines require
+ * (no dialog in between). An empty "Document.docx" ("Document (2).docx", ...)
+ * is created in the folder and opened; the host page sees a zero-byte file
+ * and runs Office's `editnew` action, which fills it from a blank template.
+ * The user names it in Office (RenameFile). Answers the new file's id.
+ */
+export async function newInOffice(input: NewInOfficeInput, opts: { win?: Window } = {}): Promise<string> {
+  const target = `office_new_${Date.now()}`;
+  const win = opts.win ?? window.open('', target);
+  try {
+    const { stem, ext } = OFFICE_NEW_FILE[input.app];
+    let name = '';
+    for (let n = 1; n <= 50; n++) {
+      const candidate = n === 1 ? `${stem}.${ext}` : `${stem} (${n}).${ext}`;
+      if (!(await input.nameTaken(candidate))) { name = candidate; break; }
+    }
+    if (!name) name = `${stem} ${Date.now()}.${ext}`;
+    const q = new URLSearchParams({ workspace_id: input.workspaceId, file_name: name });
+    if (input.folderId) q.set('folder_id', input.folderId);
+    const created = await api<{ ok: boolean; file?: { id: string } }>(`/api/upload/file?${q}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Blob([]),
     });
-    const form = postToHost(res, new URLSearchParams(), opts.doc);
-    if (win && !opts.win) form.target = target;
-    form.submit();
-    form.remove();
+    if (!created.file?.id) throw new Error('No file');
+    await launchInto(created.file.id, win && !opts.win ? target : null);
+    return created.file.id;
   } catch (e) {
     if (win && !opts.win) win.close();
     throw e;

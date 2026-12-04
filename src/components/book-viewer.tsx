@@ -81,7 +81,10 @@ export function BookViewer({
     let cancelled = false;
 
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== frameRef.current?.contentWindow) return;
+      // Only our own reader frame may drive this UI: the page is served from
+      // this origin (/reader/index.html), so anything else - another window,
+      // or the frame after it was navigated elsewhere - is ignored.
+      if (e.source !== frameRef.current?.contentWindow || e.origin !== window.location.origin) return;
       let msg: Record<string, any>;
       try {
         msg = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
@@ -110,7 +113,7 @@ export function BookViewer({
         setError(String(msg.message ?? t("common.error.thisBookCouldNotBeOpenedPeriodSentenceCase")));
         setState("error");
       }
-      if (msg.type === "externalLink" && typeof msg.href === "string") {
+      if (msg.type === "externalLink" && isWebLink(msg.href)) {
         window.open(msg.href, "_blank", "noopener,noreferrer");
       }
     };
@@ -435,6 +438,21 @@ export function BookViewer({
 function toHit(item: unknown): SearchHit {
   const h = (item ?? {}) as { cfi?: unknown; excerpt?: unknown };
   return { cfi: String(h.cfi ?? ""), excerpt: String(h.excerpt ?? "").trim() };
+}
+
+/**
+ * The href comes from inside a book anyone could have uploaded, so only an
+ * explicit http(s) URL gets opened - never javascript:, data:, blob: or a
+ * path that would resolve against the app itself.
+ */
+function isWebLink(href: unknown): href is string {
+  if (typeof href !== "string") return false;
+  try {
+    const { protocol } = new URL(href);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /** Bytes to base64 without blowing the argument limit on a large book. */

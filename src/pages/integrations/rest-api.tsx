@@ -36,7 +36,7 @@ export default function RestApiSetup() {
           {richText(t('integrations-rest-api.description.everyEndpointIsDocumentedInTheLink1'), {
             link1: (
               <a
-                href="https://dosya.dev/developer/api"
+                href="https://dosya.dev/developer/api/"
                 target="_blank"
                 rel="noreferrer"
                 className="underline underline-offset-2 hover:text-foreground"

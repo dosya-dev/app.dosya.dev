@@ -8,6 +8,7 @@ import { TOUR_STEPS, type TourStepId } from '@/components/tour/tour-steps';
 import { TourLayout } from '@/components/tour/tour-layout';
 import { ThemeStep } from '@/components/tour/theme-step';
 import { ReferralStep } from '@/components/tour/referral-step';
+import { HeardFromStep } from '@/components/tour/heard-from-step';
 // All three demos are default exports - verified in the vendored copy.
 import WebDemo, { type WebView } from '@/components/demo/WebDemo';
 import DesktopDemo from '@/components/demo/DesktopDemo';
@@ -91,15 +92,16 @@ export default function WelcomePage() {
         step.id === 'welcome' ? (
           <div className="space-y-5">
             <ThemeStep onThemeChange={setDemoTheme} />
+            <HeardFromStep />
             <div className="flex flex-wrap items-center gap-2">
-              <a href="https://dosya.dev/desktop" target="_blank" rel="noreferrer"
+              <a href="https://dosya.dev/desktop/" target="_blank" rel="noreferrer"
                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium hover:bg-muted/50 transition-colors">
                 <Download className="size-3.5" /> {t('welcome.action.downloadForDesktop')}
               </a>
               {/* The mobile app is not on the App Store yet, so this is a
                   link to the product page, not a download. When it ships,
                   this becomes a store link and nothing else changes. */}
-              <a href="https://dosya.dev/mobile" target="_blank" rel="noreferrer"
+              <a href="https://dosya.dev/mobile/" target="_blank" rel="noreferrer"
                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium text-muted-foreground hover:bg-muted/50 transition-colors">
                 <Smartphone className="size-3.5" /> {t('welcome.action.mobileAppComingToTheAppStore')}
               </a>

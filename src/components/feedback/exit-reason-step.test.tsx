@@ -23,12 +23,12 @@ const byText = (text: string) => [...document.body.querySelectorAll('button')].f
 const click = (el: HTMLElement) => act(async () => { el.click(); });
 
 describe('ExitReasonStep', () => {
-  it('shows the copy, five reasons and the privacy hint', async () => {
+  it('shows the copy, six reasons and the privacy hint', async () => {
     await mount(vi.fn());
     const t = document.body.textContent!;
     expect(t).toContain("Before you go, what's the main reason?");
     expect(t).toContain('Optional. It helps us fix the right thing.');
-    for (const r of ['Too expensive', 'Missing a feature I need', 'Moving to another service', "I don't use it enough", 'Other']) expect(t).toContain(r);
+    for (const r of ['Too expensive', 'Too slow', 'Missing a feature I need', 'Moving to another service', "I don't use it enough", 'Other']) expect(t).toContain(r);
     expect(t).toContain('Anything else? (optional)');
     expect(t).toContain("Please don't include personal details like passwords or card numbers.");
   });
@@ -74,5 +74,23 @@ describe('ExitReasonStep', () => {
     await click(byText('Too expensive')!);
     await click(byText('Continue to cancel')!);
     expect(onContinue).toHaveBeenCalledExactlyOnceWith({ reason: 'too_expensive' });
+  });
+
+  it('picking Other asks what it was, still optional', async () => {
+    const onContinue = vi.fn();
+    await mount(onContinue);
+    await click(byText('Other')!);
+    expect(document.body.textContent).toContain('What was it? (optional)');
+    expect(document.body.textContent).not.toContain('Anything else? (optional)');
+    await click(byText('Continue to cancel')!);
+    expect(onContinue).toHaveBeenCalledExactlyOnceWith({ reason: 'other' });
+  });
+
+  it('Too slow sends too_slow', async () => {
+    const onContinue = vi.fn();
+    await mount(onContinue);
+    await click(byText('Too slow')!);
+    await click(byText('Continue to cancel')!);
+    expect(onContinue).toHaveBeenCalledExactlyOnceWith({ reason: 'too_slow' });
   });
 });

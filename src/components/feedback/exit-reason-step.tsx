@@ -7,7 +7,7 @@ import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const DETAIL_MAX = 2000;
-const REASONS: ExitReason[] = ['too_expensive', 'missing_feature', 'switching', 'not_using', 'other'];
+const REASONS: ExitReason[] = ['too_expensive', 'too_slow', 'missing_feature', 'switching', 'not_using', 'other'];
 
 export interface ExitReasonAnswer { reason: ExitReason; detail?: string }
 
@@ -33,6 +33,7 @@ export function ExitReasonStep({ onContinue, continueLabel, inDialog = false, bu
 
   const labels: Record<ExitReason, string> = {
     too_expensive: t('feedback.label.tooExpensive'),
+    too_slow: t('feedback.label.tooSlow'),
     missing_feature: t('feedback.label.missingAFeatureINeed'),
     switching: t('feedback.label.movingToAnotherService'),
     not_using: t('feedback.label.iDontUseItEnough'),
@@ -41,6 +42,9 @@ export function ExitReasonStep({ onContinue, continueLabel, inDialog = false, bu
 
   const title = t('feedback.heading.beforeYouGoWhatsTheMainReason');
   const subtitle = t('feedback.description.optionalItHelpsUsFixTheRightThing');
+
+  // Picking Other asks what it was, so an Other with no words is less likely. Still optional.
+  const detailLabel = reason === 'other' ? t('feedback.label.whatWasItOptional') : t('feedback.label.anythingElseOptional');
 
   const submit = () => {
     if (!reason || busy) return;
@@ -85,7 +89,7 @@ export function ExitReasonStep({ onContinue, continueLabel, inDialog = false, bu
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium" htmlFor="exit-reason-detail">{t('feedback.label.anythingElseOptional')}</label>
+        <label className="text-xs font-medium" htmlFor="exit-reason-detail">{detailLabel}</label>
         <Textarea
           id="exit-reason-detail"
           value={detail}

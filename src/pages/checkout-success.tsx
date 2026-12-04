@@ -38,6 +38,8 @@ export type ChangeReceipt = {
   next_amount: number | null;
   currency: string | null;
   next_invoice_at: number | null;
+  /** Set when the change was charged at once (an upgrade or interval switch). */
+  paid_now?: { amount: number; currency: string; invoice_number: string | null; invoice_url: string | null; paid_at: number } | null;
   email: string | null;
   card: Card;
 };
@@ -368,7 +370,9 @@ export default function CheckoutSuccessPage() {
               title={isChange ? t('checkout-success.tooltip.planChanged') : paymentPending ? t('checkout-success.tooltip.paymentProcessing') : trialStarted ? t('checkout-success.tooltip.trialStarted') : t('checkout-success.tooltip.paymentReceived')}
             >
               {isChange
-                ? t('checkout-success.description.stripeAddsTheProratedDifferenceToYourNextInvoice')
+                ? (receipt?.kind === 'change' && receipt.paid_now
+                  ? t('checkout-success.description.theProratedDifferenceForTheRestOfThisPeriodWasChargedToday')
+                  : t('checkout-success.description.stripeAddsTheProratedDifferenceToYourNextInvoice'))
                 : paymentPending
                   ? t('checkout-success.description.stripeIsStillConfirmingThePaymentStorageIsAddedAsSoon')
                   : trialStarted
@@ -692,6 +696,8 @@ function ReceiptRows({ receipt, failed, status, planName, trial = false }: {
     : [
       [t('common.label.plan'), planName],
       [t('common.label.storage'), status ? formatGigabytes(status.usage.limit_bytes) : null],
+      [t('checkout-success.label.chargedToday'), receipt.paid_now ? money(receipt.paid_now.amount, receipt.paid_now.currency) : null],
+      [t('checkout-success.label.invoice'), receipt.paid_now?.invoice_number ?? null],
       [t('checkout-success.label.nextInvoice'), money(receipt.next_amount, receipt.currency)],
       [t('checkout-success.label.invoiceDate'), longDate(receipt.next_invoice_at)],
       [t('common.label.card'), cardLabel(receipt.card)],
@@ -746,7 +752,7 @@ function ConnectSection() {
                   {integration.docsUrl ? (
                     <a
                       className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                      href={`${integration.docsUrl}/`}
+                      href={integration.docsUrl}
                       target="_blank"
                       rel="noreferrer"
                     >

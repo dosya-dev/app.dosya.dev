@@ -145,7 +145,7 @@ export default function VerifyPage() {
                 {richText(t('verify.label.stillNothingLink1Link2', { link1: '{link1}', link2: '{link2}' }), {
                   link1: (
                     <a
-                      href="https://dosya.dev/contact?topic=verification"
+                      href="https://dosya.dev/contact/?topic=verification"
                       className="font-medium underline underline-offset-4 hover:text-foreground"
                     >
                       {t('common.action.contactSupport')}

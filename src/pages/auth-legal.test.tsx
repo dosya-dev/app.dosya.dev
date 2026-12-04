@@ -59,8 +59,8 @@ import VerifyPage from './verify';
 import Login2faPage from './login-2fa';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 
-const TERMS_URL = 'https://dosya.dev/terms-of-service';
-const PRIVACY_URL = 'https://dosya.dev/privacy-policy';
+const TERMS_URL = 'https://dosya.dev/terms-of-service/';
+const PRIVACY_URL = 'https://dosya.dev/privacy-policy/';
 const VALID_CLAIM = 'Abcdefghijklmnopqrstuvwxyz0123456789_-ABCD';
 
 beforeAll(() => {

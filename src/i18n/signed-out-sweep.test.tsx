@@ -111,8 +111,8 @@ describe('sign up', () => {
     await show(<SignUpPage />, '/sign-up');
     expect(text()).toContain(tr['sign-up.heading.createAnAccount']);
     const hrefs = [...shown!.container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('https://dosya.dev/terms-of-service');
-    expect(hrefs).toContain('https://dosya.dev/privacy-policy');
+    expect(hrefs).toContain('https://dosya.dev/terms-of-service/');
+    expect(hrefs).toContain('https://dosya.dev/privacy-policy/');
     expect(hrefs).toContain('/login');
     expect(shown!.leftover()).toEqual([]);
   });
@@ -154,7 +154,7 @@ describe('two-factor, recovery and verify', () => {
     expect(text()).toContain('jane@example.com');
     expect(text()).not.toContain('{');
     const hrefs = [...shown!.container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('https://dosya.dev/contact?topic=verification');
+    expect(hrefs).toContain('https://dosya.dev/contact/?topic=verification');
     expect(hrefs).toContain('/sign-up');
     expect(shown!.leftover()).toEqual([]);
   });

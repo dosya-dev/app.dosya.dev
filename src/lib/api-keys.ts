@@ -4,7 +4,7 @@
 // the whole file is unit-testable (see api-keys.test.ts).
 import { timeAgo } from '@/lib/helpers';
 import { gbToBytes, mbToBytes } from '@/lib/usage-units';
-import { t } from '@/lib/i18n';
+import { currentLocale, t } from '@/lib/i18n';
 
 // Mirrors GET /api/me/api-keys (apps/api/src/pages/api/me/api-keys/index.ts).
 // Usage limits (requests_per_minute etc.) are stored but not returned by that
@@ -376,7 +376,9 @@ export function describeDraft(d: KeyDraft, workspaces: WorkspaceRef[]): Segment[
   else originParts.push(t('profile.label.anyAddress'));
   if (d.hoursEnabled) originParts.push(`${formatDays([...d.days])} ${d.from}–${d.to}`);
   else originParts.push(t('profile.label.atAnyTime'));
-  const origin = d.hoursEnabled || ipCount > 0 ? originParts.join(', ') : originParts.join(' ');
+  const origin = currentLocale() === 'ja'
+    ? originParts.join('、')
+    : d.hoursEnabled || ipCount > 0 ? originParts.join(', ') : originParts.join(' ');
 
   const expiry = d.expiry === 'never' ? t('profile.label.neverExpires.neverExpires') : t('profile.label.expiresInDexpiryDays', { dExpiry: d.expiry });
 

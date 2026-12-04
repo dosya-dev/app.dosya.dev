@@ -175,6 +175,17 @@ describe('WorkspaceInfoSection - location', () => {
     expect(container!.textContent).not.toContain('weur (weur)');
   });
 
+  // London, Istanbul and Dubai used to read "EU West", "EU Central" and
+  // "Bahrain". London and Istanbul are not in the EU, so the label promised
+  // something the storage does not give.
+  it('names a location by its city, never as an EU region it is not', async () => {
+    for (const [code, city] of [['eu-west-1', 'London'], ['eu-central-1', 'Istanbul'], ['me-south-1', 'Dubai'], ['eu-central-2', 'Frankfurt']]) {
+      await renderInfo({ ...wsData, workspace: { ...wsData.workspace, default_region: code } });
+      expect(container!.textContent).toContain(`${city} (${code})`);
+      expect(container!.textContent).not.toMatch(/EU West|EU Central|Bahrain/);
+    }
+  });
+
   // Asserting on a mount with no writes would pass against the old code too.
   // Press every Save the section has, then read what actually went out.
   it('never sends default_region or available_regions, whatever is saved', async () => {

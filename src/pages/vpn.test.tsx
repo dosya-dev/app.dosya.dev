@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { generateDeviceKeys, renderClientConfig } from '@/lib/vpn-config';
+import { formatDateWith } from '@/lib/format-locale';
 
 const apiMock = vi.fn();
 vi.mock('@/api/client', async (importOriginal) => {
@@ -55,7 +56,7 @@ afterEach(() => {
 
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 
-async function render(data = vpnData(), startStatus = 'booting') {
+async function render(data = vpnData(), startStatus = 'booting', path = '/vpn') {
   current = data;
   apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
@@ -74,7 +75,7 @@ async function render(data = vpnData(), startStatus = 'booting') {
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(<QueryClientProvider client={qc}><MemoryRouter><VpnPage /></MemoryRouter></QueryClientProvider>);
+    root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}><VpnPage /></MemoryRouter></QueryClientProvider>);
   });
   await flush();
 }
@@ -278,5 +279,38 @@ describe('VPN page', () => {
     localStorage.setItem('dosya.vpn.lastLocation', 'jp');
     await render();
     expect(calls.some((c) => c.path.endsWith('/start'))).toBe(false);
+  });
+
+  it('a free user can buy the VPN on its own from the upgrade card', async () => {
+    await render(vpnData({ entitled: false, reason: 'free_plan', web: null }));
+    const buy = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('Get the VPN for $4.99/mo'));
+    expect(buy?.getAttribute('href')).toBe('/vpn-checkout?months=1');
+    expect([...document.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/billing')).toBe(true);
+  });
+
+  it('the buy button is only for the free plan', async () => {
+    await render(vpnData({ entitled: false, reason: 'grace_period', web: null }));
+    expect(text()).not.toContain('Get the VPN for');
+  });
+
+  it('back from Stripe: thanks the buyer', async () => {
+    await render(vpnData({ web: { months: 1, currentPeriodEnd: NOW + 86400 * 30, cancelAtPeriodEnd: false, status: 'active' } }), 'booting', '/vpn?purchased=1');
+    expect(text()).toContain('Thank you for buying dosya VPN.');
+  });
+
+  it('no thanks without ?purchased=1', async () => {
+    await render();
+    expect(text()).not.toContain('Thank you for buying');
+  });
+
+  it('a web VPN subscription shows when it renews or ends, with a way to Billing', async () => {
+    const end = NOW + 86400 * 30;
+    const endText = formatDateWith(end, { month: 'long', day: 'numeric', year: 'numeric' }, 'en-US');
+    await render(vpnData({ web: { months: 1, currentPeriodEnd: end, cancelAtPeriodEnd: false, status: 'active' } }));
+    expect(text()).toContain(`Your VPN subscription renews on ${endText}.`);
+    expect([...document.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/billing?tab=vpn')).toBe(true);
+    act(() => root!.unmount()); root = null; container?.remove(); container = null;
+    await render(vpnData({ web: { months: 1, currentPeriodEnd: end, cancelAtPeriodEnd: true, status: 'active' } }));
+    expect(text()).toContain(`Your VPN subscription ends on ${endText}.`);
   });
 });

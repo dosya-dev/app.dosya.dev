@@ -40,7 +40,7 @@ describe('VerifyPage fallbacks', () => {
     const links = [...container!.querySelectorAll('a')];
     const support = links.find((a) => a.textContent?.includes('Contact support'));
     expect(support, 'Contact support link').toBeTruthy();
-    expect(support!.getAttribute('href')).toContain('/contact?topic=verification');
+    expect(support!.getAttribute('href')).toContain('/contact/?topic=verification');
     const other = links.find((a) => a.textContent?.includes('Use a different email'));
     expect(other, 'Use a different email link').toBeTruthy();
     expect(other!.getAttribute('href')).toBe('/sign-up');

@@ -14,12 +14,14 @@ type Cart = ReturnType<typeof computeCart>;
  * new storage, tax, proration or trial), the promo code and the one button.
  */
 export function CartReceipt({
-    cart, currency, interval, hasSubscription, previewCents, offersTrial, trialEndsOn,
+    cart, currency, interval, hasSubscription, previewCents, previewChargedNow = false, offersTrial, trialEndsOn,
     coupon, couponError, codeInput, onCodeInput, onApplyCoupon,
     submitting, submitDisabled, ctaLabel, onSubmit, children,
 }: {
     cart: Cart; currency: Currency; interval: "month" | "year"; hasSubscription: boolean;
-    previewCents: number | null; offersTrial: boolean; trialEndsOn: string;
+    previewCents: number | null;
+    /** True when previewCents is charged today (an upgrade or interval switch), not on the next invoice. */
+    previewChargedNow?: boolean; offersTrial: boolean; trialEndsOn: string;
     coupon: CouponInfo | null; couponError: string | null; codeInput: string;
     onCodeInput: (v: string) => void; onApplyCoupon: () => void;
     submitting: boolean; submitDisabled: boolean; ctaLabel: string; onSubmit: () => void;
@@ -57,7 +59,9 @@ export function CartReceipt({
                 {interval === "year" && <p>{t("billing.description.thatIsAmountAMonthChargedOnceAYear", { amount: formatCents(Math.round(cart.totalCents / 12), currency) })}</p>}
                 <p>{richText(t("billing.label.newStorageSize", { size: "{size}" }), { size: <b className="font-semibold text-foreground">{formatBytes(cart.effectiveBytes)}</b> })}</p>
                 <p>{currency === "eur" ? t("billing.label.pricesIncludeVat") : t("billing.label.taxesCalculatedAtCheckout")}</p>
-                {hasSubscription && previewCents != null && <p>{t("billing.label.estimatedNextInvoiceInclProrationPreviewcents", { previewCents: formatCents(previewCents, currency) })}</p>}
+                {hasSubscription && previewCents != null && <p>{previewChargedNow
+                    ? t("billing.label.chargedTodayProratedPreviewcents", { previewCents: formatCents(previewCents, currency) })
+                    : t("billing.label.estimatedNextInvoiceInclProrationPreviewcents", { previewCents: formatCents(previewCents, currency) })}</p>}
                 {offersTrial && <p>{t("billing.description.freeFor7DaysThenCarttotalcentsAStateintervalyearSelectTrueYear", { cartTotalCents: formatCents(cart.totalCents, currency), stateIntervalYear: String(interval === "year"), trialEndsOn })}</p>}
             </div>
 

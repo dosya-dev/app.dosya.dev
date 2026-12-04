@@ -154,9 +154,11 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
         currency: state.currency,
     });
 
-    // Proration preview for existing subscribers: what the next invoice looks like
-    // with this cart applied (prorations land there under create_prorations).
+    // Proration preview for existing subscribers: what is charged today for a
+    // change that costs more (or switches interval), else the next invoice
+    // with the credit on it. The API says which (`charged_now`).
     const [previewCents, setPreviewCents] = useState<number | null>(null);
+    const [previewChargedNow, setPreviewChargedNow] = useState(false);
     const previewSeq = useRef(0);
     useEffect(() => {
         if (!hasSubscription || !catalog) return;
@@ -168,7 +170,7 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
         if (!planOk) return;
         const timer = setTimeout(() => {
             previewSubscription(buildPayload(catalog))
-                .then((r) => { if (previewSeq.current === seq) setPreviewCents(r.amount_due); })
+                .then((r) => { if (previewSeq.current === seq) { setPreviewCents(r.amount_due); setPreviewChargedNow(r.charged_now === true); } })
                 .catch(() => { if (previewSeq.current === seq) setPreviewCents(null); });
         }, 400);
         return () => clearTimeout(timer);
@@ -220,7 +222,9 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
                 window.location.assign("/billing");
                 return;
             }
-            if (body?.code === "family_reservations_exceed_plan" && typeof body.reserved_bytes === "number" && typeof body.new_storage_bytes === "number") {
+            if (body?.code === "payment_refused") {
+                setError(t("billing.error.yourCardWasDeclinedSoNothingChangedUpdateYourPayment"));
+            } else if (body?.code === "family_reservations_exceed_plan" && typeof body.reserved_bytes === "number" && typeof body.new_storage_bytes === "number") {
                 setReservationConflict({ reservedBytes: body.reserved_bytes, newBytes: body.new_storage_bytes, planName: selectedPlan?.name ?? "" });
                 setConflictOpen(true);
             } else {
@@ -353,7 +357,7 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
                             currency={state.currency}
                             interval={state.interval}
                             hasSubscription={hasSubscription}
-                            previewCents={previewCents}
+                            previewCents={previewCents} previewChargedNow={previewChargedNow}
                             offersTrial={!!(offersTrial && cart)}
                             trialEndsOn={trialEndsOn}
                             coupon={state.coupon}

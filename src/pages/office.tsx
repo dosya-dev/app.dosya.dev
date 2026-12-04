@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { api, apiErrorMessage } from '@/api/client';
 import { useT } from '@/lib/i18n';
-import { postToHost, type LaunchResponse } from '@/lib/office-launch';
+import { officeSite, postToHost, type LaunchResponse } from '@/lib/office-launch';
 
 /**
  * /office/:fileId - opens a file in Microsoft 365 for the web.
@@ -26,7 +26,7 @@ export default function OfficePage() {
   useEffect(() => {
     let cancelled = false;
     const action = search.get('action') === 'view' ? 'view' : 'edit';
-    api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, { method: 'POST', body: JSON.stringify({ action }) })
+    api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, { method: 'POST', body: JSON.stringify({ action, site: officeSite() }) })
       .then((res) => {
         if (!cancelled) postToHost(res, search).submit();
       })

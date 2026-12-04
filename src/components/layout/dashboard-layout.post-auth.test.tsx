@@ -58,6 +58,7 @@ async function render(path: string) {
         children: [
           { path: '/', element: <p>dashboard page</p> },
           { path: '/save/:token', element: <p>save page</p> },
+          { path: '/vpn-checkout', element: <p>vpn checkout page</p> },
         ],
       },
       { path: '/welcome', element: <p>tour</p> },
@@ -99,5 +100,21 @@ describe('DashboardLayout post-auth handoff', () => {
     const c = await render('/save/tok');
     expect(c.querySelector('[data-testid="where"]')?.textContent).toBe('/login');
     expect(consumePostAuthPath()).toBe('/save/tok');
+  });
+
+  it('a signed-out VPN checkout link keeps its term through login and back', async () => {
+    boot.mockResolvedValue({ authed: false, redirect: '/login', themePref: null, activeWorkspaceId: null, maintenance: null });
+    await render('/vpn-checkout?months=6');
+    expect(consumePostAuthPath()).toBe('/vpn-checkout?months=6');
+    if (root) act(() => root!.unmount());
+    container?.remove();
+    root = null;
+
+    boot.mockReset();
+    boot.mockResolvedValue(authed());
+    rememberPostAuthPath('/vpn-checkout?months=6');
+    const c = await render('/');
+    expect(c.querySelector('[data-testid="where"]')?.textContent).toBe('/vpn-checkout?months=6');
+    expect(c.textContent).toContain('vpn checkout page');
   });
 });

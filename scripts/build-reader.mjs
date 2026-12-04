@@ -89,8 +89,10 @@ const SHIM = `// Host bridge shim, PREPENDED into the bundle rather than written
 //
 // The page is shared with apps/mobile, where the host is react-native-webview;
 // here the host is the parent window. Same message shapes either way, so
-// main.js needs no branching.
-window.ReactNativeWebView = { postMessage: function (m) { parent.postMessage(m, "*"); } };
+// main.js needs no branching. Posted to our own origin, never "*": the app
+// serves this page from its own origin, so that is the only parent that
+// should ever hear what the book is doing.
+window.ReactNativeWebView = { postMessage: function (m) { parent.postMessage(m, location.origin); } };
 `;
 writeFileSync(join(outDir, "reader.js"), SHIM + js);
 // GUARD: an inline <script> here is silently fatal under `script-src 'self'`

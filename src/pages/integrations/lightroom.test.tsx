@@ -140,7 +140,7 @@ describe('LightroomSetup', () => {
     });
     const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent?.includes('Revoke')) as HTMLElement;
     await act(async () => { item.click(); });
-    expect(text()).toContain('is signed out and can no longer publish');
+    expect(text()).toContain('will be signed out and can\'t publish anymore');
     const confirm = [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Revoke').pop()!;
     await act(async () => { confirm.click(); confirm.click(); });
     const deletes = apiMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');

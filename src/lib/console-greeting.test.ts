@@ -6,7 +6,7 @@ describe('logConsoleGreeting', () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
     logConsoleGreeting();
     const output = spy.mock.calls.map((args) => args.join(' ')).join('\n');
-    expect(output).toContain('https://dosya.dev/bug-bounty');
+    expect(output).toContain('https://dosya.dev/bug-bounty/');
     spy.mockRestore();
   });
 

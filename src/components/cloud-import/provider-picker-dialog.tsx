@@ -228,13 +228,14 @@ export function ProviderPickerDialog({
                       {entry.kind === 'folder' ? (
                         <button
                           type="button"
+                          dir="auto"
                           className="truncate hover:underline"
                           onClick={() => browser.enter(entry)}
                         >
                           {entry.name}
                         </button>
                       ) : (
-                        <span className="truncate">{entry.name}</span>
+                        <span dir="auto" className="truncate">{entry.name}</span>
                       )}
                       {entry.unsupported && (
                         <span className="ms-auto text-xs text-muted-foreground">

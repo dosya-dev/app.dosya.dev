@@ -47,6 +47,7 @@ const CliSetup = lazyChunk(() => import('@/pages/integrations/cli'));
 const RestApiSetup = lazyChunk(() => import('@/pages/integrations/rest-api'));
 const ExtensionSetup = lazyChunk(() => import('@/pages/integrations/extension'));
 const VpnPage = lazyChunk(() => import('@/pages/vpn'));
+const VpnCheckoutPage = lazyChunk(() => import('@/pages/vpn-checkout'));
 const ZapierSetup = lazyChunk(() => import('@/pages/integrations/zapier'));
 const WordPressSetup = lazyChunk(() => import('@/pages/integrations/wordpress'));
 const BadgeSetup = lazyChunk(() => import('@/pages/integrations/badge'));
@@ -131,6 +132,10 @@ export const router = createBrowserRouter([
       { path: '/api-analytics', element: <ApiAnalyticsPage /> },
       { path: '/teams', element: <RequirePermission perm="access_team"><TeamsPage /></RequirePermission> },
       { path: '/vpn', element: <VpnPage /> },
+      // Buying the VPN on its own (dosya.dev/vpn price card, the VPN page).
+      // Inside this layout on purpose: a signed-out visitor is sent to
+      // /login and brought back here with ?months= intact.
+      { path: '/vpn-checkout', element: <VpnCheckoutPage /> },
       { path: '/integrations', element: <IntegrationsPage /> },
       { path: '/integrations/rclone', element: <RcloneSetup /> },
       { path: '/integrations/webdav', element: <WebdavSetup /> },

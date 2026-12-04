@@ -11,8 +11,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
 
-export const TERMS_URL = 'https://dosya.dev/terms-of-service';
-export const PRIVACY_URL = 'https://dosya.dev/privacy-policy';
+export const TERMS_URL = 'https://dosya.dev/terms-of-service/';
+export const PRIVACY_URL = 'https://dosya.dev/privacy-policy/';
 
 /**
  * `noreferrer` is not cosmetic here: these open from inside the authenticated

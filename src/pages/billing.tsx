@@ -1,7 +1,7 @@
 import { formatDateWith } from '@/lib/format-locale';
 import { useState, useEffect } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getBillingStatus, syncBilling, createPortalSession, type BillingStatus, resumeSubscription } from '@/api/billing';
 import { getFamily } from '@/api/family';
 import { toast } from '@/lib/toast';
@@ -17,6 +17,8 @@ import { FamilyCard } from '@/components/billing/family-card';
 import { AiProcessingCard } from '@/components/billing/ai-processing-card';
 import { StorePlanCard, storeLayout } from '@/components/billing/store-plan-card';
 import { StoreConflictCard } from '@/components/billing/store-conflict-card';
+import { VpnBillingPanel } from '@/components/billing/vpn-billing-panel';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -49,6 +51,15 @@ function shortDate(unix: number): string {
 export default function BillingPage() {
   const t = useT();
   const navigate = useNavigate();
+  // Two tabs: Storage (the plan, add-ons, invoices) and VPN. ?tab=vpn opens the
+  // VPN one, so the VPN page and checkout can link straight to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: 'storage' | 'vpn' = searchParams.get('tab') === 'vpn' ? 'vpn' : 'storage';
+  const setTab = (next: string) => setSearchParams((prev) => {
+    const params = new URLSearchParams(prev);
+    if (next === 'vpn') params.set('tab', 'vpn'); else params.delete('tab');
+    return params;
+  }, { replace: true });
   // A family member draws on the payer's pool and must leave it before buying
   // a plan of their own (the API refuses with 409 in_family otherwise).
   const isFamilyMember = useSession((st) => st.user?.family?.role === 'member');
@@ -252,10 +263,62 @@ export default function BillingPage() {
   </div>
   );
 
+  // Every Stripe invoice on the account (storage and VPN alike), shown on both tabs.
+  const invoicesCard = (
+  <Card className="gap-0 overflow-hidden py-0">
+          <div className="flex items-center justify-between gap-4 border-b px-5 py-3">
+            <h2 className="text-sm font-semibold">{t('billing.heading.invoices')}</h2>
+            {hasSubscription && (
+              <button type="button" onClick={openPortal} className="text-xs font-medium text-primary hover:underline underline-offset-2">
+                {t('billing.action.openStripePortal')}
+              </button>
+            )}
+          </div>
+          {data.invoices.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">{t('billing.label.noInvoicesYet')}</p>
+          ) : (
+            data.invoices.map((invoice) => (
+              <div key={invoice.id} className="flex items-center gap-3 border-b px-5 py-2.5 font-mono text-[13px] last:border-b-0 hover:bg-muted/50">
+                <span className="min-w-0 flex-1 truncate">
+                  {shortDate(invoice.period_start)} <span className="text-muted-foreground">{t('billing.label.toInvoiceperiodEnd', { invoicePeriod_end: shortDate(invoice.period_end) })}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">{formatCents(invoice.amount, invoiceCurrency(invoice.currency))}</span>
+                <Badge variant={invoice.status === 'paid' ? 'secondary' : 'outline'} className="shrink-0 text-[10px]">
+                  {invoice.status}
+                </Badge>
+                {invoice.pdf_url ? (
+                  <a href={invoice.pdf_url} target="_blank" rel="noreferrer" className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted" title={t('billing.action.downloadPdf')}>
+                    <Download className="size-3.5 text-muted-foreground" />
+                  </a>
+                ) : (
+                  <span className="size-7 shrink-0" aria-hidden="true" />
+                )}
+              </div>
+            ))
+          )}
+        </Card>
+  );
+
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
       <h1 className="text-xl font-bold tracking-tight">{t('common.heading.billing')}</h1>
 
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+        <TabsList variant="line" className="w-full justify-start gap-0.5 border-b p-0 group-data-horizontal/tabs:h-auto">
+          {([['storage', t('common.label.storage')], ['vpn', t('vpn.heading.vpn')]] as const).map(([value, label]) => (
+            <TabsTrigger key={value} value={value} className="flex-none rounded-none px-4 py-2 text-sm group-data-horizontal/tabs:after:-bottom-px">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
+      {tab === 'vpn' && <>
+        <VpnBillingPanel data={data} currency={currency} onChanged={(vpnWeb) => setData((d) => (d ? { ...d, vpnWeb } : d))} />
+        {invoicesCard}
+      </>}
+
+      {tab === 'storage' && <>
       {/* The two states worth shouting about, each leading with the number. */}
       {overLimit && (
         <StateHero
@@ -431,38 +494,7 @@ export default function BillingPage() {
 
       {layout === 'none' && <FamilyCard onChanged={reload} billing={data} />}
 
-      {!storeLocked && <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex items-center justify-between gap-4 border-b px-5 py-3">
-          <h2 className="text-sm font-semibold">{t('billing.heading.invoices')}</h2>
-          {hasSubscription && (
-            <button type="button" onClick={openPortal} className="text-xs font-medium text-primary hover:underline underline-offset-2">
-              {t('billing.action.openStripePortal')}
-            </button>
-          )}
-        </div>
-        {data.invoices.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted-foreground">{t('billing.label.noInvoicesYet')}</p>
-        ) : (
-          data.invoices.map((invoice) => (
-            <div key={invoice.id} className="flex items-center gap-3 border-b px-5 py-2.5 font-mono text-[13px] last:border-b-0 hover:bg-muted/50">
-              <span className="min-w-0 flex-1 truncate">
-                {shortDate(invoice.period_start)} <span className="text-muted-foreground">{t('billing.label.toInvoiceperiodEnd', { invoicePeriod_end: shortDate(invoice.period_end) })}</span>
-              </span>
-              <span className="shrink-0 tabular-nums">{formatCents(invoice.amount, invoiceCurrency(invoice.currency))}</span>
-              <Badge variant={invoice.status === 'paid' ? 'secondary' : 'outline'} className="shrink-0 text-[10px]">
-                {invoice.status}
-              </Badge>
-              {invoice.pdf_url ? (
-                <a href={invoice.pdf_url} target="_blank" rel="noreferrer" className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted" title={t('billing.action.downloadPdf')}>
-                  <Download className="size-3.5 text-muted-foreground" />
-                </a>
-              ) : (
-                <span className="size-7 shrink-0" aria-hidden="true" />
-              )}
-            </div>
-          ))
-        )}
-      </Card>}
+      {!storeLocked && invoicesCard}
 
       {licenseGrants.length > 0 && (
         <Card className="gap-0 overflow-hidden py-0">
@@ -529,6 +561,7 @@ export default function BillingPage() {
           })}
         </Card>
       )}
+      </>}
 
       {showRefund && (
         <RefundDialog

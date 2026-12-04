@@ -141,7 +141,7 @@ export const STEP_SETS: Record<Purpose | 'generic', OnboardingStep[]> = {
       titleKey: 'dashboard.heading.installTheMobileApp',
       whyKey: 'dashboard.description.backUpYourCameraRollInTheBackground',
       ctaKey: 'dashboard.label.getTheApp',
-      href: 'https://dosya.dev/mobile',
+      href: 'https://dosya.dev/mobile/',
     },
     SHARE,
   ],

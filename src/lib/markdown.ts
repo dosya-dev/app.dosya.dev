@@ -9,6 +9,8 @@
  * nesting) degrades to plain paragraph text, never to broken layout.
  */
 
+import { isPreviewLink } from "./safe-link";
+
 export type InlineToken =
   | { kind: "text"; text: string }
   | { kind: "bold"; text: string }
@@ -51,8 +53,14 @@ export function parseInline(text: string): InlineToken[] {
     }
     if (earliest.m.index > 0) tokens.push({ kind: "text", text: rest.slice(0, earliest.m.index) });
     const body = earliest.m[1] ?? earliest.m[2] ?? "";
-    if (earliest.kind === "link") tokens.push({ kind: "link", text: earliest.m[1], url: earliest.m[2] });
-    else tokens.push({ kind: earliest.kind, text: body });
+    // The file is someone else's, so a target outside the editor preview's
+    // allowlist (javascript:, data:, relative...) keeps its words as text
+    // and loses the link - the same answer md-render.ts gives.
+    if (earliest.kind === "link") {
+      tokens.push(isPreviewLink(earliest.m[2])
+        ? { kind: "link", text: earliest.m[1], url: earliest.m[2] }
+        : { kind: "text", text: earliest.m[1] });
+    } else tokens.push({ kind: earliest.kind, text: body });
     rest = rest.slice(earliest.m.index + earliest.m[0].length);
   }
   return tokens;

@@ -2,6 +2,7 @@ import { activityPhrase } from "@/lib/activity-labels";
 import { byteCount, fixedNumber, formatDateParts, formatDateWith, formatRelative, formatShortDate, sizeUnits } from '@/lib/format-locale';
 import { currentLocale, t } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
+import { regionCity } from '@/lib/region-cities';
 import { EXTENSION_FAMILY, FILE_FAMILY, SWATCH_BY_NAME, defaultSwatch } from '@/lib/palette';
 import { ARCHIVE_BROWSABLE_EXTS, AUDIO_EXTS, BOOK_READABLE_EXTS, IMAGE_PREVIEW_EXTS, VIDEO_EXTS, isOfficeExt } from '@/lib/preview-formats.generated';
 
@@ -233,18 +234,22 @@ export function todayStr(): string {
   return formatDateWith(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+// A location is shown by the city it is named after, exactly as the picker
+// showed it when the workspace was created (REGION_CITIES in
+// @dosya-dev/shared). The five cities below have translated names; the
+// rest stay as the picker writes them. Never a regional label such as
+// "EU West": London and Istanbul are not in the EU, and only the nine EU
+// member-state locations keep files in EU data centres.
 const REGION_KEYS: Record<string, MessageKey> = {
-  'us-east-1': 'common.label.usEast', 'us-west-1': 'common.label.usWest', 'us-west-2': 'common.label.usWest2',
-  'eu-west-1': 'common.label.euWest', 'eu-central-1': 'common.label.euCentral',
   'ap-southeast-1': 'common.label.singapore', 'ap-southeast-2': 'common.label.sydney', 'ap-northeast-1': 'common.label.tokyo',
-  'sa-east-1': 'common.label.saoPaulo', 'me-south-1': 'common.label.bahrain',
-  'af-south-1': 'common.label.capeTown', 'auto': 'common.label.auto',
+  'sa-east-1': 'common.label.saoPaulo', 'af-south-1': 'common.label.capeTown', 'auto': 'common.label.auto',
 };
 
 export function regionLabel(code: string): string {
   if (code === 'multi') return t('common.label.multipleRegions');
   const key = REGION_KEYS[code];
-  return key ? t(key) : code;
+  if (key) return t(key);
+  return regionCity(code) ?? code;
 }
 
 /**

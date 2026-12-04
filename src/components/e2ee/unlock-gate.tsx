@@ -46,7 +46,7 @@ export function UnlockGate() {
           {t('vault.description.yourFilesAreEncryptedInThisBrowserBeforeTheyEverLeave')}
         </p>
         <a
-          href="https://dosya.dev/vault"
+          href="https://dosya.dev/vault/"
           target="_blank"
           rel="noopener noreferrer"
           className="text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"

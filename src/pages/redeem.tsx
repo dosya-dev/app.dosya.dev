@@ -557,7 +557,7 @@ export default function RedeemPage() {
                   <Notice tone="error" title={status.title} body={status.message} />
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Button variant="outline" onClick={backToSource} className="h-10 w-full sm:w-auto">{t('redeem.action.enterAnotherCode')}</Button>
-                    <a href="https://dosya.dev/contact?topic=billing" className={cn(buttonVariants({ variant: 'ghost' }), 'h-10 w-full text-muted-foreground sm:w-auto')}>{t('common.action.contactSupport')}</a>
+                    <a href="https://dosya.dev/contact/?topic=billing" className={cn(buttonVariants({ variant: 'ghost' }), 'h-10 w-full text-muted-foreground sm:w-auto')}>{t('common.action.contactSupport')}</a>
                   </div>
                 </div>
               )}

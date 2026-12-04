@@ -48,7 +48,83 @@ describe('openInOffice', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/files/fil_1/wopi-launch');
     expect(submitted).toHaveLength(1);
     expect(submitted[0].action).toBe('https://office.dosya.dev/api/wopi/host');
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ action: 'edit' });
     submit.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  it('asks for the test site only when the tester switch is set', async () => {
+    const { officeSite, OFFICE_SITE_KEY } = await import('@/lib/office-launch');
+    expect(officeSite()).toBeUndefined();
+    localStorage.setItem(OFFICE_SITE_KEY, 'test');
+    expect(officeSite()).toBe('test');
+    localStorage.setItem(OFFICE_SITE_KEY, 'prod');
+    expect(officeSite()).toBeUndefined();
+    localStorage.removeItem(OFFICE_SITE_KEY);
+  });
+
+  it('shows the Office entry points only while the tester switch is on or test', async () => {
+    const { officeSwitchOn, officeSite, OFFICE_SITE_KEY } = await import('@/lib/office-launch');
+    expect(officeSwitchOn()).toBe(false);
+    localStorage.setItem(OFFICE_SITE_KEY, 'on');
+    expect(officeSwitchOn()).toBe(true);
+    expect(officeSite()).toBeUndefined();
+    localStorage.setItem(OFFICE_SITE_KEY, 'test');
+    expect(officeSwitchOn()).toBe(true);
+    localStorage.setItem(OFFICE_SITE_KEY, 'yes');
+    expect(officeSwitchOn()).toBe(false);
+    localStorage.removeItem(OFFICE_SITE_KEY);
+    expect(officeSwitchOn('csppverify1@microsoft.com')).toBe(true);
+    expect(officeSwitchOn('CSPPVerify2@Microsoft.com')).toBe(true);
+    expect(officeSwitchOn('ada@microsoft.com')).toBe(false);
+    expect(officeSwitchOn('csppverify1@microsoft.com.evil.example')).toBe(false);
+  });
+});
+
+describe('newInOffice', () => {
+  it('creates the first free "Document.docx" as an empty file in the folder, then opens it', async () => {
+    const { vi } = await import('vitest');
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      const body = String(input).includes('/api/upload/file')
+        ? { ok: true, file: { id: 'fil_new' } }
+        : { ok: true, host_url: 'https://office.dosya.dev/api/wopi/host', access_token: 'tok', access_token_ttl: 9, mode: 'edit' };
+      return new Response(JSON.stringify(body), { status: String(input).includes('/api/upload/file') ? 201 : 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    const { newInOffice } = await import('@/lib/office-launch');
+    const taken = new Set(['Document.docx', 'Document (2).docx']);
+    const id = await newInOffice(
+      { app: 'word', workspaceId: 'ws_1', folderId: 'fld_1', nameTaken: async (n) => taken.has(n) },
+      { win: {} as Window },
+    );
+    expect(id).toBe('fil_new');
+    const upload = new URL(calls[0].url, 'http://api.test');
+    expect(upload.pathname).toBe('/api/upload/file');
+    expect(Object.fromEntries(upload.searchParams)).toEqual({ workspace_id: 'ws_1', file_name: 'Document (3).docx', folder_id: 'fld_1' });
+    expect(calls[0].init?.method).toBe('PUT');
+    expect((calls[0].init?.body as Blob).size).toBe(0);
+    expect(calls[1].url).toContain('/api/files/fil_new/wopi-launch');
+    expect(submit).toHaveBeenCalledTimes(1);
+    submit.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('names Excel and PowerPoint files the way Office does', async () => {
+    const { OFFICE_NEW_FILE, officeAppFor } = await import('@/lib/office-launch');
+    expect(OFFICE_NEW_FILE.excel).toEqual({ stem: 'Book', ext: 'xlsx' });
+    expect(OFFICE_NEW_FILE.powerpoint).toEqual({ stem: 'Presentation', ext: 'pptx' });
+    expect(officeAppFor('old.pps')).toBe('powerpoint');
+    expect(officeAppFor('letter.dotx')).toBe('word');
+  });
+});
+
+describe('legacy formats', () => {
+  it('open in the viewer, so a converted copy is made only from Office Edit button', async () => {
+    const { isLegacyOfficeFormat } = await import('@/lib/office-launch');
+    expect(isLegacyOfficeFormat('Old.DOC')).toBe(true);
+    expect(isLegacyOfficeFormat('data.csv')).toBe(true);
+    expect(isLegacyOfficeFormat('New.docx')).toBe(false);
   });
 });

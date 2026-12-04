@@ -17,10 +17,10 @@
 
 import { Marked } from "marked";
 import DOMPurify, { type DOMPurify as Purifier, type WindowLike } from "dompurify";
+import { isPreviewLink } from "./safe-link";
 
 const marked = new Marked({ gfm: true, breaks: false, async: false });
 
-const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const IMAGE_SRC_RE = /^(https?:\/\/|data:image\/)/i;
 
 let purifier: Purifier | null = null;
@@ -30,15 +30,6 @@ function getPurifier(): Purifier {
   // dompurify's own TrustedTypesWindow; the runtime object is the same.
   purifier ??= DOMPurify(window as unknown as WindowLike);
   return purifier;
-}
-
-export function isPreviewLink(href: string | null): boolean {
-  if (!href) return false;
-  try {
-    return LINK_PROTOCOLS.has(new URL(href).protocol);
-  } catch {
-    return false;
-  }
 }
 
 export function renderMarkdown(src: string): string {

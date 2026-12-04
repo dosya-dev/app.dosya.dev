@@ -85,7 +85,8 @@ import { ImportProgressCard } from '@/components/cloud-import/import-progress-ca
 import { NewMenu } from '@/components/new-menu';
 import { NewFileDialog } from '@/components/new-file-dialog';
 import { nameTaken, type NewFileKind } from '@/lib/blank-files';
-import { createBlankFile } from '@/lib/new-file';
+import { createBlankFile, folderHasName } from '@/lib/new-file';
+import { newInOffice, officeSwitchOn, type OfficeApp } from '@/lib/office-launch';
 import { canEditText, textEditorHref, type TextEditorState } from '@/lib/text-edit';
 
 // ── Types ──────────────────────────────────────────────────
@@ -855,6 +856,23 @@ export default function FilesPage() {
    * full-page text editor. Resolves to an inline error for the name dialog (a taken
    * name), or null; a server failure is a toast and leaves the dialog open.
    */
+  // "New in Microsoft Word for the web" (Excel, PowerPoint): the tab opens
+  // from the click and Office fills the new empty file (lib/office-launch).
+  // Behind the tester switch while Microsoft 365 is in testing.
+  const officeEnabled = useSession((s) => !!s.user?.features?.office_online && officeSwitchOn(s.user?.email));
+  const handleNewInOffice = (app: OfficeApp) => {
+    if (!wsId) return;
+    const folderId = currentFolderId;
+    newInOffice({
+      app,
+      workspaceId: wsId,
+      folderId,
+      nameTaken: (name) => folderHasName({ workspaceId: wsId, folderId, name, unlockToken: currentFolderToken }),
+    })
+      .then(() => loadFiles())
+      .catch((e) => toast.error(t('files.error.couldNotCreateTheFile'), apiErrorMessage(e)));
+  };
+
   const handleCreateFile = async (name: string, kind: NewFileKind): Promise<string | null> => {
     if (!wsId) return null;
     const taken = t('files.error.aFileWithThisNameAlreadyExists');
@@ -1100,6 +1118,36 @@ export default function FilesPage() {
   const openFolderShare = (folderId: string, folderName: string) => {
     setShareTarget({ target: { kind: 'folder', folderId }, name: folderName });
   };
+
+  // Microsoft 365's Share button (CheckFileInfo FileSharingUrl and
+  // CheckContainerInfo SharingUrl, apps/api/src/lib/wopi/urls.ts) lands here
+  // as ?share=<fileId> or ?share_folder=<folderId>: dosya's own share dialog
+  // opens for it, once, and the parameter leaves the URL.
+  const shareIntent = useRef({ file: searchParams.get('share'), folder: searchParams.get('share_folder') });
+  useEffect(() => {
+    const { file, folder } = shareIntent.current;
+    if (!file && !folder) return;
+    shareIntent.current = { file: null, folder: null };
+    const next = new URLSearchParams(searchParams);
+    next.delete('share');
+    next.delete('share_folder');
+    setSearchParams(next, { replace: true });
+    if (!can('create_share_links')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (file) {
+          const res = await api<{ ok: boolean; file?: { id: string; name: string } }>(`/api/files/${encodeURIComponent(file)}`);
+          if (!cancelled && res.ok && res.file) openShare(res.file.id, res.file.name);
+        } else if (folder) {
+          const res = await api<{ ok: boolean; folder?: { id: string; name: string } }>(`/api/folders/${encodeURIComponent(folder)}`);
+          if (!cancelled && res.ok && res.folder) openFolderShare(res.folder.id, res.folder.name);
+        }
+      } catch { /* gone, or not visible to this user: nothing to share */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * Share the current selection behind one link.
@@ -1861,6 +1909,7 @@ export default function FilesPage() {
             <NewMenu
               onNewFolder={canNewFolder ? () => setCreateFolderOpen(true) : undefined}
               onNewFile={canNewFile ? setNewFileKind : undefined}
+              onNewOffice={canNewFile && officeEnabled && !currentGroup ? handleNewInOffice : undefined}
             />
             {can('access_upload') && can('upload_files') && <Link to={uploadHref}><Button size="sm" className="h-8 text-xs gap-1.5"><Upload className="size-3.5" /> {t('common.action.upload')}</Button></Link>}
           </>

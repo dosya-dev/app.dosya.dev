@@ -36,7 +36,7 @@ export function ErrorLayout({ code, title, message, onReport }: { code?: string;
       <p className="mt-10 text-sm text-muted-foreground">
         <a href="https://status.dosya.dev" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{t('common.action.status')}</a>
         {' · '}
-        <a href="https://dosya.dev/contact" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{t('common.action.contactSupport')}</a>
+        <a href="https://dosya.dev/contact/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">{t('common.action.contactSupport')}</a>
       </p>
     </div>
   );

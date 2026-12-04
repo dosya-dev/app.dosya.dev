@@ -125,7 +125,7 @@ export default function SupportPage() {
               <h1 className="text-xl font-bold">{t('support.heading.getHelp')}</h1>
               <p className="text-sm text-muted-foreground mt-1">
                 {before}
-                <a href="https://dosya.dev/help" target="_blank" rel="noreferrer"
+                <a href="https://dosya.dev/help/" target="_blank" rel="noreferrer"
                   className="inline-flex items-center gap-1 text-foreground hover:underline">
                   {t('support.action.helpCenter')} <ExternalLink className="size-3" />
                 </a>

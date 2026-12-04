@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nProvider, loadMessages } from '@/lib/i18n';
-import { draftFromKey, type ApiKey } from './api-keys';
+import { describeDraft, draftFromKey, emptyDraft, type ApiKey } from './api-keys';
 
 const key = (name: string): ApiKey => ({
   id: 'k', name, scope: 'full', key_prefix: 'abcd', created_at: 0,
@@ -10,7 +10,7 @@ const key = (name: string): ApiKey => ({
   workspace_id: null, root_folder_id: null, allowed_ips: null, active_hours: null,
 });
 
-const switchTo = async (l: 'en' | 'ar' | 'he' | 'fa') => {
+const switchTo = async (l: 'en' | 'ar' | 'he' | 'fa' | 'ja') => {
   const messages = await loadMessages(l);
   const r = createRoot(document.createElement('div'));
   await act(async () => { r.render(<I18nProvider initial={l} initialMessages={messages}><span /></I18nProvider>); });
@@ -20,6 +20,20 @@ const switchTo = async (l: 'en' | 'ar' | 'he' | 'fa') => {
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
 afterEach(() => switchTo('en'));
+
+describe('Japanese draft access conditions', () => {
+  it.each([
+    ['', false, 'すべてのアドレス、時間制限なし'],
+    ['10.0.0.0/8', false, '1件のIP範囲、時間制限なし'],
+    ['', true, 'すべてのアドレス、月–金 09:00–17:00'],
+    ['10.0.0.0/8, 192.168.0.0/16', true, '2件のIP範囲、月–金 09:00–17:00'],
+  ] as const)('separates address and time conditions (%s, hours=%s)', async (allowedIps, hoursEnabled, origin) => {
+    await switchTo('ja');
+    const draft = { ...emptyDraft('UTC'), allowedIps, hoursEnabled };
+    const emphasized = describeDraft(draft, []).filter((segment) => segment.strong).map((segment) => segment.text);
+    expect(emphasized).toContain(origin);
+  });
+});
 
 describe('draftFromKey in a right-to-left language', () => {
   it('pre-fills a copy name without invisible direction marks', async () => {

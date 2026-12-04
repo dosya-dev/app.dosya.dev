@@ -115,7 +115,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get tag() { return t('common.label.syncMount'); },
     icon: RefreshCw,
     iconSrc: '/rclone-color.svg',
-    docsUrl: 'https://dosya.dev/developer/rclone',
+    docsUrl: 'https://dosya.dev/developer/rclone/',
   },
   {
     slug: 'webdav',
@@ -123,7 +123,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.mountYourWorkspaceAsANetworkDriveOnMacOS'); },
     get tag() { return t('common.label.mountAsDrive'); },
     icon: HardDrive,
-    docsUrl: 'https://dosya.dev/developer/webdav',
+    docsUrl: 'https://dosya.dev/developer/webdav/',
   },
   {
     slug: 'sftp',
@@ -131,7 +131,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.uploadAndManageFilesWithAnySFTPClientFileZilla'); },
     get tag() { return t('common.label.secureTransfer'); },
     icon: Server,
-    docsUrl: 'https://dosya.dev/developer/sftp',
+    docsUrl: 'https://dosya.dev/developer/sftp/',
   },
   {
     slug: 's3',
@@ -139,7 +139,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.pointAnyS3CompatibleToolOrSDKAtYour'); },
     get tag() { return t('common.label.s3API'); },
     icon: Cloud,
-    docsUrl: 'https://dosya.dev/developer/s3',
+    docsUrl: 'https://dosya.dev/developer/s3/',
   },
   {
     slug: 'desktop',
@@ -147,7 +147,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.downloadTheDesktopAppForMacosWindowsAndLinux'); },
     get tag() { return t('common.label.apps'); },
     icon: Monitor,
-    docsUrl: 'https://dosya.dev/desktop',
+    docsUrl: 'https://dosya.dev/desktop/',
   },
   {
     slug: 'cli',
@@ -155,7 +155,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.scriptUploadsDownloadsAndFolderSyncFromYourTerminal'); },
     get tag() { return t('common.label.terminal'); },
     icon: Terminal,
-    docsUrl: 'https://dosya.dev/developer/cli',
+    docsUrl: 'https://dosya.dev/developer/cli/',
   },
   {
     slug: 'rest-api',
@@ -163,7 +163,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.automateEverythingWithTheDosyaRESTAPIAndBearer'); },
     get tag() { return t('common.label.httpAPI'); },
     icon: Code2,
-    docsUrl: 'https://dosya.dev/developer/api',
+    docsUrl: 'https://dosya.dev/developer/api/',
   },
   {
     slug: 'extension',
@@ -171,7 +171,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.rightClickAnyImageSelectionOrPageAndSaveItStraightInto'); },
     get tag() { return t('common.label.browser'); },
     icon: Puzzle,
-    docsUrl: 'https://dosya.dev/browser-extension',
+    docsUrl: 'https://dosya.dev/browser-extension/',
   },
   {
     slug: 'zapier',
@@ -180,7 +180,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get tag() { return t('common.label.noCode'); },
     icon: Zap,
     iconSrc: '/zapier-color.svg',
-    docsUrl: 'https://dosya.dev/integration/zapier',
+    docsUrl: 'https://dosya.dev/integration/zapier/',
   },
   {
     slug: 'n8n',
@@ -189,7 +189,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get tag() { return t('common.label.automation'); },
     icon: Workflow,
     iconSrc: '/n8n-color.svg',
-    docsUrl: 'https://dosya.dev/integration/n8n',
+    docsUrl: 'https://dosya.dev/integration/n8n/',
   },
   {
     slug: 'lightroom',
@@ -210,7 +210,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     // starting with /wordpress or /wp- (scanner traffic), and served our
     // 403 page in place of the icon.
     iconSrc: '/logo-wordpress.svg',
-    docsUrl: 'https://dosya.dev/integration/wordpress',
+    docsUrl: 'https://dosya.dev/integration/wordpress/',
   },
   {
     // Not a connection: the "Backed up with dosya.dev" pill for sites that keep
@@ -261,7 +261,7 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     get description() { return t('common.description.getRealtimeHTTPNotificationsWhenFilesAreUploadedDeleted'); },
     get tag() { return t('common.label.events'); },
     icon: Webhook,
-    docsUrl: 'https://dosya.dev/developer/api#webhooks',
+    docsUrl: 'https://dosya.dev/developer/api/#webhooks',
   },
   {
     slug: 'remote-download',

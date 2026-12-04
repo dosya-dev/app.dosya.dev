@@ -228,7 +228,7 @@ describe('WordPressSetup', () => {
     await render();
     const hrefs = [...container!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs).not.toContain('/profile/api');
-    const docs = container!.querySelector('a[href="https://dosya.dev/integration/wordpress"]');
+    const docs = container!.querySelector('a[href="https://dosya.dev/integration/wordpress/"]');
     for (const l of [docs]) {
       expect(l?.getAttribute('target')).toBe('_blank');
       expect(l?.getAttribute('rel')).toContain('noreferrer');

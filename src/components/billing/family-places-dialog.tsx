@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
-import { apiErrorMessage } from '@/api/client';
+import { apiErrorBody, apiErrorMessage } from '@/api/client';
 import {
   getCatalog, previewSubscription, updateSubscription,
   type BillingStatus, type CartPayload, type CatalogAddon, type Currency,
@@ -39,6 +39,8 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
   const [addon, setAddon] = useState<CatalogAddon | null>(null);
   const [currency, setCurrency] = useState<Currency>('usd');
   const [preview, setPreview] = useState<number | null>(null);
+  // More places are charged today; fewer leave a credit on the next invoice.
+  const [chargedNow, setChargedNow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -74,7 +76,7 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
     setPreview(null); setPreviewFailed(false);
     const timer = setTimeout(() => {
       previewSubscription(cart(qty))
-        .then((r) => { if (seq.current === mine) setPreview(r.amount_due); })
+        .then((r) => { if (seq.current === mine) { setPreview(r.amount_due); setChargedNow(r.charged_now === true); } })
         .catch(() => { if (seq.current === mine) { setPreview(null); setPreviewFailed(true); } });
     }, 400);
     return () => clearTimeout(timer);
@@ -90,7 +92,9 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
       onClose();
       navigate('/checkout/success?change=1');
     } catch (e) {
-      setError(apiErrorMessage(e, t('billing.error.couldNotUpdateSpots')));
+      setError(apiErrorBody(e)?.code === 'payment_refused'
+        ? t('billing.error.yourCardWasDeclinedSoNothingChangedUpdateYourPayment')
+        : apiErrorMessage(e, t('billing.error.couldNotUpdateSpots')));
       setBusy(false);
     }
   };
@@ -149,14 +153,16 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
             <dd className="text-end font-mono">{deltaLabel}</dd>
           </>)}
           {changed && (<>
-            <dt className="text-muted-foreground">{t('billing.description.nextInvoiceHasdate', { hasDate: invoiceDate ? 'true' : 'false', invoiceDate: invoiceDate ?? '' })}</dt>
+            <dt className="text-muted-foreground">{chargedNow && preview !== null ? t('billing.label.chargedToday') : t('billing.description.nextInvoiceHasdate', { hasDate: invoiceDate ? 'true' : 'false', invoiceDate: invoiceDate ?? '' })}</dt>
             <dd className="text-end font-mono" aria-live="polite">
               {previewFailed ? t('billing.error.couldNotPriceThisChange') : preview === null ? t('billing.description.workingOut') : formatCents(preview, currency)}
             </dd>
           </>)}
         </dl>
         {changed && (
-          <p className="text-xs text-muted-foreground">{t('billing.description.includesTheProratedDifferenceForTheRestOfThisPeriodNothing')}</p>
+          <p className="text-xs text-muted-foreground">{chargedNow && preview !== null
+            ? t('billing.description.theProratedDifferenceForTheRestOfThisPeriodIsChargedToday')
+            : t('billing.description.includesTheProratedDifferenceForTheRestOfThisPeriodNothing')}</p>
         )}
         {qty < current && (
           <p className="text-xs text-muted-foreground">{t('billing.description.nobodyIsRemovedWhenSpotsGoDownIfMorePeopleRemain')}</p>

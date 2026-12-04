@@ -8,6 +8,9 @@
  * path, so it survives the OAuth round trip and the tour), and Billing opens
  * the plan chooser on that plan with the code already applied.
  *
+ * The dosya.dev/vpn price card does the same for the VPN on its own:
+ * `/sign-up?vpn=12` becomes `/vpn-checkout?months=12`, which opens Stripe.
+ *
  * Everything is validated by shape only; the API still decides whether the
  * plan exists and whether the code is valid for it.
  */
@@ -21,8 +24,19 @@ export type BillingIntent = {
   promo?: string;
 };
 
-/** The Billing path for the plan/billing/promo a sign-up link carries, or null when it carries none. */
+export type VpnMonths = 1 | 3 | 6 | 12;
+
+/** The VPN term a link asks for: 1, 3, 6 or 12 months. Anything else is the yearly term. */
+export function parseVpnMonths(raw: string | null): VpnMonths {
+  return raw === '1' ? 1 : raw === '3' ? 3 : raw === '6' ? 6 : 12;
+}
+
+/**
+ * The path a sign-up link's purchase continues on, or null when it carries none:
+ * `?vpn=N` goes to the VPN checkout, plan/billing/promo go to Billing.
+ */
 export function checkoutIntentPath(query: URLSearchParams): string | null {
+  if (query.has('vpn')) return `/vpn-checkout?months=${parseVpnMonths(query.get('vpn'))}`;
   const out = new URLSearchParams();
   const plan = query.get('plan');
   const billing = query.get('billing');

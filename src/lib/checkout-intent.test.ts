@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutIntentPath, readBillingIntent } from './checkout-intent';
+import { checkoutIntentPath, parseVpnMonths, readBillingIntent } from './checkout-intent';
 
 describe('checkoutIntentPath', () => {
   it('turns the promo page sign-up link into a Billing path', () => {
@@ -21,6 +21,28 @@ describe('checkoutIntentPath', () => {
 
   it('keeps a code without a plan', () => {
     expect(checkoutIntentPath(new URLSearchParams('promo=NAS30'))).toBe('/billing?upgrade=1&promo=NAS30');
+  });
+});
+
+describe('the VPN on its own', () => {
+  it('turns ?vpn=N on sign-up into the VPN checkout path', () => {
+    expect(checkoutIntentPath(new URLSearchParams('vpn=3'))).toBe('/vpn-checkout?months=3');
+    expect(checkoutIntentPath(new URLSearchParams('vpn=1'))).toBe('/vpn-checkout?months=1');
+    expect(checkoutIntentPath(new URLSearchParams('vpn=12'))).toBe('/vpn-checkout?months=12');
+  });
+
+  it('sends a term that is not sold to the yearly one', () => {
+    expect(checkoutIntentPath(new URLSearchParams('vpn=2'))).toBe('/vpn-checkout?months=12');
+    expect(checkoutIntentPath(new URLSearchParams('vpn='))).toBe('/vpn-checkout?months=12');
+  });
+
+  it('leaves the plan and promo links alone', () => {
+    expect(checkoutIntentPath(new URLSearchParams('plan=tb4&billing=yearly'))).toBe('/billing?upgrade=1&plan=tb4&interval=year');
+  });
+
+  it('parseVpnMonths keeps 1, 3, 6 and 12 and makes anything else 12', () => {
+    expect([1, 3, 6, 12].map((n) => parseVpnMonths(String(n)))).toEqual([1, 3, 6, 12]);
+    for (const raw of [null, '', '2', '0', '-1', '12abc', '1.0', 'abc', ' 6']) expect(parseVpnMonths(raw)).toBe(12);
   });
 });
 

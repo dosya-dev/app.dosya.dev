@@ -6,7 +6,7 @@
 import { t } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 
-const BUG_BOUNTY_URL = 'https://dosya.dev/bug-bounty';
+const BUG_BOUNTY_URL = 'https://dosya.dev/bug-bounty/';
 
 interface GreetingLine {
   /** A catalog key, or a literal (the brand name and the URL) when `literal` is set. */

@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vpn/store/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pull the caller's App Store / Play subscription from RevenueCat now (call right after a purchase or restore) and answer with the fresh entitlement. 502 when RevenueCat is unreachable; 6 per minute. */
+        post: operations["refreshStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -159,11 +176,40 @@ export interface components {
             limits: {
                 maxDevices: number;
             };
+            store: components["schemas"]["VpnStoreSubscription"];
+            web: components["schemas"]["VpnWebSubscription"];
             /** @description The caller's devices. Also returned when reason is grace_period or fair_use, so they can be removed. */
             devices: components["schemas"]["Device"][];
             locations: components["schemas"]["Location"][];
             /** @description Resolvers for the profile's DNS line. */
             dns: string[];
+        };
+        /** @description The caller's active dosya VPN App Store / Play subscription, or null. Already counted in entitled/reason (it allows the VPN on any plan; the fair-use cap still applies). */
+        VpnStoreSubscription: null | {
+            /** @description dosya_vpn_1m, dosya_vpn_3m, dosya_vpn_6m or dosya_vpn_12m (no Play base-plan suffix). Open enum. */
+            productId: string;
+            /** @description Open enum. */
+            provider: string;
+            /** @description Unix seconds the paid period ends. */
+            expiresAt: number | null;
+            willRenew: boolean;
+        };
+        /** @description The caller's active dosya VPN web (Stripe) subscription, or null. Already counted in entitled/reason (it allows the VPN on any plan; the fair-use cap still applies). */
+        VpnWebSubscription: null | {
+            /** @description Term length: 1, 3, 6 or 12; null if unrecognised. */
+            months: number | null;
+            /** @description Unix seconds the paid period ends. */
+            currentPeriodEnd: number;
+            cancelAtPeriodEnd: boolean;
+            /** @description Stripe status: active, trialing or past_due. Open enum. */
+            status: string;
+        };
+        StoreRefresh: {
+            /** @constant */
+            ok: true;
+            entitled: boolean;
+            reason: components["schemas"]["VpnReason"];
+            store: components["schemas"]["VpnStoreSubscription"];
         };
         CreateDeviceRequest: {
             name: string;
@@ -343,6 +389,30 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    refreshStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreRefresh"];
+                };
+            };
+            401: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

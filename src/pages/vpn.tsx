@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useT, currentLocale } from '@/lib/i18n';
+import { formatCents } from '@/lib/billing/cart-math';
+import { formatDateWith } from '@/lib/format-locale';
+import { VPN_PRICE_CENTS } from '@/lib/vpn-prices';
 import { cn } from '@/lib/utils';
 import { advanceGuide, idleGuide, startGuide, type GuideState } from '@/lib/vpn-guide';
 import { deleteDevice, getVpn, isFailure, startLocation, type VpnDevice, type VpnLocation, type VpnStatus } from '@/api/vpn';
@@ -38,6 +42,9 @@ export default function VpnPage() {
   const [removing, setRemoving] = useState<VpnDevice | null>(null);
   const [now, setNow] = useState(nowSec);
   const guideActive = guide.phase === 'starting' || guide.phase === 'ready';
+  // Back from Stripe (/vpn?purchased=1): the webhook may land a moment after the browser does.
+  const [params] = useSearchParams();
+  const purchased = params.get('purchased') === '1';
 
   const query = useQuery({
     queryKey: VPN_QUERY_KEY,
@@ -50,7 +57,8 @@ export default function VpnPage() {
     refetchInterval: (q) => {
       const d = q.state.data as VpnStatus | undefined;
       const busy = d?.locations.some((l) => l.status === 'booting' || l.status === 'stopping');
-      return busy || guideActive ? FAST_POLL_MS : SLOW_POLL_MS;
+      const waitingForPurchase = purchased && d?.entitled === false;
+      return busy || guideActive || waitingForPurchase ? FAST_POLL_MS : SLOW_POLL_MS;
     },
   });
   const data = query.data;
@@ -144,7 +152,9 @@ export default function VpnPage() {
         )}
       </header>
 
+      {purchased && <p role="status" className="rounded-xl border px-4 py-3 text-sm">{t('vpn.feedback.thankYouForBuying')}</p>}
       {!canConnect && <UpgradeCard reason={data.reason} />}
+      {data.web && <WebSubscriptionLine web={data.web} />}
       {canConnect && <GuideStrip guide={guide} locations={data.locations} now={now} onRetry={(code) => start(code)} />}
       {banner && <p role="alert" className="rounded-xl border px-4 py-3 text-sm">{banner}</p>}
 
@@ -345,6 +355,18 @@ function UsageCard({ used, cap }: { used: number; cap: number }) {
   );
 }
 
+/** The VPN bought on its own on the web: when it renews or ends; Billing manages it. */
+function WebSubscriptionLine({ web }: { web: NonNullable<VpnStatus['web']> }) {
+  const t = useT();
+  const date = formatDateWith(web.currentPeriodEnd, { month: 'long', day: 'numeric', year: 'numeric' }, 'en-US');
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" data-testid="vpn-web-subscription">
+      {web.cancelAtPeriodEnd ? t('vpn.label.webEndsOn', { date }) : t('vpn.label.webRenewsOn', { date })}
+      <Link to="/billing?tab=vpn" className="font-medium text-primary hover:underline underline-offset-2">{t('vpn.action.manageInBilling')}</Link>
+    </p>
+  );
+}
+
 function UpgradeCard({ reason }: { reason: string }) {
   const t = useT();
   const text = reason === 'free_plan' ? t('vpn.description.upgradeFreePlan')
@@ -354,7 +376,14 @@ function UpgradeCard({ reason }: { reason: string }) {
   return (
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card px-6 py-5" data-testid="vpn-upgrade">
       <p className="text-sm leading-relaxed">{text}</p>
-      {reason === 'free_plan' && <Button nativeButton={false} render={<a href="/billing" />}>{t('vpn.action.seePlans')}</Button>}
+      {reason === 'free_plan' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" nativeButton={false} render={<a href="/billing" />}>{t('vpn.action.seePlans')}</Button>
+          <Button nativeButton={false} render={<a href="/vpn-checkout?months=1" />}>
+            {t('vpn.action.getTheVpnForPrice', { price: formatCents(VPN_PRICE_CENTS[1], 'usd') })}
+          </Button>
+        </div>
+      )}
       {reason === 'grace_period' && <Button nativeButton={false} render={<a href="/billing" />}>{t('vpn.action.updatePayment')}</Button>}
     </section>
   );

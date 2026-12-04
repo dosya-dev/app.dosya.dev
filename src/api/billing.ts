@@ -87,7 +87,24 @@ export type BillingStatus = {
     invoices: { id: string; period_start: number; period_end: number; amount: number; currency?: string | null; status: string; pdf_url: string | null }[];
     license_grants: ExternalLicenseGrantView[];
     refund?: RefundView;
+    /** The VPN bought on its own through Stripe; null without one. Older API builds omit it. */
+    vpnWeb?: VpnWebStatus;
+    /** The storage plan includes the VPN (paid, not in grace). Older API builds omit it. */
+    vpn_included_in_plan?: boolean;
+    /** An App Store / Google Play VPN is active. Older API builds omit it. */
+    vpn_store_active?: boolean;
 };
+
+/** A Stripe subscription to dosya VPN on its own, separate from the storage plan. */
+export type VpnWebStatus = {
+    /** Term length; null when the price is not one of the four. */
+    months: 1 | 3 | 6 | 12 | null;
+    /** Unix seconds the paid period ends. */
+    currentPeriodEnd: number;
+    cancelAtPeriodEnd: boolean;
+    /** Stripe status (active, trialing, past_due). Open enum. */
+    status: string;
+} | null;
 
 export type RefundView = {
     eligible: boolean;
@@ -146,13 +163,13 @@ export const startCheckout = (cart: CartPayload) =>
             return res;
         });
 export const updateSubscription = (cart: CartPayload) =>
-    api<{ ok: true }>("/api/billing/subscription", { method: "POST", body: JSON.stringify(cart) })
+    api<{ ok: true; charged_now?: boolean }>("/api/billing/subscription", { method: "POST", body: JSON.stringify(cart) })
         .then((res) => {
             trackEvent("plan_change", { plan_id: cart.plan_id, interval: cart.interval, addons: cart.addons.length });
             return res;
         });
 export const previewSubscription = (cart: CartPayload) =>
-    api<{ ok: true; amount_due: number; currency: string }>("/api/billing/preview", { method: "POST", body: JSON.stringify(cart) });
+    api<{ ok: true; amount_due: number; currency: string; charged_now?: boolean }>("/api/billing/preview", { method: "POST", body: JSON.stringify(cart) });
 /**
  * Given the cart's interval, a code limited to another billing period is refused here rather than at checkout.
  * Given the cart's currency, an amount code with a euro option answers in euros.
@@ -187,3 +204,25 @@ export const resumeSubscription = () =>
  */
 export const requestRefund = (chargeIds: string[]) =>
     api<{ ok: true; amount: number; currency: string }>("/api/billing/refund", { method: "POST", body: JSON.stringify({ charge_ids: chargeIds }) });
+
+/**
+ * Stripe Checkout for dosya VPN on its own, for 1, 3, 6 or 12 months. Refusals
+ * come back as 409 with a code: vpn_active (Stripe already bills one),
+ * vpn_payment_pending (a first payment still settling), vpn_store (bought in
+ * the App Store or Google Play) or plan_includes_vpn.
+ */
+export const startVpnCheckout = (months: 1 | 3 | 6 | 12) =>
+    syncAnalyticsAttribution(true).catch(() => false)
+        .then(() => api<{ ok: true; url: string }>("/api/billing/vpn/checkout", { method: "POST", body: JSON.stringify({ months }) }))
+        .then((res) => {
+            trackEvent("begin_checkout", { plan_id: "vpn", months });
+            return res;
+        });
+
+/** Stop the VPN subscription at the end of the paid period. */
+export const cancelVpnWeb = () =>
+    api<{ ok: true; vpnWeb: VpnWebStatus }>("/api/billing/vpn/cancel", { method: "POST", body: JSON.stringify({}) });
+
+/** Undo a scheduled VPN cancellation. */
+export const resumeVpnWeb = () =>
+    api<{ ok: true; vpnWeb: VpnWebStatus }>("/api/billing/vpn/resume", { method: "POST", body: JSON.stringify({}) });

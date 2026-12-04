@@ -91,7 +91,7 @@ describe('integrations metadata', () => {
   it('zapier is tagged no-code and points at its own marketing page', () => {
     const zapier = getIntegration('zapier')!;
     expect(zapier.tag).toBe('No-code');
-    expect(zapier.docsUrl).toBe('https://dosya.dev/integration/zapier');
+    expect(zapier.docsUrl).toBe('https://dosya.dev/integration/zapier/');
   });
 
   /**
@@ -106,7 +106,7 @@ describe('integrations metadata', () => {
     expect(existsSync(resolve(import.meta.dirname, '../../public/logo-wordpress.svg'))).toBe(true);
     // The edge firewall blocks root paths starting with /wordpress or /wp-.
     expect(wp.iconSrc).not.toMatch(/^\/(wordpress|wp-)/i);
-    expect(wp.docsUrl).toBe('https://dosya.dev/integration/wordpress');
+    expect(wp.docsUrl).toBe('https://dosya.dev/integration/wordpress/');
   });
 
   /** The marketing site holds the listing URL too. Read that module so the two cannot drift. */
@@ -124,7 +124,7 @@ describe('integrations metadata', () => {
     const n8n = getIntegration('n8n')!;
     expect(n8n.iconSrc).toBe('/n8n-color.svg');
     expect(existsSync(resolve(import.meta.dirname, '../../public/n8n-color.svg'))).toBe(true);
-    expect(n8n.docsUrl).toBe('https://dosya.dev/integration/n8n');
+    expect(n8n.docsUrl).toBe('https://dosya.dev/integration/n8n/');
   });
 
   /** The n8n constants are copied from the marketing site; they must agree. */
@@ -266,9 +266,9 @@ describe('integrations metadata', () => {
   });
 
   it('code integrations link to their marketing docs; google has none', () => {
-    expect(getIntegration('cli')?.docsUrl).toBe('https://dosya.dev/developer/cli');
-    expect(getIntegration('rest-api')?.docsUrl).toBe('https://dosya.dev/developer/api');
-    expect(getIntegration('desktop')?.docsUrl).toBe('https://dosya.dev/desktop');
+    expect(getIntegration('cli')?.docsUrl).toBe('https://dosya.dev/developer/cli/');
+    expect(getIntegration('rest-api')?.docsUrl).toBe('https://dosya.dev/developer/api/');
+    expect(getIntegration('desktop')?.docsUrl).toBe('https://dosya.dev/desktop/');
     expect(getIntegration('google')?.docsUrl).toBeUndefined();
     expect(getIntegration('lightroom')?.docsUrl).toBe('https://dosya.dev/integration/lightroom/');
   });
