@@ -72,7 +72,7 @@ function ProfileHero({ user, onAvatarChanged }: { user: UserProfile | null; onAv
         ) : (
           <span className="text-lg font-semibold text-muted-foreground">{user?.initials ?? ''}</span>
         )}
-        <span className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+        <span className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
           {uploading ? <Loader2 className="size-4 text-white animate-spin" /> : <Camera className="size-4 text-white" />}
         </span>
       </button>
@@ -156,10 +156,12 @@ export function IdentitySection({ user, onSaved }: { user: UserProfile | null; o
       <Card>
         <CardContent className="divide-y">
           <SettingRow label={t('profile.label.fullName')} desc={t('profile.description.visibleToTeammatesAcrossAllWorkspaces')}>
+            {(field) => (
             <div className="flex items-center gap-2">
-              <Input value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} className="h-8 text-xs w-48" />
+              <Input {...field} autoComplete="name" value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} className="h-8 text-xs w-48" />
               <SaveBtn loading={savingName} onClick={saveName} />
             </div>
+            )}
           </SettingRow>
 
           <SettingRow
@@ -171,9 +173,12 @@ export function IdentitySection({ user, onSaved }: { user: UserProfile | null; o
                 : <Badge variant="secondary" className="text-[10px]">{t('profile.status.unverified')}</Badge>
             )}
           >
+            {(field) => (
             <div className="flex flex-col items-end gap-2">
               <div className="flex items-center gap-2">
                 <Input
+                  {...field}
+                  autoComplete="email"
                   value={email}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
                   disabled={!!pendingEmail}
@@ -188,6 +193,8 @@ export function IdentitySection({ user, onSaved }: { user: UserProfile | null; o
               {pendingEmail && (
                 <div className="flex items-center gap-2">
                   <Input
+                    aria-label={t('common.placeholder.6DigitCode')}
+                    autoComplete="one-time-code"
                     value={code}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder={t('common.placeholder.6DigitCode')}
@@ -202,6 +209,7 @@ export function IdentitySection({ user, onSaved }: { user: UserProfile | null; o
                 </div>
               )}
             </div>
+            )}
           </SettingRow>
         </CardContent>
       </Card>
@@ -211,7 +219,7 @@ export function IdentitySection({ user, onSaved }: { user: UserProfile | null; o
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{t('profile.heading.confirmYourPassword')}</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">{richText(t('profile.description.enterYourCurrentPasswordToSendAVerificationCodeToEmail', { email: '{email}' }), { email: <span className="font-medium">{email}</span> })}</p>
-          <Input type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && sendCode()} />
+          <Input aria-label={t('profile.placeholder.currentPassword')} autoComplete="current-password" type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && sendCode()} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setPwModal(false)}>{t('common.cancel')}</Button>
             <Button onClick={sendCode} disabled={sending}>

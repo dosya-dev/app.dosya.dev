@@ -303,7 +303,7 @@ function NameSearch() {
                 {shared.map((s) => (
                   <div key={s.link_id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50">
                     <div className="size-9 rounded-lg bg-green-50 dark:bg-green-950/30 flex items-center justify-center shrink-0">
-                      <Share2 className="size-4 text-green-600" />
+                      <Share2 className="size-4 text-(--brand-text)" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{s.file_name || s.folder_name || t('search.label.sharedLink')}</p>
@@ -315,7 +315,7 @@ function NameSearch() {
                     </div>
                     <Badge
                       variant={s.status === 'active' ? 'secondary' : 'outline'}
-                      className={`text-[9px] ${s.status === 'revoked' || s.status === 'expired' ? 'text-destructive' : s.status === 'expiring' ? 'text-orange-600' : ''}`}
+                      className={`text-[9px] ${s.status === 'revoked' || s.status === 'expired' ? 'text-destructive' : s.status === 'expiring' ? 'text-warning' : ''}`}
                     >
                       {shareStatusText(s.status)}
                     </Badge>

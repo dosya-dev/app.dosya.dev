@@ -129,6 +129,6 @@ describe('cancel dialog', () => {
     await press('Continue to cancel');
     await press('Cancel subscription');
     expect(onCancelled).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('.text-red-600')).toBeNull();
+    expect(document.body.querySelector('p.text-destructive')).toBeNull();
   });
 });

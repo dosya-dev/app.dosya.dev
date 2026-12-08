@@ -133,7 +133,7 @@ export default function ApiAnalyticsPage() {
             onValueChange={(v) => setSearchParams(!v || v === 'all' ? {} : { key: v })}
             items={keySelectItems}
           >
-            <SelectTrigger className="w-44 h-8 text-xs">
+            <SelectTrigger aria-label={t('common.label.key')} className="w-44 h-8 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

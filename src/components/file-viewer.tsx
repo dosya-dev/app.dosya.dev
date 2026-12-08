@@ -1,7 +1,11 @@
 import { formatDateWith, localDigits } from '@/lib/format-locale';
+import { overlayOwnsKeyboard } from '@/lib/overlay-keyboard';
+import { useDialog } from '@/lib/use-dialog';
+import { KeyboardMenu } from '@/components/context-menu';
+import { openedByKeyboard } from '@/lib/menu-point';
 import { currentDir, t as tNow, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
-import { useState, useEffect, useCallback, useMemo, useRef, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useId, useMemo, useRef, Suspense, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { api, API_BASE } from '@/api/client';
 import {
   X, Download, ChevronLeft, ChevronRight, ChevronDown, Pencil, Clock, SquarePen, Loader2,
@@ -35,6 +39,9 @@ import { OfficePreview } from '@/components/office-preview';
 import { collapseLiveTwins, isLiveStill, isLiveTwin, liveTwinOf } from '@/lib/live-photos';
 import { LivePhotoStage } from './live-photo-stage';
 import { LiveBadge } from './live-badge';
+import { FileViewerAlbum } from './file-viewer-album';
+import { useSession } from '@/stores/session';
+import { useWorkspace } from '@/stores/workspace';
 import type { FileItem } from '@/lib/file-types';
 import { AnchorProvider, type PendingAnchor } from '@/components/comments/anchor-context';
 import { CommentsPanel } from '@/components/comments/comments-panel';
@@ -93,6 +100,11 @@ interface FileViewerProps {
    * it, Edit on such a file falls back to the in-viewer text editor.
    */
   onEditText?: (file: FileItem) => void;
+  /**
+   * What the Archive button in Details does where Album is open: 'unarchive'
+   * when the viewer was opened from the Archive page, 'archive' everywhere else.
+   */
+  archiveMode?: 'archive' | 'unarchive';
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -165,10 +177,40 @@ function applyEditorTheme(container: HTMLElement, attempt = 0): void {
   if (primaryText) root.style.setProperty('--color-primary-text', primaryText);
 }
 
+/**
+ * Arrow keys on a tab list (ARIA tabs, automatic activation): Left and Right
+ * follow the reading direction and wrap, Home and End jump. The key stops
+ * here, so the viewer's own Left/Right (previous and next file) does not
+ * also run.
+ */
+function tabListKeyDown<T extends string>(e: ReactKeyboardEvent<HTMLElement>, order: readonly T[], current: T, select: (v: T) => void) {
+  const at = Math.max(0, order.indexOf(current));
+  const rtl = currentDir() === 'rtl';
+  let next = -1;
+  if (e.key === 'ArrowRight') next = (at + (rtl ? -1 : 1) + order.length) % order.length;
+  else if (e.key === 'ArrowLeft') next = (at + (rtl ? 1 : -1) + order.length) % order.length;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = order.length - 1;
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+  select(order[next]);
+  e.currentTarget.querySelector<HTMLElement>(`[data-tab="${order[next]}"]`)?.focus();
+}
+
+const INSPECTOR_TABS = ['details', 'versions', 'comments'] as const;
+
 // ── Component ─────────────────────────────────────────────
 
-export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRefresh, actions, initialTab, initialAnchor, initialCommentId, onEditText, unlockToken }: FileViewerProps) {
+export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRefresh, actions, initialTab, initialAnchor, initialCommentId, onEditText, unlockToken, archiveMode = 'archive' }: FileViewerProps) {
   const t = useT();
+  // Album's Details block needs react-query and the permission map; hosts that
+  // never run with Album open (and their tests) must not pay for either, so it
+  // mounts only after this cheap session check. useAlbumEnabled has the last word.
+  const albumOpen = useSession((s) => {
+    const ws = s.workspaces?.find((w) => w.id === useWorkspace.getState().activeId);
+    return !!ws && ws.album_enabled === 1 && !ws.e2ee_mode;
+  });
   const [versions, setVersions] = useState<Version[]>([]);
   const [activeVersion, setActiveVersion] = useState(-1);
   const [closing, setClosing] = useState(false);
@@ -179,7 +221,12 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     () => initialTab === 'comments' || initialTab === 'versions' || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches,
   );
   const [inspectorTab, setInspectorTab] = useState<'details' | 'versions' | 'comments'>(initialTab ?? 'details');
+  const tabsId = useId();
+  const tabId = (tab: string) => `${tabsId}-tab-${tab}`;
+  const tabPanelId = `${tabsId}-panel`;
   const [menuOpen, setMenuOpen] = useState(false);
+  /** The more-menu was opened from the keyboard: focus goes to its first item. */
+  const [menuByKeyboard, setMenuByKeyboard] = useState(false);
   const [stripCollapsed, setStripCollapsed] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [restoringVer, setRestoringVer] = useState<number | null>(null);
@@ -383,6 +430,10 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
       // there (or in any future field) must not drive the viewer.
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      // A dialog, menu or popover opened over the viewer (Share, Rename,
+      // Move...) owns the keyboard: I, the arrows and Escape must not reach
+      // the viewer behind it (field report 2026-12-04).
+      if (overlayOwnsKeyboard(t)) return;
       if (e.key === 'Escape') { handleClose(); return; }
       // Arrow keys follow the reading direction: the arrow on the inline-end side opens the next file.
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -538,6 +589,14 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     setEditingOpen(false);
   }, []);
 
+  // The viewer and the photo editor are modal dialogs: focus moves in, Tab
+  // stays inside, the page behind is inert and focus returns to the row
+  // that opened them. The viewer keeps its own Escape (the slide-down
+  // close) and arrow keys, so it passes no onClose; the photo editor has
+  // no Escape either, so a stray key cannot drop an edit in progress.
+  const viewerDialog = useDialog(undefined, { initialFocus: 'panel' });
+  const editorDialog = useDialog();
+
   // ── Thumb strip ─────────────────────────────────────────
 
   const { start: thumbStart, end: thumbEnd } = getThumbWindow(idx, navFiles.length);
@@ -547,7 +606,11 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     <>
       {/* Main viewer overlay */}
       <div
-        className={`fixed inset-0 z-[300] bg-background flex flex-col ${closing ? 'animate-slide-down' : 'animate-slide-up'}`}
+        {...viewerDialog}
+        // Its own shortcuts still apply inside it: see overlayOwnsKeyboard.
+        data-viewer-root=""
+        aria-label={file.name}
+        className={`fixed inset-0 z-[300] bg-background flex flex-col outline-none ${closing ? 'animate-slide-down' : 'animate-slide-up'}`}
         style={{ fontFamily: 'inherit' }}
       >
         {/* Header: identity left, type-specific controls dead center (the PDF
@@ -591,7 +654,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                 aria-pressed={!!actions.isFavourite}
                 onClick={() => actions.onToggleFavourite!(file)}
               >
-                <Star className={`size-4 ${actions.isFavourite ? 'text-orange-400 fill-orange-400' : 'text-muted-foreground'}`} />
+                <Star className={`size-4 ${actions.isFavourite ? 'text-warning fill-orange-400' : 'text-muted-foreground'}`} />
               </button>
             )}
             {actions?.onShare && (
@@ -615,7 +678,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
               </button>
             )}
             <OpenInOffice fileId={file.id} fileName={file.name} variant="toolbar" />
-            <a href={downloadUrl} download className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')}>
+            <a href={downloadUrl} download className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')} aria-label={t('common.action.download')}>
               <Download className="size-4 text-muted-foreground" />
             </a>
             {actions && (actions.onRename || actions.onMove || actions.onLock || actions.onDelete) && (
@@ -625,24 +688,31 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                   aria-label={t('common.accessibility.moreActions')}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
-                  onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }}
+                  onClick={(e) => { e.stopPropagation(); setMenuByKeyboard(openedByKeyboard(e)); setMenuOpen((o) => !o); }}
                 >
                   <MoreHorizontal className="size-4 text-muted-foreground" />
                 </button>
                 {menuOpen && (
-                  <div role="menu" aria-label={t('common.action.moreActions')} className="absolute inset-e-0 top-full mt-1.5 w-48 rounded-xl border bg-popover text-popover-foreground shadow-lg p-1 z-50">
+                  // A keyboard menu (arrows, Home, End, typeahead, Escape back to
+                  // the button); its keys never reach the viewer's shortcuts.
+                  <KeyboardMenu
+                    onClose={() => setMenuOpen(false)}
+                    initialFocus={menuByKeyboard ? 'first' : 'menu'}
+                    aria-label={t('common.action.moreActions')}
+                    className="absolute inset-e-0 top-full mt-1.5 w-48 rounded-xl border bg-popover text-popover-foreground shadow-lg p-1 z-50"
+                  >
                     {actions.onRename && (
-                      <button role="menuitem" className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted text-start" onClick={() => { setMenuOpen(false); actions.onRename!(file); }}>
+                      <button role="menuitem" tabIndex={-1} className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted focus-visible:bg-muted outline-none text-start" onClick={() => { setMenuOpen(false); actions.onRename!(file); }}>
                         <Pencil className="size-3.5 text-muted-foreground" /> {t('common.action.rename')}
                       </button>
                     )}
                     {actions.onMove && (
-                      <button role="menuitem" className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted text-start" onClick={() => { setMenuOpen(false); actions.onMove!(file); }}>
+                      <button role="menuitem" tabIndex={-1} className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted focus-visible:bg-muted outline-none text-start" onClick={() => { setMenuOpen(false); actions.onMove!(file); }}>
                         <Move className="size-3.5 text-muted-foreground" /> {t('common.action.moveToFolder')}
                       </button>
                     )}
                     {actions.onLock && (
-                      <button role="menuitem" className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted text-start" onClick={() => { setMenuOpen(false); actions.onLock!(file); }}>
+                      <button role="menuitem" tabIndex={-1} className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted focus-visible:bg-muted outline-none text-start" onClick={() => { setMenuOpen(false); actions.onLock!(file); }}>
                         {file.lock_mode !== 'none' ? <LockOpen className="size-3.5 text-muted-foreground" /> : <Lock className="size-3.5 text-muted-foreground" />}
                         {file.lock_mode !== 'none' ? t('common.action.unlock') : t('common.action.lock')}
                       </button>
@@ -650,12 +720,12 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                     {actions.onDelete && (
                       <>
                         <div className="h-px bg-border my-1" role="separator" />
-                        <button role="menuitem" className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted text-start text-destructive" onClick={() => { setMenuOpen(false); actions.onDelete!(file); }}>
+                        <button role="menuitem" tabIndex={-1} className="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-lg text-[13px] font-medium hover:bg-muted focus-visible:bg-muted outline-none text-start text-destructive" onClick={() => { setMenuOpen(false); actions.onDelete!(file); }}>
                           <Trash2 className="size-3.5" /> {t('common.action.moveToTrash')}
                         </button>
                       </>
                     )}
-                  </div>
+                  </KeyboardMenu>
                 )}
               </div>
             )}
@@ -669,7 +739,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
             >
               <PanelRight className="size-4 text-muted-foreground rtl:-scale-x-100" />
             </button>
-            <button className="size-8 rounded-md flex items-center justify-center hover:bg-muted" onClick={handleClose} title={t('common.tooltip.closeEsc')}>
+            <button className="size-8 rounded-md flex items-center justify-center hover:bg-muted" onClick={handleClose} title={t('common.tooltip.closeEsc')} aria-label={t('common.close')}>
               <X className="size-4 text-muted-foreground" />
             </button>
           </div>
@@ -744,9 +814,20 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                       </p>
                     </div>
                   </div>
-                  <div role="tablist" aria-label={t('common.accessibility.inspectorSections')} className="flex gap-0.5 mt-4 p-0.5 bg-muted rounded-lg">
+                  {/* The tabs inside are the focus stops; the list handles their arrow keys. */}
+                  {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+                  <div
+                    role="tablist"
+                    aria-label={t('common.accessibility.inspectorSections')}
+                    className="flex gap-0.5 mt-4 p-0.5 bg-muted rounded-lg"
+                    onKeyDown={(e) => tabListKeyDown(e, INSPECTOR_TABS, inspectorTab, setInspectorTab)}
+                  >
                     <button
                       role="tab"
+                      id={tabId('details')}
+                      data-tab="details"
+                      aria-controls={tabPanelId}
+                      tabIndex={inspectorTab === 'details' ? 0 : -1}
                       aria-selected={inspectorTab === 'details'}
                       className={`flex-1 h-7 rounded-md text-xs font-medium transition-colors ${inspectorTab === 'details' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                       onClick={() => setInspectorTab('details')}
@@ -755,6 +836,10 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                     </button>
                     <button
                       role="tab"
+                      id={tabId('versions')}
+                      data-tab="versions"
+                      aria-controls={tabPanelId}
+                      tabIndex={inspectorTab === 'versions' ? 0 : -1}
                       aria-selected={inspectorTab === 'versions'}
                       className={`flex-1 h-7 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${inspectorTab === 'versions' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                       onClick={() => setInspectorTab('versions')}
@@ -765,6 +850,10 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                     </button>
                     <button
                       role="tab"
+                      id={tabId('comments')}
+                      data-tab="comments"
+                      aria-controls={tabPanelId}
+                      tabIndex={inspectorTab === 'comments' ? 0 : -1}
                       aria-selected={inspectorTab === 'comments'}
                       className={`flex-1 h-7 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${inspectorTab === 'comments' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                       onClick={() => setInspectorTab('comments')}
@@ -778,7 +867,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
 
                 {/* Comments owns its own scroll (list) and pins the composer, so the
                     scroller becomes a flex column that the panel fills. */}
-                <div className={`flex-1 min-h-0 px-4 py-4 ${inspectorTab === 'comments' ? 'flex flex-col' : 'overflow-y-auto'}`}>
+                <div role="tabpanel" id={tabPanelId} aria-labelledby={tabId(inspectorTab)} className={`flex-1 min-h-0 px-4 py-4 ${inspectorTab === 'comments' ? 'flex flex-col' : 'overflow-y-auto'}`}>
                   {inspectorTab === 'details' ? (
                     <>
                       <dl>
@@ -809,13 +898,16 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                         )}
                         {file.is_synced === 1 && (
                           <PropRow label={t('common.status.synced')}>
-                            <span className="inline-flex items-center gap-1 text-primary font-semibold">
+                            <span className="inline-flex items-center gap-1 text-primary-text font-semibold">
                               <Check className="size-3.5" /> {t('common.label.yes')}
                             </span>
                           </PropRow>
                         )}
                       </dl>
                       {isImage(file.name) && <PeopleChips wsId={workspaceId} fileId={file.id} />}
+                      {albumOpen && (isImage(file.name) || isVideo(file.name)) && (
+                        <FileViewerAlbum file={file} workspaceId={workspaceId} archiveMode={archiveMode} onArchiveChanged={() => { onRefresh(); onClose(); }} />
+                      )}
                       <div className="mt-5 border rounded-xl p-3.5">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t('common.label.sharing')}</p>
                         <div className="flex items-center gap-2 text-xs mt-2.5">
@@ -865,19 +957,24 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                         return (
                           <div
                             key={v.version_number}
-                            role="button"
-                            tabIndex={0}
-                            className={`w-full text-start px-2.5 py-2 rounded-lg mb-0.5 border transition-colors cursor-pointer ${isActive ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50'}`}
-                            onClick={() => setActiveVersion(v.version_number)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') setActiveVersion(v.version_number); }}
+                            className={`relative w-full text-start px-2.5 py-2 rounded-lg mb-0.5 border transition-colors cursor-pointer ${isActive ? 'bg-muted border-border' : 'border-transparent hover:bg-muted/50'}`}
                           >
+                            {/* The row's own action, a real button over the row,
+                                beside (not around) its Restore button. */}
+                            <button
+                              type="button"
+                              className="absolute inset-0 rounded-[inherit] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                              aria-label={t('common.label.vVersion', { version: v.version_number })}
+                              aria-current={isActive ? 'true' : undefined}
+                              onClick={() => setActiveVersion(v.version_number)}
+                            />
                             <div className="flex items-center gap-1.5 text-xs font-semibold">
                               v{v.version_number}
                               {isLatest ? (
-                                <span className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-primary border border-primary/45 rounded-full px-1.5 py-px">{t('common.status.latest')}</span>
+                                <span className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-primary-text border border-primary/45 rounded-full px-1.5 py-px">{t('common.status.latest')}</span>
                               ) : (
                                 <button
-                                  className="whitespace-nowrap ms-auto text-[11px] font-medium text-muted-foreground hover:text-foreground border rounded-md px-2 py-0.5 disabled:opacity-40"
+                                  className="relative whitespace-nowrap ms-auto text-[11px] font-medium text-muted-foreground hover:text-foreground border rounded-md px-2 py-0.5 disabled:opacity-40"
                                   disabled={restoringVer !== null}
                                   onClick={(e) => { e.stopPropagation(); restoreVersion(v.version_number); }}
                                 >
@@ -930,6 +1027,9 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                   className={`relative w-13 h-13 rounded-md shrink-0 overflow-hidden flex items-center justify-center bg-muted/50 border-2 transition-colors ${isActive ? 'border-foreground' : 'border-transparent hover:border-muted-foreground/30'}`}
                   onClick={() => onNavigate(navFiles[realIdx])}
                   title={f.name}
+                  aria-label={f.name}
+                  // The file on screen, said in words as well as by the border.
+                  aria-current={isActive ? 'true' : undefined}
                 >
                   <FilePreviewImage
                     fileId={f.id}
@@ -965,13 +1065,13 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
 
       {/* Pintura editor overlay */}
       {editingOpen && (
-        <div className="fixed inset-0 z-[1000] bg-background flex flex-col animate-slide-up">
+        <div {...editorDialog} aria-label={file.name} className="fixed inset-0 z-[1000] bg-background flex flex-col animate-slide-up outline-none">
           <div className="flex items-center justify-between px-4 py-2.5 border-b shrink-0">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Pencil className="size-3.5 text-muted-foreground" />
               <bdi>{file.name}</bdi>
             </div>
-            <button className="size-8 rounded-md flex items-center justify-center hover:bg-muted" onClick={closeEditor}>
+            <button className="size-8 rounded-md flex items-center justify-center hover:bg-muted" aria-label={t('common.close')} title={t('common.close')} onClick={closeEditor}>
               <X className="size-4 text-muted-foreground" />
             </button>
           </div>
@@ -1059,7 +1159,7 @@ function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, 
     // next one in the strip.
     return (
       <div className="relative h-full w-full max-w-full max-h-full flex items-center justify-center">
-        <VideoPlayer key={file.id} file={file} stableRawUrl={stableRawUrl} version={version} downloadUrl={downloadUrl} />
+        <VideoPlayer key={file.id} file={file} files={files} stableRawUrl={stableRawUrl} version={version} downloadUrl={downloadUrl} />
         {still && (
           <button
             type="button"
@@ -1423,10 +1523,13 @@ function CsvViewer({ file, rawUrl, downloadUrl }: { file: FileItem; rawUrl: stri
  * on a desktop screen the person reading a README and the person checking
  * its syntax are often the same person a minute apart.
  */
+const MD_MODES = ['rendered', 'source'] as const;
+
 function MarkdownViewer({ file, rawUrl, downloadUrl }: { file: FileItem; rawUrl: string; downloadUrl: string }) {
   const t = useT();
   const { text, state } = useTextBody(file, rawUrl);
   const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
+  const tabsId = useId();
   const blocks = useMemo(() => (text == null || mode !== 'rendered' ? null : parseMarkdown(text)), [text, mode]);
 
   if (state === 'toobig') return <OversizeFallback file={file} downloadUrl={downloadUrl} />;
@@ -1441,11 +1544,22 @@ function MarkdownViewer({ file, rawUrl, downloadUrl }: { file: FileItem; rawUrl:
     <div className="relative w-full h-full rounded-lg border bg-background overflow-hidden self-stretch flex flex-col">
       <div className="sticky top-0 flex items-center gap-3 px-4 py-2 border-b z-10">
         <span className="text-xs font-mono text-muted-foreground uppercase">{t('common.label.markdown')}</span>
-        <div role="tablist" aria-label={t('common.accessibility.markdownView')} className="ms-auto flex gap-0.5 p-0.5 bg-muted rounded-lg">
-          {(['rendered', 'source'] as const).map((m) => (
+        {/* The tabs inside are the focus stops; the list handles their arrow keys. */}
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+        <div
+          role="tablist"
+          aria-label={t('common.accessibility.markdownView')}
+          className="ms-auto flex gap-0.5 p-0.5 bg-muted rounded-lg"
+          onKeyDown={(e) => tabListKeyDown(e, MD_MODES, mode, setMode)}
+        >
+          {MD_MODES.map((m) => (
             <button
               key={m}
               role="tab"
+              id={`${tabsId}-tab-${m}`}
+              data-tab={m}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={mode === m ? 0 : -1}
               aria-selected={mode === m}
               className={`h-6 px-2.5 rounded-md text-xs font-medium capitalize transition-colors ${mode === m ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               onClick={() => setMode(m)}
@@ -1456,9 +1570,9 @@ function MarkdownViewer({ file, rawUrl, downloadUrl }: { file: FileItem; rawUrl:
         </div>
       </div>
       {mode === 'source' ? (
-        <pre className="flex-1 overflow-auto m-0 px-4 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{text}</pre>
+        <pre role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-source`} className="flex-1 overflow-auto m-0 px-4 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{text}</pre>
       ) : (
-        <div className="flex-1 overflow-auto">
+        <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-rendered`} className="flex-1 overflow-auto">
           <div className="max-w-3xl mx-auto px-8 py-6">
             {blocks?.map((block, i) => <MdBlockView key={i} block={block} />)}
           </div>
@@ -1511,7 +1625,7 @@ function MdInline({ tokens }: { tokens: InlineToken[] }) {
         if (t.kind === 'italic') return <em key={i}>{t.text}</em>;
         if (t.kind === 'code') return <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{t.text}</code>;
         if (t.kind === 'link') {
-          return <a key={i} href={t.url} target="_blank" rel="noreferrer" className="text-primary underline">{t.text}</a>;
+          return <a key={i} href={t.url} target="_blank" rel="noreferrer" className="text-primary-text underline">{t.text}</a>;
         }
         return <span key={i}>{t.text}</span>;
       })}

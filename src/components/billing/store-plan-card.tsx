@@ -42,7 +42,7 @@ export function StoreManageLink({ store }: { store: Store }) {
       href={store.manage_url}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline underline-offset-2"
+      className="inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline underline-offset-2"
     >
       {t('billing.store.action.manageIn', { store: storeName(store) })} <ExternalLink className="size-3.5" aria-hidden="true" />
     </a>
@@ -62,11 +62,11 @@ export function StorePlanDetails({ store, plan }: { store: Store; plan: BillingS
         <p className="text-2xl font-bold tracking-tight">{plan.name}</p>
         <Badge variant="outline" className="text-[10px] text-muted-foreground">{plan.storage_label}</Badge>
         {store.environment === 'sandbox' && (
-          <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-200">{t('billing.store.label.sandbox')}</Badge>
+          <Badge variant="outline" className="text-[10px] text-warning border-amber-200">{t('billing.store.label.sandbox')}</Badge>
         )}
       </div>
       {inStoreGrace(store) ? (
-        <p data-testid="store-payment-problem" className="mt-2 text-sm font-medium text-amber-600">
+        <p data-testid="store-payment-problem" className="mt-2 text-sm font-medium text-warning">
           {t('billing.store.label.paymentProblem', { store: name, date: storeDate(store.grace_until as number) })}
         </p>
       ) : store.expires_at != null && (

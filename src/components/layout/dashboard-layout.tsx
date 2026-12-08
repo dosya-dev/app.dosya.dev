@@ -9,6 +9,7 @@ import { DashboardTopbar } from './dashboard-topbar';
 import { DeletionBanner } from '@/components/deletion-banner';
 
 const PasskeyPrompt = lazy(() => import('@/components/passkey-prompt'));
+const HeardFromPrompt = lazy(() => import('@/components/heard-from-prompt'));
 import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
 import UploadDock from '@/components/uploads/upload-dock';
@@ -32,6 +33,7 @@ import { SupportChatPanel } from '@/components/support-chat/panel';
 import { ReportProblemDialog } from '@/components/support/report-problem-dialog';
 import { FeedbackDialog } from '@/components/feedback/feedback-dialog';
 import { SurveyHost } from '@/components/feedback/survey-host';
+import { focusLandmark, useRouteFocus } from '@/lib/route-focus';
 
 /** The pathname of a remembered same-origin path ("/files?folder=x" -> "/files"). */
 function pathOf(path: string): string {
@@ -174,6 +176,7 @@ export function DashboardLayout() {
   useLayoutEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [location.pathname]);
+  useRouteFocus(mainRef);
 
   const maintenance = bootMaintenance ?? storeMaintenance;
 
@@ -229,6 +232,18 @@ export function DashboardLayout() {
       className="h-svh overflow-hidden"
       style={{ '--sidebar-width': '200px' } as React.CSSProperties}
     >
+      {/* Hidden until focused: the first Tab stop skips the sidebar and the
+          topbar. Handled in script so the URL keeps no #main-content. */}
+      <a
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          if (mainRef.current) focusLandmark(mainRef.current);
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:inset-s-2 focus:z-[100] focus:rounded-lg focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        {t('common.action.skipToMainContent')}
+      </a>
       <DashboardSidebar />
       <SidebarInset className="min-h-0 overflow-hidden">
         <NotificationPoller />
@@ -241,11 +256,14 @@ export function DashboardLayout() {
             visible while the user scrolls, not scroll away with the page. */}
         <DeletionBanner />
         <Suspense fallback={null}><PasskeyPrompt /></Suspense>
+        <Suspense fallback={null}><HeardFromPrompt /></Suspense>
         {/* The hairline pins to this wrapper's top edge, just under the topbar,
             and stays there while the content area below scrolls. */}
         <div className="relative flex-1 min-h-0 flex flex-col">
           <Hairline />
-          <main ref={mainRef} className="relative flex-1 min-h-0 overflow-y-auto">
+          {/* The page's one <main>. tabIndex -1 so the skip link and route
+              focus can land on it; it never shows a ring. */}
+          <main ref={mainRef} id="main-content" tabIndex={-1} className="relative flex-1 min-h-0 overflow-y-auto outline-none">
             {/* Pages are lazy chunks (see router.tsx). The Suspense boundary
                 sits OUTSIDE the keyed wrapper on purpose: the router wraps
                 every navigation in a React transition, and a transition only
@@ -271,7 +289,7 @@ export function DashboardLayout() {
                   first, then its data pops in. */}
               <div
                 key={location.pathname}
-                className="h-full animate-in fade-in slide-in-from-bottom-1 duration-300"
+                className="h-full animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:slide-in-from-bottom-0"
               >
                 <Outlet />
               </div>

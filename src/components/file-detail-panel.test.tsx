@@ -222,3 +222,40 @@ describe('FileDetailPanel - video preview', () => {
     expect(container!.querySelector('img[alt="MP4"]')).not.toBeNull();
   });
 });
+
+// Audit H1, H9 (2026-12-04): below lg the panel is a bottom sheet over the
+// list, so it is a modal dialog there; beside the list it is page content.
+describe('FileDetailPanel - sheet dialog', () => {
+  function stubWidth(wide: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: wide, media: query, addEventListener: () => {}, removeEventListener: () => {},
+    }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is a named modal dialog on a narrow screen, Escape closes it', async () => {
+    stubWidth(false);
+    const onClose = vi.fn();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(createElement(FileDetailPanel, { file: testFile(), onClose, onView: noop, onRefresh: noop }));
+      await flush();
+    });
+    const sheet = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(sheet).not.toBeNull();
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+    expect(sheet.getAttribute('aria-label')).toBe('File details');
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is plain page content beside the list on a wide screen, with a named close button', async () => {
+    stubWidth(true);
+    await renderPanel(testFile());
+    expect(container!.querySelector('[role="dialog"]')).toBeNull();
+    expect(container!.querySelector('button[aria-label="Close"]')).not.toBeNull();
+  });
+});

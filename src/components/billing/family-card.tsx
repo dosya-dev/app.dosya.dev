@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/format-locale';
+import { onTabListKeyDown } from '@/lib/tab-keys';
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { Users, UserMinus, Mail, Loader2, HardDrive, Plus, AlertTriangle } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -371,11 +372,12 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
           <span className="me-1">{invited ? pill(t('common.status.invited'), null) : pill(t('family.status.joined'), colorIndex)}</span>
         )}
         {invited && (
-          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground" disabled={busy === `resend:${m.id}`} onClick={() => setConfirm({ id: m.id, kind: 'resend' })} title={t('billing.action.sendTheInvitationAgain')}>
+          <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground" disabled={busy === `resend:${m.id}`} onClick={() => setConfirm({ id: m.id, kind: 'resend' })} title={t('billing.action.sendTheInvitationAgain')} aria-label={t('billing.action.sendTheInvitationAgain')}>
             <Mail className="size-4" />
           </Button>
         )}
         <Button size="icon-sm" variant="ghost" className="border-0 text-muted-foreground" disabled={busy === `rm:${m.id}`} title={!invited ? t('billing.action.removeFromFamily') : t('billing.action.revokeInvitation')}
+          aria-label={!invited ? t('billing.action.removeFromFamily') : t('billing.action.revokeInvitation')}
           onClick={() => setConfirm({ id: m.id, kind: !invited ? 'remove' : 'revoke' })}>
           <UserMinus className="size-4" />
         </Button>
@@ -493,6 +495,8 @@ function PillToggle<V extends string>({ value, onChange, options, label }: {
           type="button"
           role="tab"
           aria-selected={v === value}
+          tabIndex={v === value ? 0 : -1}
+          onKeyDown={onTabListKeyDown}
           onClick={() => onChange(v)}
           className={cn('relative rounded-full text-sm font-semibold transition-colors', v === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}
         >

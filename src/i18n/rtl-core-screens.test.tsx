@@ -80,6 +80,7 @@ function LocaleHandle() {
 }
 
 beforeAll(() => {
+  for (const k of ["dosya.vault.introSeen", "dosya.vault.introSeen:ws1", "dosya.vault.introSeen:ws_1"]) localStorage.setItem(k, "1");
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const w = window as unknown as { PointerEvent?: typeof MouseEvent; MouseEvent: typeof MouseEvent };
   if (!w.PointerEvent) w.PointerEvent = w.MouseEvent;
@@ -91,6 +92,8 @@ afterEach(() => {
   apiMock.mockReset();
   getBillingStatus.mockReset();
   localStorage.clear();
+  // The next screen's Vault gate shows its cards, not the first-visit intro.
+  for (const k of ["dosya.vault.introSeen", "dosya.vault.introSeen:ws1", "dosya.vault.introSeen:ws_1"]) localStorage.setItem(k, "1");
   sessionStorage.clear();
   document.getElementById("toast-root")?.remove();
 });

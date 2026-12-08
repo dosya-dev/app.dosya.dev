@@ -78,7 +78,7 @@ export default function IntegrationsPage() {
                 )}
               </div>
               {/* rtl-ok: mirrored, rtl: counterpart on the same element */}
-              <ArrowRight className="size-4 -translate-x-1 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0 rtl:translate-x-1 rtl:group-hover:translate-x-0 group-hover:opacity-100 rtl:-scale-x-100" />
+              <ArrowRight className="size-4 -translate-x-1 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0 rtl:translate-x-1 rtl:group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 rtl:group-focus-visible:translate-x-0 group-focus-visible:opacity-100 rtl:-scale-x-100" />
             </div>
             <p className="text-sm font-semibold">{it.title}</p>
             <p className="mt-1 flex-1 text-xs text-muted-foreground">{it.description}</p>
@@ -125,7 +125,7 @@ export default function IntegrationsPage() {
                 <tool.icon className="size-4.5" />
               </div>
               {/* rtl-ok: mirrored, rtl: counterpart on the same element */}
-              <ArrowRight className="size-4 -translate-x-1 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0 rtl:translate-x-1 rtl:group-hover:translate-x-0 group-hover:opacity-100 rtl:-scale-x-100" />
+              <ArrowRight className="size-4 -translate-x-1 text-muted-foreground opacity-0 transition-all group-hover:translate-x-0 rtl:translate-x-1 rtl:group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 rtl:group-focus-visible:translate-x-0 group-focus-visible:opacity-100 rtl:-scale-x-100" />
             </div>
             <p className="text-sm font-semibold">{tool.title}</p>
             <p className="mt-1 flex-1 text-xs text-muted-foreground">{tool.description}</p>

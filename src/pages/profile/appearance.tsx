@@ -79,7 +79,7 @@ export default function AppearanceSection() {
                   </div>
                   <div className="px-2.5 py-1.5 text-[11px] font-medium flex items-center justify-between">
                     {t.label}
-                    {pref.theme === t.id && <Check className="size-3 text-primary" />}
+                    {pref.theme === t.id && <Check className="size-3 text-primary-text" />}
                   </div>
                 </button>
               ))}

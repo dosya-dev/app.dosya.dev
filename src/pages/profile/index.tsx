@@ -76,6 +76,7 @@ export default function ProfilePage() {
     if (section === undefined) return <MobileIndex user={user} />;
     return (
       <div className="p-4 space-y-4">
+        <h1 className="sr-only">{t('common.heading.profile')}</h1>
         <Link to="/profile" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
           <ChevronLeft className="size-3.5 rtl:-scale-x-100" /> {t('common.action.profile')}
         </Link>
@@ -86,6 +87,7 @@ export default function ProfilePage() {
 
   return (
     <div className="flex h-full overflow-hidden">
+      <h1 className="sr-only">{t('common.heading.profile')}</h1>
       <nav className="w-48 shrink-0 border-e p-4 overflow-y-auto" aria-label={t('profile.accessibility.profileSections')}>
         <RailWho user={user} />
         {NAV_GROUPS.map((group) => (
@@ -157,6 +159,7 @@ function MobileIndex({ user }: { user: UserProfile | null }) {
   const t = useT();
   return (
     <div className="p-4 space-y-5">
+      <h1 className="sr-only">{t('common.heading.profile')}</h1>
       {user && (
         <div className="flex items-center gap-3">
           <span className="size-12 rounded-full bg-muted text-muted-foreground text-base font-semibold flex items-center justify-center shrink-0">

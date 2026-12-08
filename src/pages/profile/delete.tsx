@@ -202,6 +202,8 @@ export function DeleteAccountSection({ user }: Partial<ProfileContext> = {}) {
                 </p>
                 <div className="flex items-center gap-2 mt-3">
                   <Input
+                    aria-label={t('common.placeholder.6DigitCode')}
+                    autoComplete="one-time-code"
                     value={code}
                     onChange={(e) => setCode(normaliseCode(e.target.value))}
                     placeholder="000000"

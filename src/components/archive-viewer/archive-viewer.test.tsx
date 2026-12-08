@@ -220,6 +220,23 @@ describe('ArchiveViewer', () => {
     expect(container!.querySelector('[data-testid="archive-entry-4"]')).not.toBeNull();
   });
 
+  it('puts the folder toggle and its Save side by side, and marks the entry on show (audit M5)', async () => {
+    apiMock.mockResolvedValue(INDEX);
+    await render(zipFile());
+    const dir = container!.querySelector('[data-testid="archive-dir-assets"]') as HTMLButtonElement;
+    expect(dir.tagName).toBe('BUTTON');
+    expect(dir.closest('[role="button"]')).toBeNull();
+    expect(dir.querySelector('button')).toBeNull();
+    const save = container!.querySelector('[data-testid="archive-save-dir-assets"]') as HTMLButtonElement;
+    expect(dir.contains(save)).toBe(false);
+    expect(save.parentElement).toBe(dir.parentElement);
+    await act(async () => { dir.click(); await flush(); });
+    const png = container!.querySelector('[data-testid="archive-entry-4"]') as HTMLButtonElement;
+    expect(png.hasAttribute('aria-current')).toBe(false);
+    await act(async () => { png.click(); await flush(); });
+    expect(container!.querySelector('[data-testid="archive-entry-4"]')!.getAttribute('aria-current')).toBe('true');
+  });
+
   it('marks a password-protected entry and refuses to select it', async () => {
     apiMock.mockResolvedValue(INDEX);
     await render(zipFile());

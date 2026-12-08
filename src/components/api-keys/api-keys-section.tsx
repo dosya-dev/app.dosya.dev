@@ -1,7 +1,7 @@
 import { formatDateWith, formatNumber } from '@/lib/format-locale';
 import { currentLocale, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChartColumn, ChevronDown, Copy, Loader2, Plus, Search, X } from 'lucide-react';
 import { req } from '@/api/req';
@@ -467,15 +467,17 @@ function Row({ k, v, title }: { k: string; v: string; title?: string }) {
 }
 
 function S3Field({ label, value, copyable }: { label: string; value: string; copyable: boolean }) {
+  const t = useT();
+  const labelId = useId();
   const [copied, setCopied] = useState(false);
   const copy = async () => { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
     <div>
-      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{label}</p>
+      <p id={labelId} className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">{label}</p>
       <div className="flex items-center gap-2">
         <code dir="ltr" className="flex-1 text-[11px] bg-muted px-2.5 py-1.5 rounded-md break-all font-mono">{value}</code>
         {copyable && (
-          <Button variant="outline" size="sm" className="h-7 w-7 p-0 shrink-0" onClick={copy}>
+          <Button variant="outline" size="sm" className="h-7 w-7 p-0 shrink-0" onClick={copy} aria-label={t('common.action.copyToClipboard')} aria-describedby={labelId}>
             <CopyCheck copied={copied} className="size-3" />
           </Button>
         )}

@@ -111,3 +111,30 @@ describe('UploadDock - failed-row menu', () => {
     expect(document.body.textContent).not.toContain('Upload in another region');
   });
 });
+
+describe('UploadDock - accessibility', () => {
+  it('names the row buttons and labels each bar with its file name', () => {
+    render([item({ id: 'q1', fileName: 'photo.jpg', status: 'uploading', progress: 40 }), item({ id: 'e1', status: 'error', error: 'x' })]);
+    const bars = [...container!.querySelectorAll('[role=progressbar]')].map((b) => b.getAttribute('aria-label'));
+    expect(bars).toContain('photo.jpg');
+    expect(bars.every(Boolean)).toBe(true);
+    const names = [...container!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
+    expect(names).toContain('Cancel upload');
+    expect(names).toContain('Retry');
+    expect(names.every(Boolean)).toBe(true);
+  });
+
+  it('announces how a batch ended, once', async () => {
+    const { subscribeAnnouncements, resetAnnouncements } = await import('@/lib/announce');
+    resetAnnouncements();
+    const heard: string[] = [];
+    const off = subscribeAnnouncements((m) => heard.push(m));
+    render([item({ id: 'a', status: 'uploading' }), item({ id: 'b', status: 'queued' })]);
+    act(() => { useUploads.setState({ items: [item({ id: 'a', status: 'complete' }), item({ id: 'b', status: 'uploading' })] }); });
+    expect(heard).toEqual([]);
+    act(() => { useUploads.setState({ items: [item({ id: 'a', status: 'complete' }), item({ id: 'b', status: 'error', error: 'x' })] }); });
+    act(() => { useUploads.setState({ items: [item({ id: 'a', status: 'complete' }), item({ id: 'b', status: 'error', error: 'y' })] }); });
+    off();
+    expect(heard).toEqual(['1 uploaded, 1 failed']);
+  });
+});

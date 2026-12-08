@@ -78,6 +78,22 @@ export function formatDateWith(value: DateInput, opts: Intl.DateTimeFormatOption
 
 const TIME_FIELDS = ['hour', 'minute', 'second', 'dateStyle', 'timeStyle', 'dayPeriod', 'fractionalSecondDigits'];
 
+/**
+ * A span of two dates with Intl's own range shape, so shared parts print once:
+ * "12–20 Jul 2025", "28 Jul – 3 Aug 2025", "28 Dec 2025 – 3 Jan 2026", and a
+ * single date when both fall on the same day. Order does not matter.
+ */
+export function formatDateRangeWith(from: DateInput, to: DateInput, opts: Intl.DateTimeFormatOptions, enTag?: string): string {
+  const f = dateFormatter(currentLocale(), opts, enTag);
+  let a = toDate(from);
+  let b = toDate(to);
+  if (a.getTime() > b.getTime()) [a, b] = [b, a];
+  if (typeof f.formatRange === 'function') return f.formatRange(a, b);
+  const x = f.format(a);
+  const y = f.format(b);
+  return x === y ? x : `${x} – ${y}`;
+}
+
 /** The parts of a date, for call sites that assemble their own layout. */
 export function formatDateParts(value: DateInput, opts: Intl.DateTimeFormatOptions, enTag?: string): Intl.DateTimeFormatPart[] {
   return dateFormatter(currentLocale(), opts, enTag).formatToParts(toDate(value));

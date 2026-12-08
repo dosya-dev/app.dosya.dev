@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useE2ee, errorText, spaceLabel, type EncryptedEntry, type KnownWorkspace } from '@/stores/e2ee';
-import { useT } from '@/lib/i18n';
+import { useDir, useT } from '@/lib/i18n';
+import { useRovingGrid } from '@/lib/roving-grid';
 import { useWorkspace } from '@/stores/workspace';
 import { MembersPanel } from '@/components/e2ee/members-panel';
 import { VaultSidebar } from '@/components/e2ee/vault-sidebar';
@@ -64,6 +65,16 @@ export function EncryptedBrowser() {
   // - no store changes needed, it's just component-local UI state.
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // One Tab stop for the cards; the arrows move between them (lib/roving-grid).
+  const roving = useRovingGrid(entries.length, useDir());
+  // Opening a folder removes the card that had focus; once the folder's own
+  // listing is on screen, focus goes to its first card instead of the page.
+  const focusFirstCard = useRef(false);
+  useEffect(() => {
+    if (!focusFirstCard.current || busy) return;
+    focusFirstCard.current = false;
+    roving.containerRef.current?.querySelector<HTMLElement>('[data-roving-index="0"]')?.focus();
+  });
 
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
   const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : '';
@@ -116,6 +127,8 @@ export function EncryptedBrowser() {
   };
 
   const handleOpenFolder = async (entry: EncryptedEntry) => {
+    // Only when the card had focus (a keyboard open): a pointer open leaves focus alone.
+    focusFirstCard.current = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-roving-index');
     setFolderPath((prev) => [...prev, { id: entry.id, name: entry.name }]);
     await refreshFolder(entry.id);
   };
@@ -184,7 +197,7 @@ export function EncryptedBrowser() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Badge variant="secondary" className="gap-1">
-                <ShieldCheck className="size-3 text-green-600" /> {t('vault.status.endToEndEncrypted')}
+                <ShieldCheck className="size-3 text-(--brand-text)" /> {t('vault.status.endToEndEncrypted')}
               </Badge>
               <h1 className="text-lg font-semibold">Vault</h1>
             </div>
@@ -256,7 +269,7 @@ export function EncryptedBrowser() {
             >
               {dragging && (
                 <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/5">
-                  <div className="flex flex-col items-center gap-2 text-primary">
+                  <div className="flex flex-col items-center gap-2 text-primary-text">
                     <Upload className="size-10" />
                     <p className="text-sm font-semibold">{t('vault.label.dropFilesToEncryptUpload')}</p>
                   </div>
@@ -300,15 +313,16 @@ export function EncryptedBrowser() {
                   <p className="text-sm text-muted-foreground">{t('vault.description.noFilesYetUploadToGetStarted')}</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-                  {entries.map((entry) =>
+                <div ref={roving.containerRef} data-nav-grid="" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                  {entries.map((entry, i) =>
                     entry.kind === 'folder' ? (
-                      <EncryptedFolderCard key={entry.id} name={entry.name} onClick={() => handleOpenFolder(entry)} />
+                      <EncryptedFolderCard key={entry.id} name={entry.name} onClick={() => handleOpenFolder(entry)} control={roving.itemProps(i)} />
                     ) : (
                       <EncryptedFileCard
                         key={entry.id}
                         name={entry.name}
                         onDownload={() => downloadEntry(entry.id, entry.name, currentFolderId)}
+                        control={roving.itemProps(i)}
                       />
                     ),
                   )}
@@ -372,7 +386,7 @@ function SpaceChip({
       onClick={onClick}
       className={`whitespace-nowrap flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
         active
-          ? 'border-primary bg-primary/10 text-primary'
+          ? 'border-primary bg-primary/10 text-primary-text'
           : 'text-muted-foreground hover:bg-muted/60'
       }`}
     >
@@ -384,13 +398,24 @@ function SpaceChip({
   );
 }
 
-export function EncryptedFolderCard({ name, onClick }: { name: string; onClick: () => void }) {
+/** Roving-tabindex props for a card's one control (from useRovingGrid). */
+type CardControl = React.HTMLAttributes<HTMLElement> & { 'data-roving-index'?: number };
+
+export function EncryptedFolderCard({ name, onClick, control }: { name: string; onClick: () => void; control?: CardControl }) {
   const t = useT();
   return (
     <Card
-      className="gap-0 cursor-pointer py-0 p-3 transition-all hover:-translate-y-px hover:shadow-md"
+      className="relative gap-0 cursor-pointer py-0 p-3 transition-all hover:-translate-y-px hover:shadow-md"
       onClick={onClick}
     >
+      {/* The card opens from the keyboard too: a real button over the whole
+          card, named by the folder. Its click bubbles to the card's. */}
+      <button
+        type="button"
+        aria-label={name}
+        {...control}
+        className="absolute inset-0 z-[1] cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      />
       <div className="mb-2 flex items-center gap-2">
         <Folder className="size-6 text-muted-foreground" />
       </div>
@@ -400,7 +425,7 @@ export function EncryptedFolderCard({ name, onClick }: { name: string; onClick: 
   );
 }
 
-export function EncryptedFileCard({ name, onDownload }: { name: string; onDownload: () => void }) {
+export function EncryptedFileCard({ name, onDownload, control }: { name: string; onDownload: () => void; control?: CardControl }) {
   const t = useT();
   const ext = (name.split('.').pop() || t('common.label.fileBadge')).toUpperCase();
   return (
@@ -412,9 +437,14 @@ export function EncryptedFileCard({ name, onDownload }: { name: string; onDownlo
       <span className="absolute top-2 inset-e-2 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
         {ext}
       </span>
+      {/* Download is the card's one action, so it is the card's keyboard
+          stop, and it shows whenever it has focus. */}
       <button
-        className="absolute bottom-2 inset-e-2 z-10 flex size-8 items-center justify-center rounded-full bg-black/35 opacity-0 backdrop-blur-sm transition-colors hover:bg-black/55 group-hover:opacity-100"
+        type="button"
+        {...control}
+        className="absolute bottom-2 inset-e-2 z-10 flex size-8 items-center justify-center rounded-full bg-black/35 opacity-0 backdrop-blur-sm transition-colors hover:bg-black/55 group-hover:opacity-100 focus-visible:opacity-100 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         title={t('common.action.download')}
+        aria-label={t('profile.action.downloadPfilename', { pFilename: name })}
         onClick={(e) => { e.stopPropagation(); onDownload(); }}
       >
         <Download className="size-4 text-white" />

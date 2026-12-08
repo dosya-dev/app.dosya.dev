@@ -288,9 +288,9 @@ export default function CheckoutSuccessPage() {
               className="flex shrink-0 items-start font-mono font-bold leading-none tracking-tighter tabular-nums lg:justify-end"
               data-testid="capacity-figure"
             >
-              {showsAdded ? <span className="me-1 mt-[0.2em] text-[clamp(1.75rem,6vw,3.5rem)] text-green-600 dark:text-green-400">+</span> : null}
+              {showsAdded ? <span className="me-1 mt-[0.2em] text-[clamp(1.75rem,6vw,3.5rem)] text-(--brand-text) dark:text-green-400">+</span> : null}
               <span className="text-[clamp(3.25rem,12vw,7rem)]">{figure}</span>
-              <span className="ms-2 mt-[0.35em] text-lg font-semibold tracking-normal text-green-600 sm:text-2xl dark:text-green-400">{unit}</span>
+              <span className="ms-2 mt-[0.35em] text-lg font-semibold tracking-normal text-(--brand-text) sm:text-2xl dark:text-green-400">{unit}</span>
             </p>
           ) : (
             <Skeleton className="h-20 w-56 shrink-0 rounded-lg" />
@@ -625,7 +625,7 @@ function Step({ state, eyebrow, title, children, last = false }: {
             'flex size-8 shrink-0 items-center justify-center rounded-full',
             state === 'done' && 'bg-green-600 text-white',
             state === 'current' && 'border-2 border-green-600 bg-background text-green-700 dark:text-green-400',
-            state === 'failed' && 'border-2 border-amber-500 bg-background text-amber-600',
+            state === 'failed' && 'border-2 border-amber-500 bg-background text-warning',
             state === 'todo' && 'border bg-background text-muted-foreground',
           )}
           aria-hidden="true"
@@ -746,7 +746,7 @@ function ConnectSection() {
                 <p className="font-medium">{integration.title}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">{integration.description}</p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                  <Link className="font-medium text-primary hover:underline underline-offset-2" to={`/integrations/${integration.slug}`}>
+                  <Link className="font-medium text-primary-text hover:underline underline-offset-2" to={`/integrations/${integration.slug}`}>
                     {t('common.action.setUp')}
                   </Link>
                   {integration.docsUrl ? (

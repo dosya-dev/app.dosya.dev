@@ -41,7 +41,8 @@ export default function OfficePage() {
   }, [fileId, attempt]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 p-6">
+    <main className="min-h-screen flex items-center justify-center bg-muted/30 p-6">
+      <h1 className="sr-only">{t('common.heading.editor')}</h1>
       {error ? (
         <div role="alert" className="bg-background border rounded-xl p-8 text-center max-w-sm">
           <p className="text-sm text-muted-foreground mb-4">{error}</p>
@@ -66,6 +67,6 @@ export default function OfficePage() {
           <Loader2 className="size-4 animate-spin" /> {t('common.status.opening')}
         </p>
       )}
-    </div>
+    </main>
   );
 }

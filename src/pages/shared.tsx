@@ -217,6 +217,8 @@ export default function SharedPage() {
           {filters.map((f) => (
             <button
               key={f.key}
+              type="button"
+              aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
               className={`h-7 shrink-0 whitespace-nowrap px-3 rounded-full text-xs font-medium border transition-colors ${filter === f.key ? 'bg-primary text-primary-foreground border-primary' : f.warn ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800' : 'bg-card border-border text-muted-foreground hover:bg-muted'}`}
             >
@@ -226,7 +228,7 @@ export default function SharedPage() {
           <div className="ms-auto" />
           <div className="relative">
             <Search className="size-3 absolute inset-s-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)} placeholder={t('shared.placeholder.filterByNameOrPerson')} className="h-8 text-xs ps-7 w-64" />
+            <Input aria-label={t('shared.placeholder.filterByNameOrPerson')} value={search} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)} placeholder={t('shared.placeholder.filterByNameOrPerson')} className="h-8 text-xs ps-7 w-64" />
           </div>
         </div>
 
@@ -247,7 +249,7 @@ export default function SharedPage() {
                 icon={Share2}
                 title={t('shared.tooltip.nothingSharedYet')}
                 description={t('shared.description.aShareLinkLetsAnyoneOpenAFileWithoutADosya')}
-                actions={<Link to="/files"><Button size="sm" className="h-7 text-xs">{t('common.action.goToFiles')}</Button></Link>}
+                actions={<Button size="sm" className="h-7 text-xs" render={<Link to="/files" />} nativeButton={false} role={undefined}>{t('common.action.goToFiles')}</Button>}
               />
             ) : (
               <p className="py-12 text-center text-sm text-muted-foreground">{t('shared.description.noSharedLinksFilterallSelectTrueWithThisStatusOther', { filterAll: filter !== 'all' ? 'true' : 'other' })}</p>
@@ -304,7 +306,7 @@ export default function SharedPage() {
                 {l.is_folder ? <Folder className="size-3.5" /> : labelFor(l.display_name)}
               </div>
               <span className="text-xs font-medium truncate flex-1">{l.display_name}</span>
-              <span className="text-[11px] font-semibold text-amber-600">{l.expires_at ? daysLeft(l.expires_at) : '-'}</span>
+              <span className="text-[11px] font-semibold text-warning">{l.expires_at ? daysLeft(l.expires_at) : '-'}</span>
             </div>
           ))}
         </div>
@@ -377,7 +379,7 @@ function ShareRow({ link: l, forcePassword, onRevoke }: { link: ShareLink; force
                 rather than rendering a humanSize(null). */}
             <p className="text-[11px] text-muted-foreground">{sharedText}</p>
             {linkNeedsPassword(l, forcePassword) && (
-              <p className="text-[11px] font-medium text-amber-600 dark:text-amber-500 flex items-center gap-1">
+              <p className="text-[11px] font-medium text-warning dark:text-amber-500 flex items-center gap-1">
                 <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
                 {t('shared.label.needsAPasswordToOpen')}
               </p>
@@ -403,7 +405,7 @@ function ShareRow({ link: l, forcePassword, onRevoke }: { link: ShareLink; force
         <p className="text-[11px] text-muted-foreground">{t('shared.description.ldownloadCountPluralOneDownloadOtherDownloads', { lDownload_count: l.download_count })}</p>
       </TableCell>
       <TableCell className="py-3 px-2">
-        <span className={`text-xs font-medium ${l.status === 'expiring' ? 'text-amber-600' : l.status === 'expired' || l.status === 'revoked' ? 'text-muted-foreground' : ''}`}>
+        <span className={`text-xs font-medium ${l.status === 'expiring' ? 'text-warning' : l.status === 'expired' || l.status === 'revoked' ? 'text-muted-foreground' : ''}`}>
           {expiryText}
         </span>
       </TableCell>
@@ -421,7 +423,7 @@ function ShareRow({ link: l, forcePassword, onRevoke }: { link: ShareLink; force
           {isLive && (
             <>
               <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={copyUrl} aria-label={t('shared.action.copyShareLink')}>
-                <CopyCheck copied={copied} className="size-3" checkClassName="text-green-600" />
+                <CopyCheck copied={copied} className="size-3" checkClassName="text-(--brand-text)" />
               </Button>
               <Button variant="outline" size="sm" className="h-7 w-7 p-0 text-destructive border-destructive/30" onClick={onRevoke} aria-label={t('shared.action.revokeShareLink')}>
                 <X className="size-3" />
@@ -519,7 +521,7 @@ function WithMePanel({ rows, loading, emailVerified }: {
                   <p className="text-[11px] text-muted-foreground">{l.verified_at ? t('common.label.opened') : t('shared.label.notOpenedYet')}</p>
                 </TableCell>
                 <TableCell className="py-3 px-2">
-                  <span className={`text-xs font-medium ${l.status === 'expiring' ? 'text-amber-600' : !live ? 'text-muted-foreground' : ''}`}>
+                  <span className={`text-xs font-medium ${l.status === 'expiring' ? 'text-warning' : !live ? 'text-muted-foreground' : ''}`}>
                     {l.status === 'revoked' ? t('common.label.revoked') : l.expires_at ? (l.status === 'expired' ? t('common.status.expired') : daysLeft(l.expires_at)) : t('common.label.never')}
                   </span>
                 </TableCell>

@@ -183,7 +183,7 @@ export default function CommentsPage() {
       {/* Topbar */}
       <div className="flex items-center justify-between px-4 py-2.5 border-b shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <Link to="/files" className="size-8 rounded-md flex items-center justify-center hover:bg-muted shrink-0">
+          <Link to="/files" aria-label={t('common.back')} className="size-8 rounded-md flex items-center justify-center hover:bg-muted shrink-0">
             <ChevronLeft className="size-4 text-muted-foreground rtl:-scale-x-100" />
           </Link>
           <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ${isImage(fileName) ? 'bg-muted' : ''}`} style={isImage(fileName) ? undefined : { background: colorFor(fileName) + '20' }}>
@@ -200,7 +200,7 @@ export default function CommentsPage() {
             )}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold truncate">{fileName}</p>
+            <h1 className="text-sm font-semibold truncate">{fileName}</h1>
             <p className="text-[11px] text-muted-foreground">{t('comments.label.fileConversation')}</p>
           </div>
         </div>
@@ -262,7 +262,7 @@ export default function CommentsPage() {
                   replyToBodyLength: replyTo.body.length > 60 ? 'true' : 'false',
                 })}
               </span>
-              <button onClick={() => setReplyTo(null)} className="ms-auto shrink-0"><X className="size-3" /></button>
+              <button type="button" aria-label={t('common.cancel')} onClick={() => setReplyTo(null)} className="relative ms-auto shrink-0 after:absolute after:-inset-1.5"><X className="size-3" /></button>
             </div>
           )}
 
@@ -466,23 +466,23 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
                 )}
 
                 {anchorLabel(c) && c.file_id && (
-                  <Link to={viewerHref(c.file_id, c)} className="mb-0.5 inline-block rounded-full bg-primary/10 px-1.5 font-mono text-[11px] text-primary hover:bg-primary/20">
+                  <Link to={viewerHref(c.file_id, c)} className="mb-0.5 inline-block rounded-full bg-primary/10 px-1.5 font-mono text-[11px] text-primary-text hover:bg-primary/20">
                     {c.anchor_ms != null ? `\u25B6 ${anchorLabel(c)}` : anchorLabel(c)}
                   </Link>
                 )}
 
                 <div className="relative group/bubble">
-                  {/* Hover actions. rtl-ok: mirrored, rtl: counterpart on the same element */}
-                  <div className={`absolute top-0 ${isMine ? 'inset-s-0 -translate-x-full rtl:translate-x-full' : 'inset-e-0 translate-x-full rtl:-translate-x-full'} flex items-center gap-0.5 px-1 opacity-0 group-hover/bubble:opacity-100 transition-opacity`}>
-                    <button className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onReply(c)} title={t('common.tooltip.reply')}>
+                  {/* Hover actions, also shown while one of them has focus. rtl-ok: mirrored, rtl: counterpart on the same element */}
+                  <div className={`absolute top-0 ${isMine ? 'inset-s-0 -translate-x-full rtl:translate-x-full' : 'inset-e-0 translate-x-full rtl:-translate-x-full'} flex items-center gap-0.5 px-1 opacity-0 group-hover/bubble:opacity-100 group-focus-within/bubble:opacity-100 focus-within:opacity-100 transition-opacity`}>
+                    <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onReply(c)} title={t('common.tooltip.reply')} aria-label={t('common.tooltip.reply')}>
                       <CornerDownRight className="size-3 text-muted-foreground rtl:-scale-x-100" />
                     </button>
                     {isMine && (
                       <>
-                        <button className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onStartEdit(c.id, c.body)} title={t('common.edit')}>
+                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onStartEdit(c.id, c.body)} title={t('common.edit')} aria-label={t('common.edit')}>
                           <Pencil className="size-3 text-muted-foreground" />
                         </button>
-                        <button className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onDelete(c.id)} title={t('common.delete')}>
+                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onDelete(c.id)} title={t('common.delete')} aria-label={t('common.action.deleteComment')}>
                           <Trash2 className="size-3 text-destructive" />
                         </button>
                       </>
@@ -500,6 +500,7 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
                   {isEditing ? (
                     <div className={`px-3 py-2 rounded-xl ${isMine ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
                       <Textarea
+                        aria-label={t('common.edit')}
                         value={editBody}
                         onChange={(e) => onEditBodyChange(e.target.value)}
                         className="w-full min-h-8 border-0 rounded-none p-0 bg-transparent dark:bg-transparent text-sm resize-none focus-visible:ring-0"

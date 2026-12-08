@@ -315,9 +315,12 @@ describe('LibraryView list layout', () => {
       const c = render(listProps({ kind }));
       expect(c.querySelectorAll('[data-testid^="library-row-"]')).toHaveLength(4);
       const row = c.querySelector('[data-testid="library-row-a"]')!;
-      expect(row.getAttribute('role')).toBe('button');
-      expect(row.getAttribute('tabindex')).toBe('0');
-      expect(row.getAttribute('aria-label')).toBe('a.jpg');
+      // The row's open action is a real button inside it, beside the checkbox
+      // (audit M5): the row itself is no longer a role="button" around controls.
+      expect(row.getAttribute('role')).toBeNull();
+      const open = row.querySelector('button[data-open]')!;
+      expect(open.getAttribute('aria-label')).toBe('a.jpg');
+      expect(open.querySelector('button, [role="checkbox"]')).toBeNull();
       expect(row.getAttribute('data-kind')).toBe(singular);
       expect(row.textContent).toContain('a.jpg');
       expect(row.textContent).toContain('size:1');
@@ -380,5 +383,53 @@ describe('LibraryView list layout', () => {
     expect(c.querySelector('[data-testid="library-table-header"]')).toBeNull();
     const more = render(listProps({ isLoadingMore: true }));
     expect(more.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(21); // total 25 - 4 loaded
+  });
+});
+
+// Audit M5, H2, H4 (2026-12-04): tiles were role="button" with a checkbox
+// and a star nested inside, the active tile was green only, and hover-only
+// controls stayed invisible to the keyboard.
+describe('LibraryView tiles and assistive tech', () => {
+  for (const [kind, testid] of [['photos', 'photo'], ['videos', 'video'], ['documents', 'document']] as const) {
+    it(`a ${testid} tile has a real open button beside its controls, with its state`, () => {
+      const props = baseProps({ kind, activeId: 'a', selected: new Set(['b']) });
+      const c = render(props);
+      const tile = c.querySelector(`[data-testid="${testid}-a"]`)!;
+      expect(tile.getAttribute('role')).toBeNull();
+      const open = tile.querySelector<HTMLButtonElement>('button[data-open]')!;
+      expect(open.getAttribute('aria-label')).toBe('a.jpg');
+      expect(open.getAttribute('aria-current')).toBe('true');
+      // A selection is being made, so activating selects: aria-pressed says whether this one is.
+      expect(open.getAttribute('aria-pressed')).toBe('false');
+      expect(c.querySelector(`[data-testid="${testid}-b"] button[data-open]`)!.getAttribute('aria-pressed')).toBe('true');
+      expect(tile.querySelector('button button, [role="button"] button')).toBeNull();
+      const star = [...tile.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Add to favourites')!;
+      expect(star.getAttribute('aria-pressed')).toBe('false');
+      expect(star.className).toContain('group-has-[:focus-visible]:opacity-100');
+    });
+  }
+
+  it('Enter on the open button opens, and Space from the star does not select', () => {
+    const props = baseProps({});
+    const c = render(props);
+    const tile = c.querySelector('[data-testid="photo-a"]')!;
+    const open = tile.querySelector<HTMLButtonElement>('button[data-open]')!;
+    act(() => { open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+    expect(props.onOpen).toHaveBeenCalledTimes(1);
+    const star = [...tile.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Add to favourites')!;
+    act(() => { star.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); });
+    expect(props.onToggleSelect).not.toHaveBeenCalled();
+  });
+
+  it('Shift+F10 raises the tile menu as a keyboard context menu', () => {
+    const props = baseProps({});
+    const c = render(props);
+    const open = c.querySelector<HTMLButtonElement>('[data-testid="photo-a"] button[data-open]')!;
+    act(() => { open.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })); });
+    expect(props.onContextMenu).toHaveBeenCalledTimes(1);
+    const [e, f] = (props.onContextMenu as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(f).toEqual(expect.objectContaining({ id: 'a' }));
+    expect((e as MouseEvent).clientX).toBe(0);
+    expect((e as MouseEvent).clientY).toBe(0);
   });
 });

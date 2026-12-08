@@ -35,7 +35,7 @@ export function RatingCard({ name, rating, closed, onRate, onSkip }: {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-0.5" role="img" aria-label={starLabel(rating.stars)}>
           {[1, 2, 3, 4, 5].map((n) => (
-            <Star key={n} aria-hidden="true" className={cn('size-3.5', n <= rating.stars ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40')} />
+            <Star key={n} aria-hidden="true" className={cn('size-3.5', n <= rating.stars ? 'fill-amber-400 text-(--tone-warn-ink)' : 'text-muted-foreground/40')} />
           ))}
         </span>
         <span>{rating.solved ? t('support-chat.label.solved') : t('support-chat.label.notSolved')}</span>
@@ -86,7 +86,7 @@ export function RatingCard({ name, rating, closed, onRate, onSkip }: {
               onClick={() => setStars(n)}
               onKeyDown={(e) => onKey(e, n)}
             >
-              <Star aria-hidden="true" className={cn('size-[18px]', n <= stars ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40')} />
+              <Star aria-hidden="true" className={cn('size-[18px]', n <= stars ? 'fill-amber-400 text-(--tone-warn-ink)' : 'text-muted-foreground/40')} />
             </button>
           ))}
         </div>

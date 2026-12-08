@@ -1,5 +1,5 @@
 import { formatDateWith, localDigits } from '@/lib/format-locale';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiErrorMessage, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -308,6 +308,8 @@ export default function TeamsPage() {
 
   if (loading) return <TeamSkeleton />;
 
+  const membersAsTable = !loadError && members.length !== 1;
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* Main content */}
@@ -337,11 +339,13 @@ export default function TeamsPage() {
         <div>
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('teams.label.membersMemberscount', { membersCount: members.length })}</p>
           <Card>
-            <CardContent className="p-0">
+            {/* A grid of divs that reads as a table: the roles only apply while
+                rows are shown, not over the error or the empty state. */}
+            <CardContent className="p-0" role={membersAsTable ? 'table' : undefined} aria-label={membersAsTable ? t('common.label.members') : undefined}>
               {/* Header */}
-              <div className="grid grid-cols-[2.2fr_1.6fr_1fr_1fr_80px] px-5 py-2 border-b">
+              <div className="grid grid-cols-[2.2fr_1.6fr_1fr_1fr_80px] px-5 py-2 border-b" role={membersAsTable ? 'row' : undefined}>
                 {(['common.label.member', 'team.label.role', 'team.column.joined', 'teams.label.lastActive', ''] as const).map((h) => (
-                  <span key={h || 'actions'} className="min-w-0 truncate text-[10px] font-semibold text-muted-foreground uppercase tracking-wider" title={h ? t(h) : undefined}>{h ? t(h) : ''}</span>
+                  <span key={h || 'actions'} role={membersAsTable ? 'columnheader' : undefined} className="min-w-0 truncate text-[10px] font-semibold text-muted-foreground uppercase tracking-wider" title={h ? t(h) : undefined}>{h ? t(h) : <span className="sr-only">{t('common.label.actions')}</span>}</span>
                 ))}
               </div>
               {loadError ? (
@@ -368,18 +372,18 @@ export default function TeamsPage() {
                   ) : undefined}
                 />
               ) : members.map((m) => (
-                <div key={m.membership_id} className="grid grid-cols-[2.2fr_1.6fr_1fr_1fr_80px] px-5 items-center min-h-[58px] border-b last:border-b-0 hover:bg-muted/50 group">
-                  <div className="flex items-center gap-3 py-2.5">
+                <div key={m.membership_id} role="row" className="grid grid-cols-[2.2fr_1.6fr_1fr_1fr_80px] px-5 items-center min-h-[58px] border-b last:border-b-0 hover:bg-muted/50 group">
+                  <div role="cell" className="flex items-center gap-3 py-2.5">
                     <UserAvatar url={m.avatar_url} userId={m.user_id} name={m.name} />
                     <div>
                       <p className="text-sm font-medium">
-                        <button className="hover:underline text-start" onClick={() => setProfileMember(m)} title={t('teams.action.viewProfile')}><bdi>{m.name}</bdi></button>
+                        <button type="button" className="hover:underline text-start" onClick={() => setProfileMember(m)} title={t('teams.action.viewProfile')}><bdi>{m.name}</bdi></button>
                         {m.is_you && <Badge variant="secondary" className="text-[9px] ms-1">{t('common.status.you')}</Badge>}
                       </p>
                       <p className="text-[11px] text-muted-foreground"><bdi dir="ltr">{m.email}</bdi></p>
                     </div>
                   </div>
-                  <div>
+                  <div role="cell">
                     {/* The role is a control, not a label, for anyone who may
                         manage roles - the owner's row stays a badge because
                         ownership moves by transfer, and so does your own,
@@ -407,11 +411,11 @@ export default function TeamsPage() {
                       {m.root_folder_id ? (m.root_folder_name ?? t('common.label.folder')) : t('teams.label.wholeWorkspace')}
                     </p>
                   </div>
-                  <span className="text-xs text-muted-foreground">{timeAgo(m.joined_at)}</span>
-                  <span className="text-xs text-muted-foreground">&nbsp;</span>
-                  <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100">
+                  <span role="cell" className="text-xs text-muted-foreground">{timeAgo(m.joined_at)}</span>
+                  <span role="cell" className="text-xs text-muted-foreground">&nbsp;</span>
+                  <div role="cell" className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100">
                     {!m.is_you && m.role_id !== 'role_owner' && canManageRoles && (
-                      <Button variant="outline" size="sm" className="h-6 w-6 p-0" title={t('teams.action.setFolderAccess')} onClick={() => openAnchorDialog(m)}>
+                      <Button variant="outline" size="sm" className="h-6 w-6 p-0" title={t('teams.action.setFolderAccess')} aria-label={t('teams.action.setFolderAccess')} onClick={() => openAnchorDialog(m)}>
                         <Folder className="size-3" />
                       </Button>
                     )}
@@ -420,7 +424,7 @@ export default function TeamsPage() {
                         shown to every member, including viewers, whose only
                         feedback was the 403. */}
                     {!m.is_you && m.role_id !== 'role_owner' && canManageRoles && (
-                      <Button variant="outline" size="sm" className="h-6 w-6 p-0 text-destructive border-destructive/30" onClick={() => setRemoveTarget({ id: m.membership_id, name: m.name })}>
+                      <Button variant="outline" size="sm" className="h-6 w-6 p-0 text-destructive border-destructive/30" aria-label={t('common.accessibility.removeName', { name: m.name })} onClick={() => setRemoveTarget({ id: m.membership_id, name: m.name })}>
                         <X className="size-3" />
                       </Button>
                     )}
@@ -736,6 +740,7 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
   const [linkMaxUses, setLinkMaxUses] = useState('');
   const [linkExpires, setLinkExpires] = useState('7');
   const [createdLink, setCreatedLink] = useState('');
+  const fid = useId();
   const [creatingLink, setCreatingLink] = useState(false);
 
   const sendInvite = async (e: React.FormEvent) => {
@@ -808,20 +813,22 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
           </TabsList>
         </Tabs>
         <div className="px-5 pb-5 pt-3">
-          {error && <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-lg px-3 py-2 mb-3">{error}</div>}
+          {error && <div role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-lg px-3 py-2 mb-3">{error}</div>}
 
           {tab === 'email' ? (
             <form onSubmit={sendInvite} className="space-y-3">
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.emailAddresses')}</Label>
+                <Label htmlFor={`${fid}-emails`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.emailAddresses')}</Label>
                 <div className="flex flex-wrap gap-1 min-h-9 border rounded-md px-2 py-1.5 cursor-text focus-within:ring-1 focus-within:ring-ring">
                   {emails.map((e, i) => (
                     <span key={i} className="inline-flex items-center gap-1 bg-muted rounded px-1.5 py-0.5 text-[11px] font-medium">
                       {e}
-                      <button type="button" onClick={() => setEmails((prev) => prev.filter((_, j) => j !== i))}><X className="size-2.5" /></button>
+                      <button type="button" aria-label={t('common.accessibility.removeName', { name: e })} className="relative after:absolute after:-inset-[7px]" onClick={() => setEmails((prev) => prev.filter((_, j) => j !== i))}><X className="size-2.5" /></button>
                     </span>
                   ))}
                   <input
+                    id={`${fid}-emails`}
+                    aria-describedby={`${fid}-emails-hint`}
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     onKeyDown={handleEmailKeyDown}
@@ -830,12 +837,12 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
                     className="flex-1 min-w-24 bg-transparent outline-none text-sm"
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">{t('teams.description.eachPersonGetsTheirOwnInviteLinkValidOnlyForTheir')}</p>
+                <p id={`${fid}-emails-hint`} className="text-[11px] text-muted-foreground mt-1">{t('teams.description.eachPersonGetsTheirOwnInviteLinkValidOnlyForTheir')}</p>
               </div>
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('team.label.role')}</Label>
+                <Label id={`${fid}-role`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('team.label.role')}</Label>
                 <Select value={role} onValueChange={(v) => setRole(v as string)} items={roleItems}>
-                  <SelectTrigger className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-labelledby={`${fid}-role`} className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {assignable.map((r) => (<SelectItem key={r.id} value={r.id}>{roleLabel(r)}</SelectItem>))}
                   </SelectContent>
@@ -849,9 +856,9 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
           ) : (
             <div className="space-y-3">
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.roleForNewMembers')}</Label>
+                <Label id={`${fid}-link-role`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.roleForNewMembers')}</Label>
                 <Select value={linkRole} onValueChange={(v) => setLinkRole(v as string)} items={roleItems}>
-                  <SelectTrigger className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-labelledby={`${fid}-link-role`} className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {assignable.map((r) => (<SelectItem key={r.id} value={r.id}>{roleLabel(r)}</SelectItem>))}
                   </SelectContent>
@@ -859,18 +866,18 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.maxUses')}</Label>
+                  <Label id={`${fid}-max-uses`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.maxUses')}</Label>
                   <Select value={linkMaxUses} onValueChange={(v) => setLinkMaxUses(v as string)} items={MAX_USES_OPTIONS.map((o) => ({ value: o.value, label: optionLabel(o) }))}>
-                    <SelectTrigger className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-labelledby={`${fid}-max-uses`} className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {MAX_USES_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{optionLabel(o)}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
+                  <Label id={`${fid}-expires`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
                   <Select value={linkExpires} onValueChange={(v) => setLinkExpires(v as string)} items={LINK_EXPIRY_OPTIONS.map((o) => ({ value: o.value, label: optionLabel(o) }))}>
-                    <SelectTrigger className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-labelledby={`${fid}-expires`} className="w-full h-9 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {LINK_EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{optionLabel(o)}</SelectItem>)}
                     </SelectContent>
@@ -882,9 +889,9 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
               </Button>
               {createdLink && (
                 <div className="mt-3">
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.shareThisLink')}</Label>
+                  <Label htmlFor={`${fid}-link`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('teams.label.shareThisLink')}</Label>
                   <div className="flex gap-2">
-                    <Input value={createdLink} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
+                    <Input id={`${fid}-link`} value={createdLink} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
                     <CopyButton text={createdLink} />
                   </div>
                 </div>
@@ -918,10 +925,11 @@ function StatCard({ value, label }: { icon: React.ReactNode; value: number; labe
 }
 
 function CopyButton({ text }: { text: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
-    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={copy}>
+    <Button variant="outline" size="sm" className="h-7 text-xs" aria-label={t('common.action.copyLink')} onClick={copy}>
       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
     </Button>
   );

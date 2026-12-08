@@ -81,7 +81,7 @@ export function ExitReasonStep({ onContinue, continueLabel, inDialog = false, bu
           >
             <span
               aria-hidden
-              className={cn('size-4 shrink-0 rounded-full border', reason === id ? 'border-4 border-foreground' : 'border-input')}
+              className={cn('size-4 shrink-0 rounded-full border', reason === id ? 'border-4 border-foreground' : 'border-input-border')}
             />
             {labels[id]}
           </button>

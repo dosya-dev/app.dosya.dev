@@ -83,7 +83,7 @@ export default function ReferralsPage() {
             <span className="text-muted-foreground">{t('referrals.label.joinedOfDatamaxRewardsFriendsCounted', { joined, dataMax_rewards: data.max_rewards })}</span>
             <span className="font-medium">{t('referrals.label.databonusLabelEarned', { dataBonus_label: data.bonus_label })}</span>
           </div>
-          <Progress value={pct} />
+          <Progress value={pct} label={t('referrals.label.joinedOfDatamaxRewardsFriendsCounted', { joined, dataMax_rewards: data.max_rewards })} />
           {atCap && (
             <p className="text-xs text-muted-foreground">
               {t('referrals.description.youVeEarnedTheMaximumBonusThanksForSpreadingTheWord')}

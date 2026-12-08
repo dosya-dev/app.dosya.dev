@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ export default function CreateWorkspacePage() {
   const [color, setColor] = useState('#22c55e');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  const fid = useId();
   const [storageLimit, setStorageLimit] = useState('');
   const [allocation, setAllocation] = useState<Allocation | null>(null);
   // Where this workspace's files will live. Chosen here and only here - the
@@ -197,7 +198,7 @@ export default function CreateWorkspacePage() {
                             custom roles, which the ternary could never do. */}
                         <p className="text-[11px] text-muted-foreground capitalize">{roleLabel(w.role_id ?? '')}</p>
                       </div>
-                      <ChevronRight className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity rtl:-scale-x-100" />
+                      <ChevronRight className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity rtl:-scale-x-100" />
                     </button>
                   ))}
                 </div>
@@ -221,19 +222,20 @@ export default function CreateWorkspacePage() {
                 </p>
 
                 {error && (
-                  <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">
+                  <div role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">
                     {error}
                   </div>
                 )}
 
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div>
-                    <Label className="text-xs font-medium text-muted-foreground mb-2 block">{t('common.label.workspaceName.workspaceName')}</Label>
+                    <Label htmlFor={`${fid}-name`} className="text-xs font-medium text-muted-foreground mb-2 block">{t('common.label.workspaceName.workspaceName')}</Label>
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0 transition-colors" style={{ background: color }}>
                         {preview}
                       </div>
                       <Input
+                        id={`${fid}-name`}
                         value={name}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
                         placeholder={t('create-workspace.placeholder.eGMyFilesWorkSchool')}
@@ -262,11 +264,12 @@ export default function CreateWorkspacePage() {
                   </div>
 
                   <div>
-                    <Label className="text-xs font-medium text-muted-foreground mb-2 block">
+                    <Label htmlFor={`${fid}-limit`} className="text-xs font-medium text-muted-foreground mb-2 block">
                       {optionalSuffix(t('create-workspace.label.storageLimitOptional'))}
                     </Label>
                     <div className="flex items-center gap-2">
                       <Input
+                        id={`${fid}-limit`}
                         value={storageLimit}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStorageLimit(e.target.value)}
                         type="number"

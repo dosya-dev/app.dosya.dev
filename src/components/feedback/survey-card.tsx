@@ -64,7 +64,7 @@ export function SurveyCard({ survey, onAnswer, onSkip, onClose }: Props) {
       className="fixed bottom-4 end-4 z-40 w-[min(330px,calc(100vw-2rem))] rounded-2xl border bg-card p-4 text-card-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-200"
     >
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5 font-semibold text-primary">
+        <span className="flex items-center gap-1.5 font-semibold text-primary-text">
           <MessageSquare className="size-3.5" aria-hidden="true" />
           {t('feedback.label.quickQuestion')}
         </span>

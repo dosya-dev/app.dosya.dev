@@ -26,11 +26,14 @@ export function NotificationBell() {
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger
         className="size-9 p-0 relative inline-flex items-center justify-center rounded-md border hover:bg-muted"
-        aria-label={t('notifications.accessibility.notifications')}
+        aria-label={unread > 0
+          ? t('notifications.accessibility.notificationsUnreadCount', { count: unread })
+          : t('notifications.accessibility.notifications')}
       >
         <Bell className="size-4" />
         {unread > 0 && (
           <span
+            aria-hidden="true"
             className={`absolute -top-1 -inset-e-1 min-w-4 h-4 px-1 flex items-center justify-center text-[10px] font-semibold rounded-full bg-green-600 text-white ${justArrived ? "animate-badge-in" : ""}`}
           >
             {unread > 99 ? "99+" : localDigits(unread)}

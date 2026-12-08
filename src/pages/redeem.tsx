@@ -520,7 +520,7 @@ export default function RedeemPage() {
               {status.kind === 'success' && (
                 <div className="space-y-6">
                   <div className="space-y-3">
-                    <span className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                    <span className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary-text">
                       <Check className="size-3.5" aria-hidden="true" />
                       {t('redeem.label.packageAdded')}
                     </span>
@@ -655,7 +655,7 @@ function StepRail({ status, providerName }: { status: Status; providerName: stri
               className={cn(
                 'flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums',
                 state === 'todo' && 'text-muted-foreground',
-                state === 'current' && 'border-primary text-primary',
+                state === 'current' && 'border-primary text-primary-text',
                 state === 'done' && 'border-primary bg-primary text-primary-foreground',
                 state === 'failed' && 'border-destructive bg-destructive text-white',
               )}
@@ -702,7 +702,7 @@ function HeldClaim({ name }: { name: string }) {
         <KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />
         {name}
       </span>
-      <span className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+      <span className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary-text">
         <Lock className="size-3" aria-hidden="true" />
         {t('redeem.label.heldInThisTab')}
       </span>
@@ -836,7 +836,7 @@ function StoragePanel({ status, billing, provider }: {
 function PanelPoint({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (
     <li className="flex items-start gap-3 text-muted-foreground">
-      <span className="mt-1 shrink-0 text-primary" aria-hidden="true">{icon}</span>
+      <span className="mt-1 shrink-0 text-primary-text" aria-hidden="true">{icon}</span>
       <span>{text}</span>
     </li>
   );
@@ -894,7 +894,7 @@ function Ledger({ eyebrow, total, caption, rows, pendingNew = false }: {
             <span className="min-w-0 flex-1 break-words">
               {row.label}
               {row.badge ? (
-                <span className="ms-2 inline-flex rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary">{row.badge}</span>
+                <span className="ms-2 inline-flex rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-primary-text">{row.badge}</span>
               ) : null}
             </span>
             <span className="shrink-0 font-mono tabular-nums">{row.tone === 'new' ? '+' : ''}{formatBytes(row.bytes)}</span>

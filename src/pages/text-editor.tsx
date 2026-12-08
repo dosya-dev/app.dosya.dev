@@ -567,7 +567,7 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
   const savedInfo = lastSaved.version != null
     ? t('editor.status.versionSavedWhen', { version: lastSaved.version, when: formatRelative(lastSaved.atSec) })
     : null;
-  const crumb = 'shrink-0 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+  const crumb = 'shrink-0 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   return (
     <>
@@ -654,7 +654,7 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
                     type="button"
                     aria-pressed={pressed}
                     onClick={() => setView(v)}
-                    className={`px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 ${pressed ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    className={`px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${pressed ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   >
                     {viewLabel(v)}
                   </button>

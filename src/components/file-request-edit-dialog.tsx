@@ -1,5 +1,5 @@
 import { formatDateWith } from '@/lib/format-locale';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,6 +54,7 @@ export function FileRequestEditDialog({ request: r, workspaceId, onClose, onSave
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const fid = useId();
 
   const expiryOptions = [
     ...(r.expires_at ? [{
@@ -119,22 +120,22 @@ export function FileRequestEditDialog({ request: r, workspaceId, onClose, onSave
 
           <div className="flex-1 overflow-y-auto space-y-4 -mx-4 px-4">
             <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.titleOptional')}</Label>
-              <Input value={title} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)} placeholder={t('common.placeholder.eGQ1Invoices')} className="h-8 text-xs" />
+              <Label htmlFor={`${fid}-title`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.titleOptional')}</Label>
+              <Input id={`${fid}-title`} value={title} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)} placeholder={t('common.placeholder.eGQ1Invoices')} className="h-8 text-xs" />
             </div>
 
             <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.messageOptional')}</Label>
-              <Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('common.placeholder.pleaseSendTheSignedContracts')} className="h-14 min-h-0 px-3 text-xs md:text-xs resize-y" />
+              <Label htmlFor={`${fid}-message`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.messageOptional')}</Label>
+              <Textarea id={`${fid}-message`} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('common.placeholder.pleaseSendTheSignedContracts')} className="h-14 min-h-0 px-3 text-xs md:text-xs resize-y" />
             </div>
 
             <div className="flex gap-3">
               <div className="flex-1">
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.password')}</Label>
+                <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.password')}</Label>
                 {r.is_password_protected && !removePassword ? (
-                  <Input type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('common.placeholder.leaveBlankToKeep')} className="h-8 text-xs" autoComplete="off" />
+                  <Input id={`${fid}-password`} type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('common.placeholder.leaveBlankToKeep')} className="h-8 text-xs" autoComplete="off" />
                 ) : !r.is_password_protected ? (
-                  <Input type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('common.placeholder.min8CharsOptional')} className="h-8 text-xs" autoComplete="off" />
+                  <Input id={`${fid}-password`} type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('common.placeholder.min8CharsOptional')} className="h-8 text-xs" autoComplete="off" />
                 ) : (
                   <div className="h-8 flex items-center text-xs text-muted-foreground italic">{t('common.label.willBeRemoved')}</div>
                 )}
@@ -146,9 +147,9 @@ export function FileRequestEditDialog({ request: r, workspaceId, onClose, onSave
                 ) : null}
               </div>
               <div className="flex-1">
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
+                <Label id={`${fid}-expires`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
                 <Select value={expiry} onValueChange={(v) => setExpiry(v as string)} items={expiryOptions}>
-                  <SelectTrigger className="w-full h-8 text-xs">
+                  <SelectTrigger aria-labelledby={`${fid}-expires`} className="w-full h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -161,9 +162,11 @@ export function FileRequestEditDialog({ request: r, workspaceId, onClose, onSave
             </div>
 
             <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.uploadDestination')}</Label>
+              <Label id={`${fid}-dest`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.uploadDestination')}</Label>
               <button
                 type="button"
+                id={`${fid}-dest-button`}
+                aria-labelledby={`${fid}-dest ${fid}-dest-button`}
                 className="w-full h-8 border rounded-md px-2.5 text-xs bg-background flex items-center gap-2 hover:bg-muted/50 text-start"
                 onClick={() => setPickerOpen(true)}
               >
@@ -183,30 +186,30 @@ export function FileRequestEditDialog({ request: r, workspaceId, onClose, onSave
             </div>
 
             <div>
-              <button className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setShowAdvanced(!showAdvanced)}>
+              <button type="button" aria-expanded={showAdvanced} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setShowAdvanced(!showAdvanced)}>
                 <ChevronDown className={`size-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {t('common.action.advancedOptions')}
               </button>
               {showAdvanced && (
                 <div className="mt-2 space-y-3">
                   <div>
-                    <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
-                    <Input value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
+                    <Label htmlFor={`${fid}-exts`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
+                    <Input id={`${fid}-exts`} value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
                   </div>
                   <div className="flex gap-3">
                     <div className="flex-1">
-                      <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
-                      <Input type="number" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
+                      <Label htmlFor={`${fid}-max-size`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
+                      <Input id={`${fid}-max-size`} type="number" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
                     </div>
                     <div className="flex-1">
-                      <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
-                      <Input type="number" value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
+                      <Label htmlFor={`${fid}-max-files`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
+                      <Input id={`${fid}-max-files`} type="number" value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
                     </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {error && <p dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
+            {error && <p role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
           </div>
 
           <DialogFooter>

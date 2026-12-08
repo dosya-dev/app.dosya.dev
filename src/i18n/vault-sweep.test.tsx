@@ -39,6 +39,9 @@ beforeAll(() => {
 });
 beforeEach(() => {
   localStorage.clear();
+  // The sweep covers the cards behind the first-visit intro.
+  localStorage.setItem('dosya.vault.introSeen', '1');
+  localStorage.setItem('dosya.vault.introSeen:gw1', '1');
   sessionStorage.clear();
   useWorkspace.setState({ activeId: 'gw1' });
   // The public nav asks who is signed in; a signed-out answer keeps it quiet.

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DosyaVideo, type DosyaVideoHandle } from '@dosya-dev/video-player/react';
+import { DosyaVideo, useSidecarCaptions, type DosyaVideoHandle } from '@dosya-dev/video-player/react';
 import type { PlayerMarker, ReportConfig } from '@dosya-dev/video-player';
 import '@dosya-dev/video-player/skin.css';
-import { api, apiErrorMessage } from '@/api/client';
+import { api, API_BASE, apiErrorMessage } from '@/api/client';
 import { useAnchorMarkers, useRegisterAnchorTarget, type AnchorTarget } from '@/components/comments/anchor-context';
 import type { FileItem } from '@/lib/file-types';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { reportLabels, videoLabels } from '@/components/video/video-labels';
 
 /**
@@ -17,14 +17,26 @@ import { reportLabels, videoLabels } from '@/components/video/video-labels';
  * A decode failure is the player's own card (the message and Download), and
  * it unregisters the comments anchor target so the panel stops offering to
  * stamp or seek a video that is not playing.
+ *
+ * Captions come from a sibling file in `files` (the listing the viewer was
+ * opened from): `name.vtt` / `name.srt`, or language-tagged `name.en.vtt`,
+ * the UI language first. Each is read through the authenticated raw path and
+ * handed to the player as an object URL, revoked when the video closes.
+ *
+ * It autoplays, except when the viewer asked for reduced motion.
  */
-export function VideoPlayer({ file, stableRawUrl, version, downloadUrl }: {
+export function VideoPlayer({ file, files = NO_FILES, stableRawUrl, version, downloadUrl }: {
   file: FileItem;
+  files?: readonly FileItem[];
   stableRawUrl: string;
   version?: number;
   downloadUrl: string;
 }) {
   const t = useT();
+  const { locale } = useLocale();
+  const tracks = useSidecarCaptions(file, files, locale, readCaptionText);
+  // Read once: the player takes autoplay only when it mounts.
+  const [autoplay] = useState(() => !prefersReducedMotion());
   const identity = `${file.id}:${version ?? 'current'}`;
   const handle = useRef<DosyaVideoHandle>(null);
   const { markers, selectComment } = useAnchorMarkers();
@@ -82,7 +94,8 @@ export function VideoPlayer({ file, stableRawUrl, version, downloadUrl }: {
       src={stableRawUrl}
       className="flex h-full w-full items-center justify-center"
       title={file.name}
-      autoplay
+      autoplay={autoplay}
+      tracks={tracks}
       downloadUrl={downloadUrl}
       failureText={t('common.error.thisBrowserCanTDecodeThisVideoDownloadItAndOpenIt')}
       markers={playerMarkers}
@@ -94,4 +107,17 @@ export function VideoPlayer({ file, stableRawUrl, version, downloadUrl }: {
     />
     </div>
   );
+}
+
+const NO_FILES: readonly FileItem[] = [];
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** A caption file's text, through the same cookie-authenticated raw path as the viewer's text previews. */
+async function readCaptionText(f: FileItem, signal: AbortSignal): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/files/${f.id}/raw`, { credentials: 'include', signal });
+  if (!res.ok) throw new Error(`caption ${res.status}`);
+  return res.text();
 }

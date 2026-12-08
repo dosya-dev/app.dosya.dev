@@ -83,7 +83,7 @@ export function PersonasSection({ wsId }: { wsId: string }) {
             href={PERSONAS_PRIVACY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+            className="text-xs font-medium text-primary-text underline underline-offset-2 hover:opacity-80"
           >
             {t('personas.action.howPersonasProtectsYourPrivacy')}
           </a>

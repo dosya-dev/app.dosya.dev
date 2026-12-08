@@ -8,6 +8,7 @@ import { humanizeApiError } from './error-copy';
 import { notifyMaintenance } from '@/lib/maintenance-signal';
 import { notifyUnauthorized } from '@/lib/session-expiry';
 import { recordApiActivity } from '@/lib/analytics';
+import { isBackgroundRequest, noteActivity } from '@/lib/idle-activity';
 import { t } from '@/lib/i18n';
 
 export class ApiError extends Error {
@@ -106,6 +107,11 @@ export async function api<T>(
       ...options.headers,
     },
   });
+  // The API counted this request as activity (whatever it answered) unless it
+  // was a background poll; the idle warning keeps the same clock.
+  if (!isBackgroundRequest(options.headers)) {
+    try { noteActivity(); } catch { /* the warning is optional */ }
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');

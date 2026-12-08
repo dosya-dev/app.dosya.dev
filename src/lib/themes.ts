@@ -22,11 +22,11 @@ export const THEMES: ThemeMeta[] = [
   theme('default', 'common.label.default', { bg: '#eef7f1', primary: '#2fa563', accent: '#63c98d' }),
   theme('mono', 'common.label.mono', { bg: '#ffffff', primary: '#242424', accent: '#d4d4d4' }),
   theme('claude', 'common.label.claude', { bg: '#f7f3ec', primary: '#b8623f', accent: '#e5c9b3' }),
-  theme('amber', 'common.label.amber', { bg: '#fdfbf5', primary: '#e0a020', accent: '#f2d488' }),
+  theme('amber', 'common.label.amber', { bg: '#fdfbf5', primary: '#c78200', accent: '#f2d488' }),
   theme('ocean', 'common.label.ocean', { bg: '#f2f7fc', primary: '#2f6fd0', accent: '#9cc0ec' }),
-  theme('bubblegum', 'common.label.bubblegum', { bg: '#fdf2f8', primary: '#db4d94', accent: '#f4a9cf' }),
+  theme('bubblegum', 'common.label.bubblegum', { bg: '#fdf2f8', primary: '#c03e86', accent: '#f4a9cf' }),
   theme('vercel', 'common.label.vercel', { bg: '#ffffff', primary: '#111111', accent: '#e5e5e5' }),
-  theme('neo-brutal', 'common.label.neoBrutalism', { bg: '#f4f4f0', primary: '#ff5a4d', accent: '#3fca6b' }),
+  theme('neo-brutal', 'common.label.neoBrutalism', { bg: '#f4f4f0', primary: '#db0017', accent: '#3fca6b' }),
 ];
 
 export const THEME_IDS = THEMES.map((t) => t.id);

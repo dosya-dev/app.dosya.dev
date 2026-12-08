@@ -1,72 +1,103 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
-vi.mock('@/lib/personas-device/engine-host', () => import('@/lib/personas-device/__fixtures__/fake-host'));
-const { fakeHost } = await import('@/lib/personas-device/__fixtures__/fake-host');
 const { FirstRun } = await import('./first-run');
-const { useE2ee } = await import('@/stores/e2ee');
-type Engine = import('@dosya-dev/personas-engine').PersonasEngine;
+const { I18nProvider, loadMessages } = await import('@/lib/i18n');
+type Locale = import('@/i18n/locales').Locale;
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
-const BODY = 'Personas reads faces on this device and groups photos of the same person. The result is encrypted with your own key, so dosya can never see it. Your other devices share it. Vault, hidden and locked photos are left out.';
-const SETUP_LINE = 'Personas uses your Vault passphrase to protect your people. Set it up to continue.';
-const UNLOCK_LINE = 'Unlock with your Vault passphrase to open your people on this browser.';
+const H1 = 'Know who’s in your photos, and keep it to yourself';
+const INTRO = 'Personas groups photos of the same person so you can name them once and find every photo of them. Faces are read on your own device and locked with your Vault, so we never see who they are.';
+const EXPLAINERS = ['Read on your device, not on ours', 'Only you hold the key'];
+const PRIVATE = [
+  'Your browser finds the faces and groups them. Only a locked result reaches our servers. Vault, hidden and locked photos are left out.',
+  'The names you give and who’s in which photo are sealed with your Vault passphrase. Your other devices open them with the same key. Nobody can reset it, not even us.',
+];
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-const initialE2ee = useE2ee.getState();
+let where = '';
+function Where() { where = useLocation().pathname; return null; }
 
-beforeEach(() => {
-  fakeHost.reset({ state: 'off' });
-  useE2ee.setState({ status: 'locked', hasIdentity: null, error: null, errorKey: null, busy: false, recoveryKeyOnce: null });
-});
 afterEach(() => {
   if (root) act(() => root!.unmount());
   container?.remove();
   root = null; container = null;
-  useE2ee.setState(initialE2ee, true);
   document.body.innerHTML = '';
 });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 
-const flush = async () => { await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); }); };
+type State = 'off' | 'needs_identity' | 'needs_unlock' | 'loading';
 
-async function mount(state: 'off' | 'needs_identity' | 'needs_unlock') {
+async function mount(state: State, opts: { locale?: Locale; base?: string } = {}) {
+  const locale = opts.locale ?? 'en';
+  const messages = locale === 'en' ? undefined : await loadMessages(locale);
+  const base = opts.base ?? '/album/people';
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(<MemoryRouter><FirstRun wsId="ws1" state={state} engine={fakeHost.engine as unknown as Engine} /></MemoryRouter>);
+    root!.render(
+      <I18nProvider initial={locale} initialMessages={messages}>
+        <MemoryRouter initialEntries={[base]}>
+          <Where />
+          <Routes>
+            <Route path={base} element={<FirstRun state={state} base={base} />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
   });
-  await flush();
 }
 
 const text = () => document.body.textContent ?? '';
+const h2s = () => [...container!.querySelectorAll('h2')].map((h) => h.textContent);
 const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
-function type(input: HTMLInputElement, value: string) {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-  act(() => { set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
-}
 
-describe('FirstRun, Personas off', () => {
-  it('says what Personas does on this device and starts reading on the click', async () => {
-    await mount('off');
-    expect(container!.querySelector('h1')!.textContent).toBe('Find people in your photos');
-    expect(text()).toContain(BODY);
-    await act(async () => { button('Start reading on this device')!.click(); });
-    await flush();
-    expect(fakeHost.engine.turnOn).toHaveBeenCalledTimes(1);
+describe('FirstRun, the onboarding', () => {
+  it.each(['loading', 'off', 'needs_identity', 'needs_unlock'] as const)('shows only the hero and the two explainers for %s: no step, no form', async (state) => {
+    await mount(state);
+    expect(container!.querySelector('h1')!.textContent).toBe(H1);
+    expect(text()).toContain(INTRO);
+    expect(h2s()).toEqual(EXPLAINERS);
+    for (const line of PRIVATE) expect(text()).toContain(line);
+    expect(container!.querySelector('[data-personas-step], input, [role="status"]')).toBeNull();
+    expect(button('Start reading on this device')).toBeUndefined();
   });
 
-  it('says so when starting fails, and lets the user try again', async () => {
-    fakeHost.engine.turnOn.mockRejectedValueOnce(new Error('offline'));
-    await mount('off');
-    await act(async () => { button('Start reading on this device')!.click(); });
-    await flush();
-    expect(container!.querySelector('[role="alert"]')!.textContent).toBe('Something went wrong. Try again.');
-    expect(button('Start reading on this device')!.disabled).toBe(false);
+  it('lays out the hero: badge, main button, the two-step line only before a Vault exists', async () => {
+    await mount('needs_identity');
+    expect(text()).toContain('Private to you');
+    expect(button('Set up Vault passphrase')).toBeTruthy();
+    expect(text()).toContain('Two steps: choose a passphrase, then save your recovery key.');
+    for (const label of ['This device finds faces', 'What dosya stores', 'No faces, no names', 'Your Vault passphrase', 'Unlocks your people', 'Names only open with your key']) {
+      expect(text()).toContain(label);
+    }
+    // The art panels are decoration.
+    expect(container!.querySelectorAll('[aria-hidden="true"][data-personas-hero-art]').length).toBe(1);
+  });
+
+  it.each([
+    ['loading', 'Get started'],
+    ['off', 'Get started'],
+    ['needs_unlock', 'Unlock your Vault'],
+  ] as const)('labels the main button for %s and leaves out the two-step line', async (state, label) => {
+    await mount(state);
+    expect(container!.querySelector('[data-personas-continue]')!.textContent).toBe(label);
+    expect(text()).not.toContain('Two steps');
+  });
+
+  it.each([
+    ['/album/people', 'needs_identity', 'Set up Vault passphrase'],
+    ['/personas', 'off', 'Get started'],
+  ] as const)('on %s the main button opens <base>/setup', async (base, state, label) => {
+    await mount(state, { base });
+    await act(async () => { button(label)!.click(); });
+    expect(where).toBe(`${base}/setup`);
   });
 
   it('links to how Personas protects privacy', async () => {
@@ -78,63 +109,44 @@ describe('FirstRun, Personas off', () => {
 
   it('has no consent, region, owner, plan or policy text', async () => {
     await mount('off');
-    expect(text()).not.toMatch(/agree|region|owner|plan|policy|Keep it off|European|Illinois|servers/i);
+    expect(text()).not.toMatch(/agree|region|owner|plan|policy|Keep it off|European|Illinois|Cloudflare/i);
     expect(container!.querySelector('input[type="checkbox"], [role="checkbox"]')).toBeNull();
   });
-});
 
-describe('FirstRun, no Vault yet', () => {
-  it('shows the same text plus the Vault line and the Vault setup, then opens Personas with the new identity', async () => {
-    useE2ee.setState({
-      hasIdentity: false,
-      setup: vi.fn(async () => { useE2ee.setState({ status: 'unlocked', hasIdentity: true, recoveryKeyOnce: 'abcd-efgh' }); }),
-    });
+  it('uses the Personas portraits for every face', async () => {
+    await mount('off');
+    const faces = [...container!.querySelectorAll<HTMLImageElement>('img')];
+    expect(faces.length).toBeGreaterThan(0);
+    for (const img of faces) expect(img.getAttribute('src')).toMatch(/^\/personas\/(sam|taylor|alex|jordan|morgan)\.svg$/);
+    expect(new Set(faces.map((f) => f.dataset.personasFace))).toEqual(new Set(['sam', 'taylor', 'alex', 'jordan', 'morgan']));
+  });
+
+  it.each([
+    ['en', ['Emma', 'James', 'Olivia']],
+    ['tr', ['Ayşe', 'Mehmet', 'Elif']],
+    ['de', ['Anna', 'Lukas', 'Mia']],
+  ] as const)('names the sample people from the %s catalog', async (locale, names) => {
+    await mount('off', { locale });
+    const chips = [...container!.querySelectorAll('[data-personas-named] li')];
+    expect(chips.map((c) => c.textContent)).toEqual(names);
+    expect(chips.map((c) => c.querySelector('img')!.dataset.personasFace)).toEqual(['taylor', 'morgan', 'jordan']);
+  });
+
+  it('has no Not now button and stores nothing', async () => {
     await mount('needs_identity');
-    expect(text()).toContain(BODY);
-    expect(text()).toContain(SETUP_LINE);
-    expect(button('Start reading on this device')).toBeUndefined();
-    const [pass, confirm] = [...container!.querySelectorAll<HTMLInputElement>('input[type="password"]')];
-    type(pass, 'correct horse battery');
-    type(confirm, 'correct horse battery');
-    await act(async () => { button('Set up')!.click(); });
-    await flush();
-    expect(useE2ee.getState().setup).toHaveBeenCalledWith('correct horse battery');
-    expect(fakeHost.unlockPersonas).toHaveBeenCalledWith('ws1');
-    // The one-time recovery key is shown here too.
-    expect(text()).toContain('abcd-efgh');
-  });
-});
-
-describe('FirstRun, Vault locked', () => {
-  it('asks for the Vault passphrase (or recovery key) and opens Personas after the unlock', async () => {
-    useE2ee.setState({
-      hasIdentity: true,
-      unlock: vi.fn(async () => { useE2ee.setState({ status: 'unlocked' }); }),
-    });
-    await mount('needs_unlock');
-    expect(text()).toContain(UNLOCK_LINE);
-    expect(button('Use recovery key')).toBeTruthy();
-    const pass = container!.querySelector<HTMLInputElement>('input[type="password"]')!;
-    type(pass, 'my passphrase');
-    await act(async () => { button('Unlock')!.click(); });
-    await flush();
-    expect(useE2ee.getState().unlock).toHaveBeenCalledWith('my passphrase');
-    expect(fakeHost.unlockPersonas).toHaveBeenCalledWith('ws1');
+    expect(button('Not now')).toBeUndefined();
+    expect(container!.querySelectorAll('button').length).toBe(1);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
   });
 
-  it('opens Personas at once when the Vault is already unlocked in this tab', async () => {
-    useE2ee.setState({ hasIdentity: true, status: 'unlocked' });
-    await mount('needs_unlock');
-    expect(fakeHost.unlockPersonas).toHaveBeenCalledWith('ws1');
-  });
-
-  it('says so when Personas cannot be opened after the unlock, with a retry', async () => {
-    fakeHost.unlockPersonas.mockRejectedValueOnce(new Error('offline'));
-    useE2ee.setState({ hasIdentity: true, status: 'unlocked' });
-    await mount('needs_unlock');
-    expect(container!.querySelector('[role="alert"]')!.textContent).toContain('Something went wrong. Try again.');
-    await act(async () => { button('Try again')!.click(); });
-    await flush();
-    expect(fakeHost.unlockPersonas).toHaveBeenCalledTimes(2);
+  it('badges both explainer cards as end-to-end encrypted and says face data only leaves this device encrypted', async () => {
+    await mount('off');
+    const badges = [...container!.querySelectorAll('[data-personas-e2ee-badge]')];
+    expect(badges.map((b) => b.textContent)).toEqual(['End-to-end encrypted', 'End-to-end encrypted']);
+    // Real text on the art, not hidden from screen readers.
+    for (const b of badges) expect(b.closest('[aria-hidden="true"]')).toBeNull();
+    expect(badges[0].className).toContain('start-3');
+    expect(text()).toContain('Face data never leaves this device unencrypted. Only you can read it.');
   });
 });

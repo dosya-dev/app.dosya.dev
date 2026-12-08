@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+function SidebarWhere() { return <span hidden data-testid="where">{useLocation().pathname}</span>; }
 
 const apiMock = vi.fn();
 vi.mock('@/api/client', async (importOriginal) => {
@@ -57,6 +59,7 @@ describe('FilesSidebar active states', () => {
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={[path]}>
             <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+            <SidebarWhere />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -166,6 +169,7 @@ describe('FilesSidebar Personas row', () => {
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={[path]}>
             <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+            <SidebarWhere />
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -212,5 +216,186 @@ describe('FilesSidebar Personas row', () => {
     container!.remove();
     await render('/files');
     expect(isActive(personasRow())).toBe(false);
+  });
+});
+
+// Album sits right after Personas, lights on /album and every page under it,
+// and shows only where Album is open: the workspace switch on, not end-to-end
+// encrypted, and the role holding access_album (useAlbumEnabled).
+describe('FilesSidebar Album row', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    container?.remove();
+    root = null;
+    container = null;
+    apiMock.mockReset();
+    localStorage.clear();
+    useSession.setState({ workspaces: null });
+  });
+
+  async function render(path: string, opts: { permissions?: Record<string, boolean>; ws?: Record<string, unknown> } = {}) {
+    useWorkspace.setState({ activeId: 'ws_1' });
+    useSession.setState({
+      user: { id: 'u1' },
+      workspaces: [{ id: 'ws_1', name: 'W', slug: 'w', icon_initials: 'W', icon_color: '#000', icon_image_url: null, owner_id: 'u1', role_id: 'r', album_enabled: 1, e2ee_mode: 0, ...opts.ws }],
+    } as never);
+    const permissions = opts.permissions ?? { access_files: true, access_album: true, delete_own_files: true };
+    apiMock.mockImplementation((p: unknown) => {
+      if (typeof p === 'string' && p.startsWith('/api/me/permissions')) {
+        return Promise.resolve({
+          ok: true, user_id: 'u1', role_id: 'role_under_test', role_name: 'Role', is_builtin: false,
+          root_folder_id: null, root_folder_name: null, permissions,
+        });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[path]}>
+            <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+            <SidebarWhere />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+  }
+
+  const rowLabels = () => [...container!.querySelectorAll('nav button')].map((b) => b.querySelector('span.truncate')?.textContent?.trim());
+  const albumRow = () => [...container!.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.querySelector('span.truncate')?.textContent?.trim() === 'Album');
+  const isActive = (b: HTMLButtonElement) => b.className.includes('bg-muted') && b.className.includes('font-semibold');
+
+  it('renders Album right after Personas when Album is open', async () => {
+    await render('/files');
+    const labels = rowLabels();
+    const at = labels.indexOf('Album');
+    expect(at).toBeGreaterThan(0);
+    expect(labels[at - 1]).toBe('Personas');
+    expect(labels[at + 1]).toBe('Shared');
+  });
+
+  it('has no row when the workspace switch is off', async () => {
+    await render('/files', { ws: { album_enabled: 0 } });
+    expect(albumRow()).toBeUndefined();
+  });
+
+  it('has no row in an end-to-end encrypted workspace', async () => {
+    await render('/files', { ws: { e2ee_mode: 1 } });
+    expect(albumRow()).toBeUndefined();
+  });
+
+  it('has no row for a role without access_album', async () => {
+    await render('/files', { permissions: { access_files: true, access_album: false } });
+    expect(albumRow()).toBeUndefined();
+  });
+
+  it('goes to /album (the Albums list)', async () => {
+    await render('/files');
+    await act(async () => { albumRow()!.click(); });
+    expect(container!.querySelector('[data-testid="where"]')!.textContent).toBe('/album');
+    expect(isActive(albumRow()!)).toBe(true);
+  });
+
+  it('is active on /album and the pages under it, and nowhere else', async () => {
+    for (const path of ['/album', '/album/photos', '/album/alb_1', '/album/archive']) {
+      await render(path);
+      expect(isActive(albumRow()!), path).toBe(true);
+      await act(async () => root!.unmount());
+      container!.remove();
+      root = null;
+    }
+    await render('/personas');
+    expect(isActive(albumRow()!)).toBe(false);
+  });
+});
+
+// Music sits right after Album and shows only where useMusicStatus is on.
+describe('FilesSidebar Music row', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    container?.remove();
+    root = null;
+    container = null;
+    apiMock.mockReset();
+    localStorage.clear();
+    useSession.setState({ workspaces: null });
+  });
+
+  async function render(path: string, opts: { permissions?: Record<string, boolean>; ws?: Record<string, unknown> } = {}) {
+    useWorkspace.setState({ activeId: 'ws_1' });
+    useSession.setState({
+      user: { id: 'u1' },
+      workspaces: [{ id: 'ws_1', name: 'W', slug: 'w', icon_initials: 'W', icon_color: '#000', icon_image_url: null, owner_id: 'u1', role_id: 'r', album_enabled: 1, music_enabled: 1, e2ee_mode: 0, ...opts.ws }],
+    } as never);
+    const permissions = opts.permissions ?? { access_files: true, access_album: true, access_music: true, delete_own_files: true };
+    apiMock.mockImplementation((p: unknown) => {
+      if (typeof p === 'string' && p.startsWith('/api/me/permissions')) {
+        return Promise.resolve({
+          ok: true, user_id: 'u1', role_id: 'role_under_test', role_name: 'Role', is_builtin: false,
+          root_folder_id: null, root_folder_name: null, permissions,
+        });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[path]}>
+            <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+  }
+
+  const rowLabels = () => [...container!.querySelectorAll('nav button')].map((b) => b.querySelector('span.truncate')?.textContent?.trim());
+  const musicRow = () => [...container!.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.querySelector('span.truncate')?.textContent?.trim() === 'Music');
+  const isActive = (b: HTMLButtonElement) => b.className.includes('bg-muted') && b.className.includes('font-semibold');
+
+  it('renders Music right after Album when Music is on', async () => {
+    await render('/files');
+    const labels = rowLabels();
+    const at = labels.indexOf('Music');
+    expect(at).toBeGreaterThan(0);
+    expect(labels[at - 1]).toBe('Album');
+  });
+
+  it('has no row when the switch is off, the workspace is encrypted, or access_music is missing', async () => {
+    await render('/files', { ws: { music_enabled: 0 } });
+    expect(musicRow()).toBeUndefined();
+    await act(async () => root!.unmount()); container!.remove(); root = null;
+    await render('/files', { ws: { e2ee_mode: 1 } });
+    expect(musicRow()).toBeUndefined();
+    await act(async () => root!.unmount()); container!.remove(); root = null;
+    await render('/files', { permissions: { access_files: true, access_album: true, access_music: false } });
+    expect(musicRow()).toBeUndefined();
+  });
+
+  it('is active on /music pages and nowhere else', async () => {
+    for (const path of ['/music', '/music/listen', '/music/lists/ml_1']) {
+      await render(path);
+      expect(isActive(musicRow()!), path).toBe(true);
+      await act(async () => root!.unmount()); container!.remove(); root = null;
+    }
+    await render('/album');
+    expect(isActive(musicRow()!)).toBe(false);
   });
 });

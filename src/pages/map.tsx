@@ -138,8 +138,11 @@ export default function MapPage() {
     });
     // Build one Apple-style teardrop: rounded photo frame (or file/folder icon),
     // optional count badge, and a downward tail (via CSS ::after).
-    const buildPin = (o: { thumbUrl?: string; iconSvg?: string; count?: number; approx?: boolean; onClick: () => void }) => {
+    const buildPin = (o: { label: string; thumbUrl?: string; iconSvg?: string; count?: number; approx?: boolean; onClick: () => void }) => {
       const el = document.createElement('button');
+      el.type = 'button';
+      // The pin is a photo or an icon, so it needs a name of its own.
+      el.setAttribute('aria-label', o.label);
       el.className = o.approx ? 'dosya-pin dosya-pin--approx' : 'dosya-pin';
       const frame = document.createElement('span');
       frame.className = 'dosya-pin__frame';
@@ -192,6 +195,7 @@ export default function MapPage() {
           ?? samples.find((p): p is FilePin => p.kind === 'file' && markerFor(p).type === 'thumbnail');
         const rep = photo ?? samples[0];
         el = buildPin({
+          label: t('files.label.dragCountItems', { count: item.count }),
           thumbUrl: photo ? pinImageUrl(photo) : undefined,
           iconSvg: photo ? undefined : rep && markerFor(rep).type === 'folder-icon' ? FOLDER_ICON_SVG : FILE_ICON_SVG,
           count: item.count,
@@ -213,9 +217,10 @@ export default function MapPage() {
         if (!p) continue;
         const marker = markerFor(p);
         if (p.kind === 'file' && marker.type === 'thumbnail') {
-          el = buildPin({ thumbUrl: pinImageUrl(p), approx: marker.approximate, onClick: () => setViewerFile(p) });
+          el = buildPin({ label: p.name, thumbUrl: pinImageUrl(p), approx: marker.approximate, onClick: () => setViewerFile(p) });
         } else {
           el = buildPin({
+            label: p.name,
             iconSvg: marker.type === 'folder-icon' ? FOLDER_ICON_SVG : FILE_ICON_SVG,
             approx: marker.approximate,
             onClick: () => { if (p.kind === 'file') setViewerFile(p); else navigate(`/files?folder=${p.id}`); },
@@ -228,7 +233,7 @@ export default function MapPage() {
     for (const [key, marker] of live) {
       if (!keep.has(key)) { marker.remove(); live.delete(key); }
     }
-  }, [index, byId, navigate]);
+  }, [index, byId, navigate, t]);
 
   // Markers are cached by cluster/pin id across pans, and those ids only mean
   // anything relative to the index that produced them. A new index (filters
@@ -325,6 +330,7 @@ export default function MapPage() {
           size. MapLibre forces `.maplibregl-map { position: relative }`, so the
           container sizes with h-full/w-full (not inset-0) against this box. */}
       <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+        <h1 className="sr-only">{t('common.heading.map')}</h1>
         <div ref={containerRef} className="h-full w-full" />
 
       <div className="absolute top-4 inset-s-4 z-10 flex flex-col items-start gap-2">
@@ -345,6 +351,8 @@ export default function MapPage() {
         {/* Approximate-locations filter */}
         <button
           type="button"
+          role="switch"
+          aria-checked={showApprox}
           onClick={() => setShowApprox((v) => !v)}
           className="rounded-full bg-background/90 backdrop-blur px-3 py-1.5 text-xs shadow flex items-center gap-2 hover:bg-muted/60"
         >
@@ -372,7 +380,7 @@ export default function MapPage() {
                 icon={MapPinIcon}
                 title={t('map.tooltip.noGeotaggedPhotosYet')}
                 description={t('map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome')}
-                actions={<Link to="/files"><Button size="sm" className="h-7 text-xs">{t('common.action.goToFiles')}</Button></Link>}
+                actions={<Button size="sm" className="h-7 text-xs" render={<Link to="/files" />} nativeButton={false} role={undefined}>{t('common.action.goToFiles')}</Button>}
               />
             </div>
           </div>

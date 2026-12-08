@@ -255,7 +255,7 @@ export default function BillingPage() {
       <span className="h-full bg-muted-foreground/25" style={{ width: `${(1 - usedShare) * 100}%` }} />
     </div>
     {!overLimit && usedShare >= 0.8 && (
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-600">
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-warning">
         <AlertTriangle className="size-3.5" aria-hidden="true" />
         {t('common.label.mathroundRemaining', { MathRound: Math.round((1 - usedShare) * 100) })}
       </p>
@@ -269,7 +269,7 @@ export default function BillingPage() {
           <div className="flex items-center justify-between gap-4 border-b px-5 py-3">
             <h2 className="text-sm font-semibold">{t('billing.heading.invoices')}</h2>
             {hasSubscription && (
-              <button type="button" onClick={openPortal} className="text-xs font-medium text-primary hover:underline underline-offset-2">
+              <button type="button" onClick={openPortal} className="text-xs font-medium text-primary-text hover:underline underline-offset-2">
                 {t('billing.action.openStripePortal')}
               </button>
             )}
@@ -287,7 +287,7 @@ export default function BillingPage() {
                   {invoice.status}
                 </Badge>
                 {invoice.pdf_url ? (
-                  <a href={invoice.pdf_url} target="_blank" rel="noreferrer" className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted" title={t('billing.action.downloadPdf')}>
+                  <a href={invoice.pdf_url} target="_blank" rel="noreferrer" className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted" title={t('billing.action.downloadPdf')} aria-label={t('billing.action.downloadPdf')}>
                     <Download className="size-3.5 text-muted-foreground" />
                   </a>
                 ) : (
@@ -354,7 +354,7 @@ export default function BillingPage() {
           note={t('billing.label.usageusedBytesInUse', { usageUsed_bytes: formatGigabytes(usage.used_bytes) })}
         />
       )}
-      {cancelError && <p dir="auto" className="text-xs text-red-600">{cancelError}</p>}
+      {cancelError && <p dir="auto" className="text-xs text-destructive">{cancelError}</p>}
 
       {layout === 'conflict' && store && (
         <StoreConflictCard
@@ -407,11 +407,11 @@ export default function BillingPage() {
             )}
             <div className="mt-3">
               {sub.cancel_at_period_end
-                ? <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-200">{t('billing.status.cancelling')}</Badge>
+                ? <Badge variant="outline" className="text-[10px] text-warning border-amber-200">{t('billing.status.cancelling')}</Badge>
                 : trialEnd
                   ? <Badge variant="outline" className="text-[10px] text-muted-foreground">{t('billing.status.freeTrialUntilTrialend', { trialEnd: longDate(trialEnd) })}</Badge>
                   : sub.status === 'active'
-                  ? <Badge variant="outline" className="text-[10px] text-green-600 border-green-200">{t('common.status.active.subscription')}</Badge>
+                  ? <Badge variant="outline" className="text-[10px] text-(--brand-text) border-green-200">{t('common.status.active.subscription')}</Badge>
                   : <Badge variant="outline" className="text-[10px] text-muted-foreground">{hasSubscription ? sub.status ?? t('billing.status.inactive') : t('billing.status.noSubscription')}</Badge>}
             </div>
 
@@ -455,7 +455,7 @@ export default function BillingPage() {
                 )}
               </div>
             )}
-            {portalError && <p dir="auto" className="mt-2 text-xs text-red-600">{portalError}</p>}
+            {portalError && <p dir="auto" className="mt-2 text-xs text-destructive">{portalError}</p>}
           </div>
 
           {usagePanel}
@@ -508,7 +508,7 @@ export default function BillingPage() {
                 href="https://app.gumroad.com/library"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline underline-offset-2"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary-text hover:underline underline-offset-2"
               >
                 {t('billing.action.manageOnGumroad')} <ExternalLink className="size-3" aria-hidden="true" />
               </a>
@@ -528,8 +528,8 @@ export default function BillingPage() {
                     <Badge
                       variant="outline"
                       className={
-                        timeline.tone === 'renews' ? 'text-[10px] text-green-600 border-green-200'
-                          : timeline.tone === 'ending' ? 'text-[10px] text-amber-600 border-amber-200'
+                        timeline.tone === 'renews' ? 'text-[10px] text-(--brand-text) border-green-200'
+                          : timeline.tone === 'ending' ? 'text-[10px] text-warning border-amber-200'
                             : 'text-[10px] text-muted-foreground'
                       }
                     >
@@ -542,7 +542,7 @@ export default function BillingPage() {
                   <p
                     className={
                       timeline.tone === 'ending'
-                        ? 'mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-600'
+                        ? 'mt-1.5 flex items-center gap-1.5 text-xs font-medium text-warning'
                         : timeline.tone === 'renews'
                           ? 'mt-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground'
                           : 'mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground'

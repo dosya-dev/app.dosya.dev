@@ -210,6 +210,7 @@ export default function SupportTicketPage() {
 
           <div className="border rounded-xl p-3 space-y-2.5">
             <Textarea
+              aria-label={t('support-ticket.placeholder.writeAReply')}
               value={body}
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setBody(e.target.value)}
               placeholder={t('support-ticket.placeholder.writeAReply')}

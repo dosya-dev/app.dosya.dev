@@ -39,11 +39,12 @@ export function MapFilterPanel({ value, onChange, workspaceId }: {
         <span className="max-w-[9rem] truncate">{value.folderName || t('map.action.allFolders')}</span>
       </button>
 
-      <div className={CHIP}>
+      <div className={`${CHIP} has-focus-visible:ring-2 has-focus-visible:ring-ring`}>
         <span className="text-muted-foreground">{t('map.label.from')}</span>
         <input
           type="date"
           className="bg-transparent outline-none [color-scheme:light] dark:[color-scheme:dark]"
+          aria-label={t('map.label.from')}
           value={toDateInput(value.from)}
           max={toDateInput(value.to) || undefined}
           onChange={(e) => onChange({ ...value, from: fromDateInput(e.target.value, false) })}
@@ -52,6 +53,7 @@ export function MapFilterPanel({ value, onChange, workspaceId }: {
         <input
           type="date"
           className="bg-transparent outline-none [color-scheme:light] dark:[color-scheme:dark]"
+          aria-label={t('map.label.to')}
           value={toDateInput(value.to)}
           min={toDateInput(value.from) || undefined}
           onChange={(e) => onChange({ ...value, to: fromDateInput(e.target.value, true) })}

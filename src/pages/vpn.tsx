@@ -362,7 +362,7 @@ function WebSubscriptionLine({ web }: { web: NonNullable<VpnStatus['web']> }) {
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" data-testid="vpn-web-subscription">
       {web.cancelAtPeriodEnd ? t('vpn.label.webEndsOn', { date }) : t('vpn.label.webRenewsOn', { date })}
-      <Link to="/billing?tab=vpn" className="font-medium text-primary hover:underline underline-offset-2">{t('vpn.action.manageInBilling')}</Link>
+      <Link to="/billing?tab=vpn" className="font-medium text-primary-text hover:underline underline-offset-2">{t('vpn.action.manageInBilling')}</Link>
     </p>
   );
 }

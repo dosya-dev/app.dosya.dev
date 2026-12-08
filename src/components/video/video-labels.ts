@@ -78,6 +78,7 @@ export function videoLabels(t: T): VideoPlayerLabels {
     playbackRate: t('common.accessibility.playbackRate'),
     pictureInPicture: t('common.accessibility.pictureInPicture'),
     exitFullscreen: t('common.accessibility.exitFullscreen'),
+    captions: t('common.accessibility.captions'),
     reportPopover: reportLabels(t),
   };
 }

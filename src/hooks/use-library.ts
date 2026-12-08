@@ -48,8 +48,13 @@ export function useLibrary(view: LibraryView | null): LibraryResult {
     // be false for the whole placeholder round-trip, so nothing would even
     // draw a skeleton. The key is [root, workspaceId, kind, sort, q], so
     // index 2 is the kind.
+    // An album's items never stand in for another album's (or the
+    // timeline's): the trailing options object carries the album id.
     placeholderData: (previousData, previousQuery) =>
-      (view && (previousQuery?.queryKey[2] as string | undefined) === view.kind ? previousData : undefined),
+      (view
+        && (previousQuery?.queryKey[2] as string | undefined) === view.kind
+        && ((previousQuery?.queryKey[5] as { albumId?: string | null } | undefined)?.albumId ?? null) === (view.albumId ?? null)
+        ? previousData : undefined),
   });
 
   const library = useMemo(() => mergeLibraryPages(query.data?.pages ?? []), [query.data]);

@@ -219,6 +219,7 @@ export default function SupportPage() {
             <DialogHeader><DialogTitle>{t('support.heading.newSupportTicket')}</DialogTitle></DialogHeader>
             <div className="space-y-3">
               <Input
+                aria-label={t('support.placeholder.subject')}
                 value={subject}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSubject(e.target.value)}
                 placeholder={t('support.placeholder.subject')}
@@ -226,7 +227,7 @@ export default function SupportPage() {
                 autoFocus
               />
               <Select value={category} onValueChange={(v) => setCategory(v as TicketCategory)} items={CATEGORY_OPTIONS}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t('activity.label.category')}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {CATEGORY_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
@@ -234,6 +235,7 @@ export default function SupportPage() {
                 </SelectContent>
               </Select>
               <Textarea
+                aria-label={t('support.placeholder.describeTheProblemWhatDidYouExpectWhatHappenedInstead')}
                 value={body}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setBody(e.target.value)}
                 placeholder={t('support.placeholder.describeTheProblemWhatDidYouExpectWhatHappenedInstead')}

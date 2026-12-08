@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const turnstileRef = useRef<TurnstileHandle>(null);
+  const errorId = useId();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,9 +68,9 @@ export default function ForgotPasswordPage() {
               </div>
 
               {sent ? (
-                <div className="text-center">
+                <div role="status" className="text-center">
                   <div className="mx-auto w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
-                    <MailCheck className="size-6 text-green-600 dark:text-green-400" />
+                    <MailCheck className="size-6 text-(--brand-text) dark:text-green-400" />
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {richText(t('forgot-password.description.ifAnAccountExistsForEmailAPasswordResetLinkIs', { email: '{email}' }), {
@@ -79,11 +80,11 @@ export default function ForgotPasswordPage() {
                 </div>
               ) : (
                 <>
-                  {error && <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
+                  {error && <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
                   <form onSubmit={submit} className="space-y-4">
                     <div className="space-y-2">
                       <label htmlFor="email" className="text-sm font-medium">{t('common.label.email')}</label>
-                      <Input id="email" type="email" placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required autoFocus className="h-10" />
+                      <Input id="email" type="email" autoComplete="email" aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required autoFocus className="h-10" />
                     </div>
                     <TurnstileWidget action="forgot-password" ref={turnstileRef} />
                     <Button type="submit" className="w-full h-10" disabled={loading}>

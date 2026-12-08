@@ -243,7 +243,7 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
     const warnings: ReactNode = (
         <>
             {droppedAddons.length > 0 && (
-                <div className="mt-3 flex items-start gap-1.5 text-xs text-amber-600">
+                <div className="mt-3 flex items-start gap-1.5 text-xs text-warning">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                     {/* The sentence is the catalog's three fragments: names, "isn't sold on", the interval word, "billing and won't be included." */}
                     {/* TODO(catalog): four fragments joined by code; tidyText closes the space some languages leave before ; or , and the interval word is the lower-cased label. */}
@@ -251,12 +251,12 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
                 </div>
             )}
             {!planAvailableAtInterval && (
-                <div className="mt-3 flex items-start gap-1.5 text-xs text-amber-600">
+                <div className="mt-3 flex items-start gap-1.5 text-xs text-warning">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                     {t("billing.description.selectedplannameIsnTAvailableOnStateintervalyearSelectTrueAnnualOtherMonthlyBilling", { selectedPlanName: selectedPlan?.name ?? "", stateIntervalYear: String(state.interval === "year") })}
                 </div>
             )}
-            {error && <p dir="auto" className="mt-3 text-xs text-red-600">{error}</p>}
+            {error && <p dir="auto" className="mt-3 text-xs text-destructive">{error}</p>}
         </>
     );
 
@@ -344,7 +344,7 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
                         )}
 
                         {downgradeWarning && (
-                            <div className="flex items-start gap-1.5 text-xs text-amber-600">
+                            <div className="flex items-start gap-1.5 text-xs text-warning">
                                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                                 {t("billing.description.thisIsBelowYourCurrentUsageUsedbytesNewUploadsWillBe", { usedBytes: formatBytes(usedBytes) })}
                             </div>

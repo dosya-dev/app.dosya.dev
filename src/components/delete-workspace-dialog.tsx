@@ -272,7 +272,7 @@ export function DeleteWorkspaceDialog({ open, onOpenChange, workspaceId, onDelet
             />
             {nameMatches && (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Check className="size-3 text-green-600" /> {t('settings.label.nameMatches')}
+                <Check className="size-3 text-(--brand-text)" /> {t('settings.label.nameMatches')}
               </p>
             )}
             <DialogFooter>

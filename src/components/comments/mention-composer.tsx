@@ -1,6 +1,6 @@
 import { formatNumber } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react';
 import { Send, X, AtSign } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,16 @@ export function MentionComposer({
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const debounce = useRef<number | null>(null);
   const overLimit = body.trim().length > LIMITS.COMMENT_BODY_MAX;
+  // The textarea is a combobox over the mention picker (same model as the
+  // global search): focus stays in the text, the active row is announced via
+  // aria-activedescendant. Ids are per instance: the comments page shows
+  // several composers at once.
+  const id = useId();
+  const listId = `${id}-mentions`;
+  const lengthId = `${id}-length`;
+  const optionId = (i: number) => `${id}-mention-${i}`;
+  const pickerOpen = !!picker && (picker.items.length > 0 || picker.failed);
+  const activeOption = pickerOpen && picker && !picker.failed && picker.items.length > 0 ? optionId(picker.active) : undefined;
 
   useEffect(() => () => { if (debounce.current) window.clearTimeout(debounce.current); }, []);
 
@@ -125,7 +135,7 @@ export function MentionComposer({
   return (
     <div className="relative">
       {anchor && (
-        <div className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+        <div className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary-text">
           {anchor.kind === 'time' ? t('common.label.atAnchorms', { time: formatMs(anchor.ms) }) : `p. ${anchor.page}`}
           <button type="button" aria-label={t('common.action.removeAnchor')} className="rounded-full hover:bg-primary/15" onClick={onClearAnchor}>
             <X className="size-3" />
@@ -143,7 +153,13 @@ export function MentionComposer({
           onFocus={onFocus}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          aria-describedby={body.length > COMMENT_COUNTER_FROM ? 'comment-length' : undefined}
+          aria-label={placeholder}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={pickerOpen}
+          aria-controls={pickerOpen ? listId : undefined}
+          aria-activedescendant={activeOption}
+          aria-describedby={body.length > COMMENT_COUNTER_FROM ? lengthId : undefined}
         />
         <Button type="button" size="icon" aria-label={submitLabel} disabled={busy || !body.trim() || overLimit} onClick={() => void submit()}>
           <Send className="size-4 rtl:-scale-x-100" />
@@ -153,20 +169,21 @@ export function MentionComposer({
           pressure. Turns destructive once it is actually over. */}
       {body.length > COMMENT_COUNTER_FROM && (
         <p
-          id="comment-length"
+          id={lengthId}
           aria-live="polite"
           className={`mt-1 text-xs tabular-nums ${overLimit ? 'text-destructive' : 'text-muted-foreground'}`}
         >
           {formatNumber(body.length)} / {formatNumber(LIMITS.COMMENT_BODY_MAX)}
         </p>
       )}
-      {picker && (picker.items.length > 0 || picker.failed) && (
-        <ul role="listbox" aria-label={t('common.accessibility.mentionSomeone')} className="absolute bottom-full inset-s-0 z-20 mb-1 w-64 overflow-hidden rounded-lg border bg-popover shadow-lg">
+      {picker && pickerOpen && (
+        <ul id={listId} role="listbox" aria-label={t('common.accessibility.mentionSomeone')} className="absolute bottom-full inset-s-0 z-20 mb-1 w-64 overflow-hidden rounded-lg border bg-popover shadow-lg">
           {picker.failed ? (
-            <li className="px-3 py-2 text-xs text-muted-foreground">{t('common.error.couldnTLoadPeople')}</li>
+            <li role="option" aria-selected={false} aria-disabled="true" className="px-3 py-2 text-xs text-muted-foreground">{t('common.error.couldnTLoadPeople')}</li>
           ) : picker.items.map((c, i) => (
             <li
               key={c.id}
+              id={optionId(i)}
               role="option"
               aria-selected={i === picker.active}
               className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm ${i === picker.active ? 'bg-muted' : ''}`}

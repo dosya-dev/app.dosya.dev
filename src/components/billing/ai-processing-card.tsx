@@ -57,7 +57,7 @@ export function AiPoolMeters({ pool }: { pool: AccountAiPool }) {
   return (
     <div className="space-y-4">
       {pool.paused && (
-        <p role="status" className="text-xs font-medium text-amber-600">{t('dashboard.status.pausedByDosya')}</p>
+        <p role="status" className="text-xs font-medium text-warning">{t('dashboard.status.pausedByDosya')}</p>
       )}
       <dl className="space-y-4">
         <Meter label={t('billing.label.backfillRemaining')} used={pool.backfill_units_remaining} max={pool.backfill_units_total} />

@@ -261,15 +261,21 @@ describe('Uploads page pickers and queue tree', () => {
       ],
     });
     await renderPage();
-    const rows = [...container!.querySelectorAll('[role="treeitem"]')].map((r) =>
-      r.getAttribute('aria-label') ?? r.textContent);
+    // A list with levels; a folder row's toggle carries aria-expanded.
+    const items = [...container!.querySelectorAll('[role="list"] > [role="listitem"]')];
+    const toggleOf = (r: Element) => r.querySelector('button[aria-expanded]') as HTMLButtonElement | null;
+    const rows = items.map((r) => toggleOf(r)?.querySelector('.font-semibold')?.textContent ?? r.textContent);
     expect(rows[0]).toBe('Photos');
     expect(rows[1]).toBe('2024');
+    expect(items.slice(0, 2).map((r) => r.getAttribute('aria-level'))).toEqual(['1', '2']);
     expect(rows.slice(2).map((r) => r?.includes('nested.txt') || r?.includes('top.txt') || r?.includes('loose.txt'))).toEqual([true, true, true]);
+    expect(container!.querySelector('[role="tree"], [role="treeitem"]')).toBeNull();
 
     // Collapsing Photos hides everything inside it.
-    const photos = container!.querySelector('[role="treeitem"][aria-label="Photos"] button') as HTMLButtonElement;
+    const photos = toggleOf(items[0])!;
+    expect(photos.getAttribute('aria-expanded')).toBe('true');
     act(() => photos.click());
+    expect(photos.getAttribute('aria-expanded')).toBe('false');
     expect(container!.textContent).not.toContain('nested.txt');
     expect(container!.textContent).toContain('loose.txt');
     useUploads.setState({ items: [] });

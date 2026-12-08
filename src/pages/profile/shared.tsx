@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -117,17 +118,22 @@ export function sectionPath(id: SectionId): string {
 
 // ── Shared ─────────────────────────────────────────────────
 
-export function SettingRow({ label, desc, badge, children }: { label: string; desc: string; badge?: React.ReactNode; children: React.ReactNode }) {
+/** Spread onto a SettingRow's control so the row's title names it and the line under it describes it. */
+export interface SettingRowField { 'aria-labelledby': string; 'aria-describedby': string }
+
+export function SettingRow({ label, desc, badge, children }: { label: string; desc: string; badge?: React.ReactNode; children: React.ReactNode | ((field: SettingRowField) => React.ReactNode) }) {
+  const id = useId();
+  const field: SettingRowField = { 'aria-labelledby': `${id}-label`, 'aria-describedby': `${id}-desc` };
   return (
     <div className="flex items-center justify-between py-4 gap-4">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <p className="text-sm font-medium">{label}</p>
+          <p id={`${id}-label`} className="text-sm font-medium">{label}</p>
           {badge}
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
+        <p id={`${id}-desc`} className="text-xs text-muted-foreground mt-0.5">{desc}</p>
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="shrink-0">{typeof children === 'function' ? children(field) : children}</div>
     </div>
   );
 }

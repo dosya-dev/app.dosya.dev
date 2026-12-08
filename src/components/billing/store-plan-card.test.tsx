@@ -75,7 +75,7 @@ describe('StorePlanCard', () => {
     const line = c.querySelector('[data-testid="store-payment-problem"]')!;
     expect(line).not.toBeNull();
     expect(line.textContent).toBe(`Payment problem: update your payment method in App Store by ${storeDate(grace)}`);
-    expect(line.className).toContain('amber');
+    expect(line.className).toContain('text-warning');
     expect(c.textContent).not.toContain('Renews on');
   });
   it('outside a grace period, keeps the renewal line', () => {

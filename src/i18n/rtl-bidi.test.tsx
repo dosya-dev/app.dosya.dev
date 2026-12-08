@@ -166,7 +166,7 @@ describe('server text and user text blocks', () => {
   it('notification title and body take their own direction', async () => {
     const item = { id: 'n1', title: 'Upload finished', body: 'שלום world', icon: null, category: 'files', priority: 'normal', created_at: 1_700_000_000, read_at: null, link_path: null, actions: [] };
     const r = await show(<NotificationCard item={item as never} />, 'ar');
-    expect(r.container.querySelector('p.font-medium')?.getAttribute('dir')).toBe('auto');
+    expect(r.container.querySelector('button.font-medium > span')?.getAttribute('dir')).toBe('auto');
     expect([...r.container.querySelectorAll('p')].find((p) => p.textContent === 'שלום world')?.getAttribute('dir')).toBe('auto');
   });
 

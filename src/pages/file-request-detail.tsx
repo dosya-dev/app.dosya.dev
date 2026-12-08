@@ -373,7 +373,7 @@ export default function FileRequestDetailPage() {
                       uploadedCount: String(uploadedCount), pendingCount: String(pendingCount),
                     }).split(' · ');
                     return more.length
-                      ? <><span className="text-green-600 font-medium">{done}</span> · {more.join(' · ')}</>
+                      ? <><span className="text-(--brand-text) font-medium">{done}</span> · {more.join(' · ')}</>
                       : done;
                   })()}
                 </span>
@@ -398,6 +398,7 @@ export default function FileRequestDetailPage() {
             <div className="relative flex-1 max-w-56">
               <Search className="size-3.5 absolute inset-s-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                aria-label={t('file-request-detail.placeholder.searchUploads')}
                 placeholder={t('file-request-detail.placeholder.searchUploads')}
                 value={search}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
@@ -405,7 +406,7 @@ export default function FileRequestDetailPage() {
               />
             </div>
             <Select value={sort} onValueChange={(v) => setSort(v as SortMode)} items={sortItems}>
-              <SelectTrigger className="h-8 text-xs w-32">
+              <SelectTrigger aria-label={t('welcome.action.sort')} className="h-8 text-xs w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -423,7 +424,7 @@ export default function FileRequestDetailPage() {
                 <Button variant="outline" size="sm" className="h-7 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => setBulkDeleteOpen(true)}>
                   <Trash2 className="size-3" /> {t('common.delete')}
                 </Button>
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setSelected(new Set())}>
+                <Button variant="ghost" size="sm" className="h-7 text-xs" aria-label={t('common.action.clear')} onClick={() => setSelected(new Set())}>
                   <X className="size-3" />
                 </Button>
               </div>
@@ -444,53 +445,60 @@ export default function FileRequestDetailPage() {
               </div>
             ) : (
               <>
+                {/* Divs laid out as a table, exposed as one. */}
+                <div role="table" aria-label={t('common.label.uploads')}>
                 {/* Header row */}
-                <div className="flex items-center gap-3 px-4 py-2 border-b bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} className="size-3.5 shrink-0" />
-                  <span className="flex-1 min-w-40">{t('common.label.name')}</span>
-                  <span className="w-20">{t('common.label.size')}</span>
-                  <span className="w-36 hidden sm:block">{t('common.label.uploader')}</span>
-                  <span className="w-24">{t('common.status.uploaded')}</span>
-                  <span className="w-24" />
+                <div role="row" className="flex items-center gap-3 px-4 py-2 border-b bg-muted/30 text-[11px] font-medium text-muted-foreground">
+                  <span role="columnheader" className="flex shrink-0">
+                    <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} aria-label={t('common.action.selectAll')} className="size-3.5 shrink-0" />
+                  </span>
+                  <span role="columnheader" className="flex-1 min-w-40">{t('common.label.name')}</span>
+                  <span role="columnheader" className="w-20">{t('common.label.size')}</span>
+                  <span role="columnheader" className="w-36 hidden sm:block">{t('common.label.uploader')}</span>
+                  <span role="columnheader" className="w-24">{t('common.status.uploaded')}</span>
+                  <span role="columnheader" className="w-24"><span className="sr-only">{t('common.label.actions')}</span></span>
                 </div>
-                {visible.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-muted-foreground">{t('file-request-detail.label.noUploadsMatchYourSearch')}</p>
-                ) : (
-                  visible.map((u, idx) => (
+                {visible.map((u, idx) => (
                     <div
                       key={u.id}
-                      className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 hover:bg-muted/50 cursor-pointer group"
-                      onClick={() => setViewerFile(viewerFiles[idx])}
+                      role="row"
+                      className="relative flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 hover:bg-muted/50 cursor-pointer group"
                     >
-                      <input
-                        type="checkbox"
-                        checked={selected.has(u.file_id)}
-                        onChange={() => toggleSelect(u.file_id)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="size-3.5 shrink-0"
-                      />
-                      <div className="flex-1 min-w-40 flex items-center gap-2.5">
+                      <span role="cell" className="relative z-10 flex shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(u.file_id)}
+                          onChange={() => toggleSelect(u.file_id)}
+                          aria-label={t('common.accessibility.selectName', { name: u.file_name })}
+                          className="size-3.5 shrink-0"
+                        />
+                      </span>
+                      <div role="cell" className="flex-1 min-w-40 flex items-center gap-2.5">
                         <img src={fileIconSrc(u.file_name)} alt="" className="size-5 shrink-0" />
-                        <span className="text-sm font-medium truncate">{u.file_name}</span>
+                        {/* The name stretches over the row, so a click anywhere on it opens the file; the checkbox and actions sit above it. */}
+                        <button type="button" className="min-w-0 text-sm font-medium truncate text-start outline-none focus-visible:underline after:absolute after:inset-0" onClick={() => setViewerFile(viewerFiles[idx])}>{u.file_name}</button>
                       </div>
-                      <span className="w-20 text-xs text-muted-foreground">{humanSize(u.size_bytes)}</span>
-                      <span className="w-36 text-xs text-muted-foreground truncate hidden sm:block">
+                      <span role="cell" className="w-20 text-xs text-muted-foreground">{humanSize(u.size_bytes)}</span>
+                      <span role="cell" className="w-36 text-xs text-muted-foreground truncate hidden sm:block">
                         {u.uploader_name || u.uploader_email || anonymous}
                       </span>
-                      <span className="w-24 text-xs text-muted-foreground">{timeAgo(u.created_at)}</span>
-                      <div className="w-24 flex justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-                        <button className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')} onClick={() => handleDownload(u.file_id)}>
+                      <span role="cell" className="w-24 text-xs text-muted-foreground">{timeAgo(u.created_at)}</span>
+                      <div role="cell" className="relative z-10 w-24 flex justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <button type="button" className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')} aria-label={t('common.action.download')} onClick={() => handleDownload(u.file_id)}>
                           <Download className="size-3.5 text-muted-foreground" />
                         </button>
-                        <button className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.rename')} onClick={() => { setRenameTarget({ id: u.file_id, name: u.file_name }); setRenameName(u.file_name); }}>
+                        <button type="button" className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.rename')} aria-label={t('common.action.rename')} onClick={() => { setRenameTarget({ id: u.file_id, name: u.file_name }); setRenameName(u.file_name); }}>
                           <Pencil className="size-3.5 text-muted-foreground" />
                         </button>
-                        <button className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.delete')} onClick={() => setDeleteTarget({ id: u.file_id, name: u.file_name })}>
+                        <button type="button" className="size-7 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => setDeleteTarget({ id: u.file_id, name: u.file_name })}>
                           <Trash2 className="size-3.5 text-destructive" />
                         </button>
                       </div>
                     </div>
-                  ))
+                ))}
+                </div>
+                {visible.length === 0 && (
+                  <p className="py-10 text-center text-xs text-muted-foreground">{t('file-request-detail.label.noUploadsMatchYourSearch')}</p>
                 )}
               </>
             )}
@@ -527,6 +535,7 @@ export default function FileRequestDetailPage() {
           <DialogContent className="max-w-sm">
             <DialogHeader><DialogTitle>{t('file-request-detail.heading.renameFile')}</DialogTitle></DialogHeader>
             <Input
+              aria-label={t('common.label.name')}
               value={renameName}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRenameName(e.target.value)}
               onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && handleRename()}

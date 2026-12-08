@@ -181,7 +181,8 @@ function ModeItem({ value, label, active, children }: { value: 'light' | 'dark';
       closeOnClick={false}
       aria-label={label}
       className={cn(
-        'size-5.5 rounded-[5px] flex items-center justify-center outline-hidden select-none cursor-default [&_svg]:size-3 [&_svg]:pointer-events-none',
+        // The active mode is filled, so focus is a ring on top of either look.
+        'size-5.5 rounded-[5px] flex items-center justify-center outline-hidden select-none cursor-default focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3 [&_svg]:pointer-events-none',
         active ? 'bg-foreground text-background' : 'text-muted-foreground focus:bg-accent focus:text-accent-foreground',
       )}
     >

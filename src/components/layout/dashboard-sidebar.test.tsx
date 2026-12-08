@@ -161,3 +161,62 @@ describe('DashboardSidebar active pill', () => {
     expect(pill()!.style.top).toBe(`${7 * ROW_H}px`);
   });
 });
+
+describe('DashboardSidebar navigation semantics', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    container?.remove();
+    root = null;
+    container = null;
+    apiMock.mockReset();
+  });
+
+  async function render(path: string, withTrigger = false) {
+    apiMock.mockImplementation((url: string) => Promise.resolve(url.startsWith('/api/workspaces')
+      ? { ok: true, workspaces: [{ id: 'ws_1', name: 'Acme', slug: 'acme', icon_initials: 'AC', icon_color: '#000', icon_image_url: null, role_id: 'role_owner' }] }
+      : { ok: false, jobs: [] }));
+    const { SidebarTrigger } = await import('@/components/ui/sidebar');
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={[path]}>
+            <SidebarProvider>
+              {withTrigger && <SidebarTrigger />}
+              <DashboardSidebar />
+            </SidebarProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      await Promise.resolve();
+    });
+  }
+
+  it('is a named navigation landmark of links, one Tab stop each, the current one marked', async () => {
+    await render('/files');
+    const nav = container!.querySelector('nav')!;
+    expect(nav.getAttribute('aria-label')).toBe('Main menu');
+    const entries = [...nav.querySelectorAll('[data-slot="sidebar-menu-button"]')];
+    expect(entries.length).toBeGreaterThan(0);
+    // The menu button IS the link: no button inside a link.
+    expect(entries.every((e) => e.tagName === 'A')).toBe(true);
+    expect(nav.querySelector('a button, button a')).toBeNull();
+    const current = nav.querySelectorAll('[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(current[0].textContent).toContain('Files');
+  });
+
+  it('the trigger says whether the sidebar is open and which element it controls', async () => {
+    await render('/', true);
+    const trigger = container!.querySelector('[data-slot="sidebar-trigger"]')!;
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const id = trigger.getAttribute('aria-controls')!;
+    expect(document.getElementById(id)).not.toBeNull();
+    await act(async () => { (trigger as HTMLElement).click(); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+});

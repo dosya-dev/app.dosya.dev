@@ -8,9 +8,14 @@ vi.mock('@/api/client', async (importOriginal) => {
   return { ...actual, api: (...args: unknown[]) => apiMock(...args) };
 });
 
+const navigate = vi.fn();
+vi.mock('react-router-dom', async (importOriginal) => ({ ...(await importOriginal<typeof import('react-router-dom')>()), useNavigate: () => navigate }));
+
 const { UnlockGate } = await import('./unlock-gate');
+const { VAULT_INTRO_SEEN_KEY } = await import('@/lib/vault-intro-seen');
 const { useE2ee } = await import('@/stores/e2ee');
 const { useSession } = await import('@/stores/session');
+const { useWorkspace } = await import('@/stores/workspace');
 type E2eeEngine = import('@/stores/e2ee').E2eeEngine;
 
 function fakeEngine(overrides: Partial<E2eeEngine> = {}): E2eeEngine {
@@ -47,6 +52,10 @@ let container: HTMLDivElement | null = null;
 
 beforeEach(() => {
   localStorage.clear();
+  // Most cases are about the cards behind the first-visit intro; it has its own cases.
+  localStorage.setItem(VAULT_INTRO_SEEN_KEY, '1');
+  navigate.mockReset();
+  useWorkspace.setState({ activeId: '' });
   useE2ee.setState({ status: 'locked', error: null, hasIdentity: null, workspaces: [], busy: false, recoveryKeyOnce: null });
   apiMock.mockReset();
   apiMock.mockResolvedValue({ ok: true, method: null, totp_enabled: false });
@@ -84,6 +93,58 @@ function type(input: HTMLInputElement, value: string) {
 }
 
 // F8 (field report, Contract 6).
+describe('UnlockGate first-visit intro', () => {
+  it('shows the intro before Setup, and Set up Vault remembers it', async () => {
+    localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => false }));
+    await mount();
+    expect(document.querySelector('[data-testid="vault-intro"]')).not.toBeNull();
+    expect(document.getElementById('e2ee-setup-pass')).toBeNull();
+    await act(async () => { (document.querySelector('[data-testid="vault-intro-continue"]') as HTMLButtonElement).click(); });
+    expect(document.querySelector('[data-testid="vault-intro"]')).toBeNull();
+    expect(document.getElementById('e2ee-setup-pass')).not.toBeNull();
+    expect(localStorage.getItem(VAULT_INTRO_SEEN_KEY)).toBe('1');
+  });
+
+  it('Not now goes to Files without marking the intro seen', async () => {
+    localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => false }));
+    await mount();
+    await act(async () => { (document.querySelector('[data-testid="vault-intro-not-now"]') as HTMLButtonElement).click(); });
+    expect(navigate).toHaveBeenCalledWith('/files');
+    expect(localStorage.getItem(VAULT_INTRO_SEEN_KEY)).toBeNull();
+  });
+
+  it('a new workspace shows the intro to someone with a Vault too, and its button leads to Unlock', async () => {
+    localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => true }));
+    await mount();
+    expect(document.querySelector('[data-testid="vault-intro"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="vault-intro-continue"]')!.textContent).toBe('Unlock');
+    expect(document.body.textContent).not.toContain('Two steps');
+    await act(async () => { (document.querySelector('[data-testid="vault-intro-continue"]') as HTMLButtonElement).click(); });
+    expect(document.getElementById('e2ee-unlock-pass')).not.toBeNull();
+  });
+
+  it('is remembered per workspace: seen in one, shown again in a new one', async () => {
+    localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
+    localStorage.setItem(`${VAULT_INTRO_SEEN_KEY}:ws_old`, '1');
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => true }));
+    useWorkspace.setState({ activeId: 'ws_old' });
+    await mount();
+    expect(document.querySelector('[data-testid="vault-intro"]')).toBeNull();
+    await act(async () => { useWorkspace.setState({ activeId: 'ws_new' }); });
+    expect(document.querySelector('[data-testid="vault-intro"]')).not.toBeNull();
+  });
+
+  it('waits for the identity check, and a failed check keeps its Retry card', async () => {
+    localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => { throw new Error('offline'); } }));
+    await mount();
+    expect(document.querySelector('[data-testid="vault-intro"]')).toBeNull();
+  });
+});
+
 describe('UnlockGate recovery paths', () => {
   it('"Use recovery key" reveals a key field and unlocks through the store', async () => {
     const seen: string[] = [];

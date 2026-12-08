@@ -119,7 +119,7 @@ function CenterControls({
         </button>
         {menuOpen && (
           <>
-            <div className="fixed inset-0 z-20" onClick={() => setMenuOpen(false)} />
+            <div aria-hidden="true" className="fixed inset-0 z-20" onClick={() => setMenuOpen(false)} />
             <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 z-30 min-w-28 rounded-md border bg-background shadow-md py-1">
               {([['common.label.fitWidth', 'fit-width'], ['common.label.fitPage', 'fit-page']] as const).map(([label, zoom]) => (
                 <button key={zoom} className={menuItem} onClick={() => { onZoom(zoom); setMenuOpen(false); }}>{t(label)}</button>

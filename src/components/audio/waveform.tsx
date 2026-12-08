@@ -166,7 +166,7 @@ export function Waveform({ peaks, position, duration, loop, onSeek, markers, onM
       {/* Above the seek surface, not inside it, so a marker click never
           reaches the wrapper's pointer handlers and seeks twice. */}
       {markers && markers.length > 0 && (
-        <div className="relative mb-1 h-4" aria-label={t('common.accessibility.commentMarkers')}>
+        <div role="group" className="relative mb-1 h-4" aria-label={t('common.accessibility.commentMarkers')}>
           {markers.map((m) => (
             <button
               key={m.id}
@@ -176,7 +176,7 @@ export function Waveform({ peaks, position, duration, loop, onSeek, markers, onM
               aria-label={t('common.action.commentMexcerpt', { excerpt: m.excerpt })}
               onClick={() => onMarker?.(m.id)}
               // rtl-ok: media timeline, time runs left to right in every language
-              className="absolute top-0 flex size-4 -translate-x-1/2 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground shadow-sm hover:scale-110 transition-transform"
+              className="absolute top-0 flex size-4 -translate-x-1/2 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground shadow-sm hover:scale-110 transition-transform after:absolute after:-inset-1"
               // rtl-ok: media timeline
               style={{ left: `${Math.min(1, Math.max(0, m.ratio)) * 100}%`, opacity: m.dim ? 0.45 : 1 }}
             >

@@ -25,7 +25,7 @@ export function StoreConflictCard({ store, billing, onCancel, onRefund, openPort
   return (
     <Card className={cn('gap-0 p-5', warn && 'border-amber-500/40 bg-amber-50/60 dark:bg-amber-500/[0.07]')}>
       <h2 className="flex items-center gap-2 text-sm font-semibold">
-        {warn && <AlertTriangle className="size-4 text-amber-600" aria-hidden="true" />}
+        {warn && <AlertTriangle className="size-4 text-warning" aria-hidden="true" />}
         {warn ? t('billing.store.heading.conflict') : t('billing.store.heading.twoSubscriptions')}
       </h2>
       <p className="mt-2 max-w-[70ch] text-sm text-muted-foreground">

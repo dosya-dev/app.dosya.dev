@@ -84,7 +84,7 @@ export function LivePhotoStage({ file, twinId, version, zoom }: { file: FileItem
         title={broken ? t('common.action.videoUnavailable') : t('common.accessibility.playLivePhoto')}
         disabled={broken}
         onClick={(e) => { e.stopPropagation(); play(); }}
-        className="absolute top-3 inset-s-3 z-10 rounded-full focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+        className="absolute top-3 inset-s-3 z-10 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
       >
         <LiveBadge size="tile" style={playing ? { background: 'var(--brand)', color: 'var(--brand-foreground)' } : undefined} />
       </button>

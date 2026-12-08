@@ -69,9 +69,9 @@ export function CartReceipt({
                 <Input value={codeInput} onChange={(e) => onCodeInput(e.target.value)} placeholder={t("billing.placeholder.enterCode")} aria-label={t("billing.label.promoCode")} className="h-8 min-w-0 flex-1" />
                 <Button type="submit" variant="outline" size="sm" disabled={!codeInput.trim()}>{t("common.apply")}</Button>
             </form>
-            {couponError && <p dir="auto" className="mt-1.5 text-xs text-red-600">{couponError}</p>}
+            {couponError && <p dir="auto" className="mt-1.5 text-xs text-destructive">{couponError}</p>}
             {coupon && (
-                <p className="mt-1.5 text-xs text-green-600">
+                <p className="mt-1.5 text-xs text-(--brand-text)">
                     {t("billing.description.codeCouponcodeAppliedIsonceIsrepeating", {
                         couponCode: coupon.code,
                         isOnce: coupon.duration === "once" ? "true" : "false",

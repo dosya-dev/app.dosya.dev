@@ -11,9 +11,9 @@ const BAR_COLORS = [
 const TEXT_COLORS = [
   'text-destructive',
   'text-destructive',
-  'text-amber-600 dark:text-amber-500',
-  'text-lime-600 dark:text-lime-500',
-  'text-green-600 dark:text-green-500',
+  'text-warning dark:text-amber-500',
+  'text-lime-700 dark:text-lime-500',
+  'text-(--brand-text) dark:text-green-500',
 ];
 
 /**

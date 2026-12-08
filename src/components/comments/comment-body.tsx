@@ -7,7 +7,7 @@ export function CommentBody({ body, mentions }: { body: string; mentions: Commen
     <>
       {splitMentions(body, mentions).map((s, i) =>
         s.mention
-          ? <span key={i} data-mention className="font-medium text-primary">{s.text}</span>
+          ? <span key={i} data-mention className="font-medium text-primary-text">{s.text}</span>
           : <span key={i}>{s.text}</span>,
       )}
     </>

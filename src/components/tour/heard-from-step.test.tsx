@@ -23,11 +23,11 @@ afterEach(() => {
   apiMock.mockReset();
 });
 
-async function render() {
+async function render(props: Parameters<typeof HeardFromStep>[0] = {}) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root!.render(<HeardFromStep />); });
+  await act(async () => { root!.render(<HeardFromStep {...props} />); });
 }
 const q = (id: string) => container!.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const bodies = () => apiMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
@@ -36,47 +36,33 @@ async function type(el: HTMLInputElement, value: string) {
   await act(async () => { setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); });
 }
 
-const trigger = () => q('heard-from-select');
-// The list renders in a portal on <body>, and base-ui commits a choice on the
-// pointer sequence a real click sends, not on a bare click().
+const chip = (id: string) => q(`heard-from-${id}`);
 async function choose(id: string) {
-  await act(async () => { trigger().click(); await Promise.resolve(); });
-  const option = document.body.querySelector<HTMLElement>(`[data-testid="heard-from-${id}"]`);
-  expect(option, `${id} option`).toBeTruthy();
-  await act(async () => {
-    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-      option!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-    }
-    await Promise.resolve();
-  });
+  await act(async () => { chip(id).click(); await Promise.resolve(); });
 }
 
 describe('HeardFromStep', () => {
-  it('asks the question as a dropdown with nothing picked', async () => {
+  it('shows every answer as a button with nothing picked', async () => {
     await render();
     expect(container!.textContent).toContain('Where did you hear about dosya?');
     expect(container!.textContent).toContain('Optional');
-    expect(trigger().getAttribute('role')).toBe('combobox');
-    expect(trigger().textContent).toContain('Choose one');
-    // No chips on the page itself.
-    expect(container!.querySelector('[aria-pressed]')).toBeNull();
+    for (const id of HEARD_FROM) {
+      expect(chip(id), id).toBeTruthy();
+      expect(chip(id).getAttribute('aria-pressed'), id).toBe('false');
+    }
+    expect(container!.querySelector('[role="combobox"]')).toBeNull();
     expect(apiMock).not.toHaveBeenCalled();
   });
 
-  it('lists every answer when opened', async () => {
-    await render();
-    await act(async () => { trigger().click(); await Promise.resolve(); });
-    for (const id of HEARD_FROM) expect(document.body.querySelector(`[data-testid="heard-from-${id}"]`), id).toBeTruthy();
-  });
-
-  it('saves on pick, and a second pick replaces the answer', async () => {
+  it('saves on one tap, and a second tap replaces the answer', async () => {
     apiMock.mockResolvedValue({ ok: true });
     await render();
     await choose('youtube');
     await choose('friend');
     expect(apiMock.mock.calls.every(([p, init]) => p === '/api/onboarding' && (init as RequestInit).method === 'PATCH')).toBe(true);
     expect(bodies()).toEqual([{ heard_from: 'youtube' }, { heard_from: 'friend' }]);
-    expect(trigger().textContent).toContain('Friend or colleague');
+    expect(chip('friend').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('youtube').getAttribute('aria-pressed')).toBe('false');
     expect(container!.textContent).toContain('Thanks!');
   });
 
@@ -95,6 +81,20 @@ describe('HeardFromStep', () => {
     await render();
     await choose('search');
     expect(container!.textContent).not.toContain('Thanks!');
-    expect(trigger().textContent).toContain('Search engine');
+    expect(chip('search').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reports an answer, but not a bare Other until its text is saved', async () => {
+    apiMock.mockResolvedValue({ ok: true });
+    const onAnswered = vi.fn();
+    await render({ onAnswered, variant: 'strip' });
+    expect(container!.textContent).not.toContain('Optional');
+    await choose('other');
+    expect(onAnswered).not.toHaveBeenCalled();
+    await type(q('heard-from-detail') as HTMLInputElement, 'rclone docs');
+    await act(async () => { q('heard-from-save').click(); });
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+    await choose('ai');
+    expect(onAnswered).toHaveBeenCalledTimes(2);
   });
 });

@@ -101,7 +101,7 @@ export function RefundDialog({ data, familyMembers, onClose, onRefunded, onStale
             {t('billing.description.theMoneyReturnsToYourOriginalPaymentMethodIn5To')}
           </p>
           <p className="text-muted-foreground">{t('billing.description.youCanUseASelfServeRefundOnce')}</p>
-          {error && <p dir="auto" className="text-red-600">{error}</p>}
+          {error && <p dir="auto" className="text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>

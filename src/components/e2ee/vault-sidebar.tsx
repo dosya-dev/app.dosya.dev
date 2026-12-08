@@ -80,8 +80,9 @@ export function VaultSidebar({
               </span>
               <button
                 onClick={onNewSpace}
-                className="size-4 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground"
+                className="relative size-4 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground after:absolute after:-inset-1"
                 title={t('vault.action.newSpace')}
+                aria-label={t('vault.action.newSpace')}
               >
                 <Plus className="size-3" />
               </button>

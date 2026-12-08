@@ -215,11 +215,11 @@ function FieldRow({ icon, type, value, href, external }: { icon: React.ReactNode
       <div className="min-w-0 flex-1">
         <p className="text-[11px] text-muted-foreground capitalize leading-none mb-0.5">{type}</p>
         {href
-          ? <a href={href} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})} className="text-sm text-primary hover:underline break-all">{value}</a>
+          ? <a href={href} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})} className="text-sm text-primary-text hover:underline break-all">{value}</a>
           : <p className="text-sm break-all">{value}</p>}
       </div>
-      <button onClick={copy} title={tr('common.copy')} className="opacity-0 group-hover:opacity-100 transition-opacity size-7 rounded-md flex items-center justify-center hover:bg-muted shrink-0">
-        <CopyCheck copied={copied} className="size-3.5 text-muted-foreground" checkClassName="text-green-600" />
+      <button onClick={copy} title={tr('common.copy')} aria-label={tr('common.copy')} className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity size-7 rounded-md flex items-center justify-center hover:bg-muted shrink-0">
+        <CopyCheck copied={copied} className="size-3.5 text-muted-foreground" checkClassName="text-(--brand-text)" />
       </button>
     </div>
   );
@@ -319,7 +319,7 @@ function EditList({ label, icon, rows, types, placeholder, onChange, emptyRow }:
             </button>
           </div>
         ))}
-        <button onClick={() => onChange([...rows, { ...emptyRow }])} className="flex items-center gap-1.5 text-xs text-primary hover:underline">
+        <button onClick={() => onChange([...rows, { ...emptyRow }])} className="flex items-center gap-1.5 text-xs text-primary-text hover:underline">
           <Plus className="size-3.5" /> {tr('common.action.addLabeltolowercase', { labelToLowerCase: label.toLowerCase() })}
         </button>
       </div>

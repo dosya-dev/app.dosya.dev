@@ -44,7 +44,7 @@ export function CodeBlock({ code, lang = 'bash', caption }: { code: string; lang
         aria-label={t('common.action.copyToClipboard')}
         className="absolute inset-e-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <CopyCheck copied={copied} className="size-3.5" checkClassName="text-green-600" />
+        <CopyCheck copied={copied} className="size-3.5" checkClassName="text-(--brand-text)" />
       </button>
       {html ? (
         <div

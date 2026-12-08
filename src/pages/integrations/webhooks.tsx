@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { IntegrationLayout } from '@/components/integrations/integration-layout';
 import { api, apiErrorMessage } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -258,10 +258,10 @@ function EndpointCard({ endpoint, onChange }: { endpoint: WebhookEndpoint; onCha
 
         {disabled && (
           <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-500" />
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning dark:text-amber-500" />
             <div className="flex-1 text-xs">
               <p className="font-medium text-amber-800 dark:text-amber-400">{t('integrations-webhooks.error.autoDisabledAfterRepeatedFailures')}</p>
-              <p className="mt-0.5 text-amber-700/80 dark:text-amber-500/80">
+              <p className="mt-0.5 text-warning dark:text-amber-500">
                 {t('integrations-webhooks.error.endpointconsecutiveFailuresConsecutiveFailedDeliveriesMiddotDisabledFormattedvalueFixTheEndpointThen', {
                   endpointConsecutive_failures: endpoint.consecutive_failures,
                   formattedValue: timeAgo(endpoint.disabled_at!),
@@ -377,7 +377,7 @@ function DeliveriesSection({ endpointId }: { endpointId: string }) {
     <div className="border-t bg-muted/20 px-4 py-3">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-xs font-medium text-muted-foreground">{t('integrations-webhooks.label.recentDeliveries')}</p>
-        <Button variant="ghost" size="icon-sm" onClick={load} disabled={loading} title={t('common.action.refresh')}>
+        <Button variant="ghost" size="icon-sm" onClick={load} disabled={loading} title={t('common.action.refresh')} aria-label={t('common.action.refresh')}>
           <RotateCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
         </Button>
       </div>
@@ -436,11 +436,11 @@ function DeliveriesSection({ endpointId }: { endpointId: string }) {
 
       {pagination && pagination.total_pages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-3">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button variant="outline" size="sm" aria-label={t('common.tooltip.previousPage')} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             <ChevronLeft className="size-3.5 rtl:-scale-x-100" />
           </Button>
           <span className="text-[11px] text-muted-foreground">{t('common.label.pagePageOfPaginationtotalPages', { page, pageCount: pagination.total_pages })}</span>
-          <Button variant="outline" size="sm" disabled={page >= pagination.total_pages} onClick={() => setPage((p) => p + 1)}>
+          <Button variant="outline" size="sm" aria-label={t('common.tooltip.nextPage')} disabled={page >= pagination.total_pages} onClick={() => setPage((p) => p + 1)}>
             <ChevronRight className="size-3.5 rtl:-scale-x-100" />
           </Button>
         </div>
@@ -475,6 +475,7 @@ function EndpointFormDialog(props: EndpointFormProps) {
   const [active, setActive] = useState(isEdit ? props.initial.active !== 0 : true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const fid = useId();
   // The label keeps "(optional)" in its lighter weight: split the message at the parenthesis.
   const descriptionLabel = t('integrations-webhooks.label.descriptionOptional');
   const optional = descriptionLabel.match(/^(.*?)\s*([(\uff08].*[)\uff09])\s*$/);
@@ -531,8 +532,9 @@ function EndpointFormDialog(props: EndpointFormProps) {
 
         <div className="flex-1 overflow-y-auto space-y-4 -mx-4 px-4">
           <div>
-            <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('integrations-webhooks.label.endpointUrl')}</Label>
+            <Label htmlFor={`${fid}-url`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('integrations-webhooks.label.endpointUrl')}</Label>
             <Input
+              id={`${fid}-url`}
               value={url}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUrl(e.target.value)}
               placeholder="https://example.com/webhooks/dosya"
@@ -542,8 +544,8 @@ function EndpointFormDialog(props: EndpointFormProps) {
           </div>
 
           <div>
-            <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('common.label.events')}</Label>
-            <div className="space-y-2">
+            <Label id={`${fid}-events`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('common.label.events')}</Label>
+            <div role="group" aria-labelledby={`${fid}-events`} className="space-y-2">
               {EVENT_TYPES.map((et) => (
                 <label key={et.value} className="flex items-center gap-2 text-xs cursor-pointer">
                   <Checkbox checked={events.has(et.value)} onCheckedChange={() => toggleEvent(et.value)} />
@@ -555,10 +557,11 @@ function EndpointFormDialog(props: EndpointFormProps) {
           </div>
 
           <div>
-            <Label className="text-xs font-medium text-muted-foreground mb-1 block">
+            <Label htmlFor={`${fid}-description`} className="text-xs font-medium text-muted-foreground mb-1 block">
               {optional ? <>{optional[1]} <span className="font-normal">{optional[2]}</span></> : descriptionLabel}
             </Label>
             <Textarea
+              id={`${fid}-description`}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('integrations-webhooks.placeholder.whatIsThisEndpointFor')}
@@ -573,7 +576,7 @@ function EndpointFormDialog(props: EndpointFormProps) {
             </label>
           )}
 
-          {error && <p dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
+          {error && <p role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
         </div>
 
         <DialogFooter>
@@ -613,7 +616,7 @@ function SecretRevealDialog({ secret, url, onClose }: { secret: string; url: str
           })}
         </p>
         <div className="flex gap-2">
-          <Input value={secret} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
+          <Input aria-label={t('integrations-webhooks.heading.signingSecret')} value={secret} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
           <Button variant="outline" size="sm" className="h-8 text-xs shrink-0 gap-1" onClick={copy}>
             {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? t('common.action.copied') : t('common.copy')}
           </Button>

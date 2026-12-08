@@ -70,7 +70,7 @@ export function CancelSubscriptionDialog({ data, onClose, onCancelled }: {
                 {t('billing.description.youAreUsingUsageusedBytesYourFilesAreNeverDeletedButYou', { usageUsed_bytes: formatBytes(data.usage.used_bytes) })}
               </p>
             )}
-            {error && <p dir="auto" className="text-red-600">{error}</p>}
+            {error && <p dir="auto" className="text-destructive">{error}</p>}
           </div>
         ) : (
         <div className="space-y-3 text-sm">
@@ -90,7 +90,7 @@ export function CancelSubscriptionDialog({ data, onClose, onCancelled }: {
             {t('billing.description.youAreUsingUsageusedBytesOverfreelimitSelectTrueYourFilesAreNever', { usageUsed_bytes: formatBytes(data.usage.used_bytes), overFreeLimit: String(overFreeLimit) })}
           </p>
           <p className="text-muted-foreground">{t('billing.description.youCanResumeAnyTimeBeforeTheEndDate')}</p>
-          {error && <p dir="auto" className="text-red-600">{error}</p>}
+          {error && <p dir="auto" className="text-destructive">{error}</p>}
         </div>
         )}
 

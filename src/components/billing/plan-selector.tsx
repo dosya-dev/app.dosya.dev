@@ -43,7 +43,6 @@ export function PlanSelector({ plans, interval, currency = "usd", selectedId, cu
                             type="button"
                             role="radio"
                             aria-checked={sel}
-                            aria-pressed={sel}
                             disabled={!available}
                             data-plan-id={p.id}
                             onClick={() => onSelect(p.id)}

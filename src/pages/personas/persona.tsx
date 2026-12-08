@@ -334,7 +334,7 @@ function PhotoTile({ file, personaName, picking, onOpen, onNotThis, onCover, onS
         type="button"
         onClick={onOpen}
         aria-label={picking ? t('personas.action.useNameAsCover', { name }) : name}
-        className={`size-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${picking ? 'cursor-crosshair hover:opacity-80' : ''}`}
+        className={`size-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring ${picking ? 'cursor-crosshair hover:opacity-80' : ''}`}
       >
         <FilePreviewImage
           fileId={file.id}

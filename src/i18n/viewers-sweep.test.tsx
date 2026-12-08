@@ -367,7 +367,7 @@ describe('uploads in Turkish', () => {
   });
 
   describe('folder row summary (English and Turkish)', () => {
-    const summaryOf = (c: HTMLElement) => c.querySelector('[role="treeitem"][aria-expanded] .text-\\[11px\\]') as HTMLElement | null;
+    const summaryOf = (c: HTMLElement) => c.querySelector('[role="listitem"] button[aria-expanded] .text-\\[11px\\]') as HTMLElement | null;
     const folderItems = (failed: number) => [
       upload({ id: 'a', status: 'complete', progress: 100, bytesUploaded: 100, relativePath: 'Holiday', fileName: 'a.jpg', fileId: 'x' }),
       ...Array.from({ length: failed }, (_, i) => upload({ id: `e${i}`, status: 'error', error: 'Bad', relativePath: 'Holiday', fileName: `e${i}.jpg` })),

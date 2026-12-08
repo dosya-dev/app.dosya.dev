@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,10 @@ export default function Login2faPage() {
   const [showRecovery, setShowRecovery] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const codeId = useId();
+  const recoveryId = useId();
+  const errorId = useId();
+  const invalid = error ? { 'aria-invalid': true as const, 'aria-describedby': errorId } : {};
 
   const handleVerify = async () => {
     const value = showRecovery ? recoveryCode.trim() : code.trim();
@@ -64,7 +68,7 @@ export default function Login2faPage() {
 
           {/* Error */}
           {error && (
-            <div dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 mb-4">
+            <div id={errorId} role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 mb-4">
               {error}
             </div>
           )}
@@ -72,7 +76,9 @@ export default function Login2faPage() {
           {/* Code form */}
           {!showRecovery ? (
             <div className="space-y-4">
+              <Label htmlFor={codeId} className="sr-only">{t('common.placeholder.6DigitCode')}</Label>
               <Input
+                id={codeId}
                 type="text"
                 value={code}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -82,6 +88,7 @@ export default function Login2faPage() {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 className="text-center text-2xl tracking-[0.3em] font-mono h-12"
+                {...invalid}
                 autoFocus
               />
               <Button className="w-full" onClick={handleVerify} disabled={submitting}>
@@ -92,8 +99,9 @@ export default function Login2faPage() {
           ) : (
             <div className="space-y-4">
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('two-factor.label.recoveryCode')}</Label>
+                <Label htmlFor={recoveryId} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('two-factor.label.recoveryCode')}</Label>
                 <Input
+                  id={recoveryId}
                   type="text"
                   value={recoveryCode}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRecoveryCode(e.target.value)}
@@ -102,6 +110,7 @@ export default function Login2faPage() {
                   maxLength={9}
                   autoComplete="off"
                   className="font-mono"
+                  {...invalid}
                   autoFocus
                 />
               </div>
@@ -115,6 +124,7 @@ export default function Login2faPage() {
           {/* Toggle */}
           <div className="text-center mt-4">
             <button
+              type="button"
               className="text-xs text-muted-foreground hover:text-foreground underline"
               onClick={() => { setShowRecovery(!showRecovery); setError(''); }}
             >

@@ -1,0 +1,36 @@
+/**
+ * Whether Album is open to this member in the active workspace: the admin
+ * switched it on (`album_enabled`), the workspace is not end-to-end encrypted
+ * (the server cannot read photos it cannot decrypt), and the role holds
+ * `access_album`. The album routes answer 404 `album_not_enabled` otherwise,
+ * so the Files bar row hides rather than leading to a dead page.
+ *
+ * Waits for the permission map (like the Personas row): a row that appears
+ * and then vanishes for a role without the permission reads as a bug.
+ */
+import { usePermissions } from '@/hooks/use-permissions';
+import { useSession } from '@/stores/session';
+import { useWorkspace } from '@/stores/workspace';
+
+export type AlbumStatus = 'loading' | 'on' | 'off';
+
+/**
+ * The same answer with "not known yet" kept apart: while the workspace list
+ * or the permission map is still loading this is `loading`, so a page can
+ * show its loading state instead of saying Album is not available. A
+ * permission map that failed to load reads as off, as before.
+ */
+export function useAlbumStatus(): AlbumStatus {
+  const wsId = useWorkspace((s) => s.activeId);
+  const workspaces = useSession((s) => s.workspaces);
+  const { can, isResolved, isError } = usePermissions();
+  if (!workspaces || !wsId) return 'loading';
+  const ws = workspaces.find((w) => w.id === wsId);
+  if (!ws || ws.album_enabled !== 1 || ws.e2ee_mode) return 'off';
+  if (isResolved) return can('access_album') ? 'on' : 'off';
+  return isError ? 'off' : 'loading';
+}
+
+export function useAlbumEnabled(): boolean {
+  return useAlbumStatus() === 'on';
+}

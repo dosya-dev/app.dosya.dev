@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { onTabListKeyDown } from '@/lib/tab-keys';
 import {
   Bell, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, Download, Loader2, MapPin, Repeat, Search, StickyNote,
   Users, Video, Link as LinkIcon,
@@ -79,7 +80,11 @@ function rsvpLabel(s: IcalPartStat | null, tr: Tr): string | null {
     default: return null;
   }
 }
-const RSVP_DOT: Record<string, string> = { accepted: 'bg-green-500', tentative: 'bg-amber-500', declined: 'bg-red-500', 'needs-action': 'bg-muted-foreground/40' };
+// Theme tokens, not palette steps: each clears 3:1 beside the page in every theme
+// (a11y-colours.test.ts). The dot is decorative; the RSVP word sits beside it.
+// eslint-disable-next-line react-refresh/only-export-components -- read by the colour guard test
+export const RSVP_DOT_TOKENS = { accepted: '--brand-text', tentative: '--warning', declined: '--destructive', 'needs-action': '--muted-foreground' } as const;
+const RSVP_DOT: Record<string, string> = { accepted: 'bg-(--brand-text)', tentative: 'bg-(--warning)', declined: 'bg-(--destructive)', 'needs-action': 'bg-(--muted-foreground)' };
 
 const isCancelled = (ev: IcalEvent) => ev.status === 'cancelled';
 /** The organizer is usually on the guest list too; list them once. */
@@ -170,8 +175,11 @@ function ViewTabs({ view, setView, views }: { view: View; setView: (v: View) => 
       {views.map((v) => (
         <button
           key={v}
+          type="button"
           role="tab"
           aria-selected={view === v}
+          tabIndex={view === v ? 0 : -1}
+          onKeyDown={onTabListKeyDown}
           className={`h-6 px-2.5 rounded-md text-xs font-medium capitalize transition-colors ${view === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           onClick={() => setView(v)}
         >
@@ -523,8 +531,8 @@ function MiniMonth({ occ, onPick }: { occ: IcalOccurrence[]; onPick: (key: strin
       <div className="flex items-center justify-between text-xs font-semibold">
         <span>{fmtMonth(ym[0], ym[1])}</span>
         <span className="flex gap-0.5">
-          <button aria-label={tr('common.accessibility.previousMonth')} onClick={() => setYm(([y, m]) => (m === 1 ? [y - 1, 12] : [y, m - 1]))} className="size-5 rounded border flex items-center justify-center hover:bg-muted"><ChevronLeft className="size-3 rtl:rotate-180" /></button>
-          <button aria-label={tr('common.accessibility.nextMonth')} onClick={() => setYm(([y, m]) => (m === 12 ? [y + 1, 1] : [y, m + 1]))} className="size-5 rounded border flex items-center justify-center hover:bg-muted"><ChevronRight className="size-3 rtl:rotate-180" /></button>
+          <button aria-label={tr('common.accessibility.previousMonth')} onClick={() => setYm(([y, m]) => (m === 1 ? [y - 1, 12] : [y, m - 1]))} className="relative size-5 rounded border flex items-center justify-center hover:bg-muted after:absolute after:-inset-0.5"><ChevronLeft className="size-3 rtl:rotate-180" /></button>
+          <button aria-label={tr('common.accessibility.nextMonth')} onClick={() => setYm(([y, m]) => (m === 12 ? [y + 1, 1] : [y, m + 1]))} className="relative size-5 rounded border flex items-center justify-center hover:bg-muted after:absolute after:-inset-0.5"><ChevronRight className="size-3 rtl:rotate-180" /></button>
         </span>
       </div>
       <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] tabular-nums">
@@ -637,7 +645,7 @@ function Person({ name, sub, status, email }: { name: string; sub: string | null
     <div className="flex items-center gap-2 text-xs min-w-0">
       <span className="relative size-6 rounded-full shrink-0 flex items-center justify-center text-[10px] font-semibold text-white" style={{ background: colorFor(name) }}>
         {initials(name)}
-        {status && RSVP_DOT[status] && <span className={`absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-background ${RSVP_DOT[status]}`} />}
+        {status && RSVP_DOT[status] && <span aria-hidden="true" className={`absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-background ${RSVP_DOT[status]}`} />}
       </span>
       <span className="min-w-0 truncate" title={email ?? undefined}>{name}</span>
       {sub && <span className="ms-auto text-[11px] text-muted-foreground shrink-0">{sub}</span>}

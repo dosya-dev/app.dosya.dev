@@ -181,6 +181,12 @@ export default function EditorPage() {
         const config = {
           ...res.config,
           events: {
+            // DocsAPI swaps #oo-editor for its own iframe, which comes with no
+            // title; a frame needs one to be named for assistive tech.
+            onAppReady: () => {
+              const frame = document.querySelector<HTMLIFrameElement>('iframe#oo-editor, iframe[name="frameEditor"]');
+              if (frame) frame.title = res.config.document.title;
+            },
             onError: (e: DocsApiEvent) => {
               if (cancelled) return;
               console.error('onlyoffice: editor error', e?.data);
@@ -223,14 +229,14 @@ export default function EditorPage() {
         <Link to="/files" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4 rtl:-scale-x-100" /> {t('common.label.files.files')}
         </Link>
-        <span className="text-sm font-medium truncate">{title ?? ''}</span>
+        <h1 className="text-sm font-medium truncate">{title || <span className="sr-only">{t('common.heading.editor')}</span>}</h1>
         {mode === 'view' && (
           <span className="whitespace-nowrap inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
             <Eye className="size-3" /> {t('editor.status.readOnly')}
           </span>
         )}
       </header>
-      <div className="flex-1 min-h-0 relative">
+      <main className="flex-1 min-h-0 relative">
         {state === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
             {t('editor.status.loadingEditor')}
@@ -301,7 +307,7 @@ export default function EditorPage() {
         <div dir="ltr" className="w-full h-full">
           <div id="oo-editor" className="w-full h-full" />
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -48,7 +48,7 @@ export function AttachImages({ files, onChange, disabled, max = MAX_IMAGES, labe
           <button
             type="button"
             onClick={() => onChange(files.filter((_, j) => j !== i))}
-            className="absolute -top-1.5 -inset-e-1.5 size-4 rounded-full bg-foreground text-background flex items-center justify-center"
+            className="absolute -top-1.5 -inset-e-1.5 size-4 rounded-full bg-foreground text-background flex items-center justify-center after:absolute after:-inset-1"
             aria-label={t('common.action.removeImage')}
           >
             <X className="size-3" />

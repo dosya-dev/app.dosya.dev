@@ -6,7 +6,10 @@ import type { StyleSpecification } from 'maplibre-gl';
 // z0-7). We render it with a small hand-written geometry style (no fonts/sprite,
 // no external theme dependency) - validated to render cleanly with zero errors.
 // Text labels are a future add-on (would need self-hosted glyph fonts).
-export const BASEMAP_URL = `pmtiles://${API_BASE}/api/map/basemap`;
+// VITE_BASEMAP_ORIGIN (dev only) points the basemap at another API, such as
+// https://api.dosya.dev, whose basemap is public: a local API has no copy.
+const BASEMAP_ORIGIN: string = import.meta.env.VITE_BASEMAP_ORIGIN || API_BASE;
+export const BASEMAP_URL = `pmtiles://${BASEMAP_ORIGIN}/api/map/basemap`;
 // Self-hosted Protomaps glyph fonts (Noto Sans Regular/Medium) in the web app's
 // /public - same-origin, absolute URL (MapLibre needs glyphs absolute).
 const ASSET_ORIGIN = typeof window !== 'undefined' ? window.location.origin : '';
@@ -32,7 +35,7 @@ function emptyStyle(dark: boolean): StyleSpecification {
  */
 export async function checkBasemapAvailable(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE}/api/map/basemap`, { headers: { Range: 'bytes=0-0' } });
+    const res = await fetch(`${BASEMAP_ORIGIN}/api/map/basemap`, { headers: { Range: 'bytes=0-0' } });
     return res.ok; // 200/206 when the .pmtiles exists; 404 when not provisioned
   } catch {
     return false;
@@ -98,4 +101,14 @@ export function buildMapStyle(dark: boolean, hasBasemap = false): StyleSpecifica
       },
     ] as StyleSpecification['layers'],
   };
+}
+
+/**
+ * The same map without its text labels: for small maps (a trip card's corner),
+ * where town names would cover the route.
+ */
+export function buildMapStyleNoLabels(dark: boolean, hasBasemap = false): StyleSpecification {
+  const style = buildMapStyle(dark, hasBasemap);
+  const { glyphs: _glyphs, ...rest } = style;
+  return { ...rest, layers: style.layers.filter((l) => l.type !== 'symbol') };
 }

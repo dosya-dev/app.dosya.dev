@@ -274,7 +274,7 @@ export function BookViewer({
           onClick={toggleBookmark}
           disabled={!location}
           title={bookmarkHere ? tr('common.tooltip.removeBookmark') : tr('common.tooltip.bookmarkThisPage')}
-          className={chrome + (bookmarkHere ? " text-primary" : "")}
+          className={chrome + (bookmarkHere ? " text-primary-text" : "")}
         >
           <BookmarkIcon size={15} fill={bookmarkHere ? "currentColor" : "none"} />
         </button>

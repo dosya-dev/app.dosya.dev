@@ -1,5 +1,5 @@
 import { formatDateWith } from '@/lib/format-locale';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '@/api/client';
 import { FilesSidebar } from '@/components/files-sidebar';
@@ -116,6 +116,7 @@ export default function FileRequestsPage() {
           <div className="relative w-44">
             <Search className="size-3.5 absolute inset-s-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
+              aria-label={t('file-requests.placeholder.searchRequests')}
               placeholder={t('file-requests.placeholder.searchRequests')}
               value={search}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
@@ -125,11 +126,9 @@ export default function FileRequestsPage() {
           <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" /> {t('file-requests.action.newRequest')}
           </Button>
-          <Link to="/files">
-            <Button variant="outline" size="sm" className="gap-1.5">
+          <Button variant="outline" size="sm" className="gap-1.5" render={<Link to="/files" />} nativeButton={false} role={undefined}>
               <ArrowLeft className="size-4 rtl:-scale-x-100" /> {t('common.label.files.files')}
             </Button>
-          </Link>
         </div>
       </div>
 
@@ -250,9 +249,12 @@ function RequestRow({ request: r, revoked, expired, isActive, onRevoke, onOpenRe
       <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center shrink-0 text-muted-foreground">
         <Mail className="size-4" />
       </div>
-      <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/file-requests/${r.id}`)}>
+      <div className="relative flex-1 min-w-0 cursor-pointer">
         <p className={`text-sm font-medium truncate ${revoked ? 'line-through' : ''}`}>
-          {r.title || t('common.label.untitledRequest')}
+          {/* The link stretches over the title block, so a click anywhere on it opens the request. */}
+          <Link to={`/file-requests/${r.id}`} className="outline-none focus-visible:underline after:absolute after:inset-0">
+            {r.title || t('common.label.untitledRequest')}
+          </Link>
         </p>
         <div className="flex items-center gap-2 mt-1 flex-wrap">
           {revoked ? (
@@ -329,6 +331,7 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [resultUrl, setResultUrl] = useState('');
+  const fid = useId();
 
   // Folder picker
   const [folderName, setFolderName] = useState('');
@@ -431,15 +434,16 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
           {/* Email tab: recipients */}
           {tab === 'email' && (
             <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.emailAddresses')}</Label>
+              <Label htmlFor={`${fid}-emails`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.emailAddresses')}</Label>
               <div className="flex flex-wrap gap-1 min-h-9 border rounded-md px-2 py-1.5 cursor-text focus-within:ring-1 focus-within:ring-ring">
                 {emails.map((e, i) => (
                   <span key={i} className="inline-flex items-center gap-1 bg-muted rounded px-1.5 py-0.5 text-[11px] font-medium">
                     {e}
-                    <button onClick={() => setEmails((prev) => prev.filter((_, j) => j !== i))}><X className="size-2.5" /></button>
+                    <button type="button" aria-label={t('common.accessibility.removeName', { name: e })} className="relative after:absolute after:-inset-[7px]" onClick={() => setEmails((prev) => prev.filter((_, j) => j !== i))}><X className="size-2.5" /></button>
                   </span>
                 ))}
                 <input
+                  id={`${fid}-emails`}
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   onKeyDown={handleEmailKeyDown}
@@ -461,26 +465,26 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
             <>
               {/* Title */}
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.titleOptional')}</Label>
-                <Input value={title} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)} placeholder={t('common.placeholder.eGQ1Invoices')} className="h-8 text-xs" />
+                <Label htmlFor={`${fid}-title`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.titleOptional')}</Label>
+                <Input id={`${fid}-title`} value={title} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)} placeholder={t('common.placeholder.eGQ1Invoices')} className="h-8 text-xs" />
               </div>
 
               {/* Message */}
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.messageOptional')}</Label>
-                <Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('common.placeholder.pleaseSendTheSignedContracts')} className="h-14 min-h-0 px-3 text-xs md:text-xs resize-y" />
+                <Label htmlFor={`${fid}-message`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.messageOptional')}</Label>
+                <Textarea id={`${fid}-message`} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('common.placeholder.pleaseSendTheSignedContracts')} className="h-14 min-h-0 px-3 text-xs md:text-xs resize-y" />
               </div>
 
               {/* Password + Expiry row */}
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('file-requests.label.passwordOpt')}</Label>
-                  <Input type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('file-requests.placeholder.min8Chars')} className="h-8 text-xs" autoComplete="off" />
+                  <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('file-requests.label.passwordOpt')}</Label>
+                  <Input id={`${fid}-password`} type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('file-requests.placeholder.min8Chars')} className="h-8 text-xs" autoComplete="off" />
                 </div>
                 <div className="flex-1">
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
+                  <Label id={`${fid}-expires`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
                   <Select value={expiry} onValueChange={(v) => setExpiry(v as string)} items={expiryItems}>
-                    <SelectTrigger className="w-full h-8 text-xs">
+                    <SelectTrigger aria-labelledby={`${fid}-expires`} className="w-full h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -494,9 +498,11 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
 
               {/* Upload destination */}
               <div>
-                <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.uploadDestination')}</Label>
+                <Label id={`${fid}-dest`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.uploadDestination')}</Label>
                 <button
                   type="button"
+                  id={`${fid}-dest-button`}
+                  aria-labelledby={`${fid}-dest ${fid}-dest-button`}
                   className="w-full h-8 border rounded-md px-2.5 text-xs bg-background flex items-center gap-2 hover:bg-muted/50 text-start"
                   onClick={() => setPickerOpen(true)}
                 >
@@ -536,23 +542,23 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
 
               {/* Advanced options */}
               <div>
-                <button className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setShowAdvanced(!showAdvanced)}>
+                <button type="button" aria-expanded={showAdvanced} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setShowAdvanced(!showAdvanced)}>
                   <ChevronDown className={`size-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {t('common.action.advancedOptions')}
                 </button>
                 {showAdvanced && (
                   <div className="mt-2 space-y-3">
                     <div>
-                      <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
-                      <Input value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
+                      <Label htmlFor={`${fid}-exts`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
+                      <Input id={`${fid}-exts`} value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
                     </div>
                     <div className="flex gap-3">
                       <div className="flex-1">
-                        <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
-                        <Input type="number" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
+                        <Label htmlFor={`${fid}-max-size`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
+                        <Input id={`${fid}-max-size`} type="number" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
                       </div>
                       <div className="flex-1">
-                        <Label className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
-                        <Input type="number" value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
+                        <Label htmlFor={`${fid}-max-files`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
+                        <Input id={`${fid}-max-files`} type="number" value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
                       </div>
                     </div>
                   </div>
@@ -564,15 +570,15 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
           {/* Result URL (link mode) */}
           {resultUrl && (
             <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('file-requests.label.requestLink')}</Label>
+              <Label htmlFor={`${fid}-result`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('file-requests.label.requestLink')}</Label>
               <div className="flex gap-2">
-                <Input value={resultUrl} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
+                <Input id={`${fid}-result`} value={resultUrl} readOnly dir="ltr" className="h-8 text-xs font-mono flex-1" />
                 <Button variant="outline" size="sm" className="h-8 text-xs shrink-0" onClick={handleCopyResult}>{t('common.copy')}</Button>
               </div>
             </div>
           )}
 
-          {error && <p dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
+          {error && <p role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
         </div>
 
         <DialogFooter>
@@ -679,7 +685,7 @@ function RecipientsDialog({ requestId, onClose }: { requestId: string; onClose: 
 
         {/* Add recipient */}
         <div className="flex gap-2">
-          <Input type="email" placeholder={t('file-requests.placeholder.addEmailAddress')} value={email}
+          <Input type="email" aria-label={t('file-requests.placeholder.addEmailAddress')} placeholder={t('file-requests.placeholder.addEmailAddress')} value={email}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
             onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && addRecipient()}
             className="h-8 text-xs flex-1"
@@ -756,7 +762,7 @@ function RecipientRow({ recipient: r, requestId, onUpdate }: {
             {resending ? <Loader2 className="size-3 animate-spin" /> : t('common.action.resend')}
           </Button>
         )}
-        <Button variant="outline" size="sm" className="h-6 px-2 text-[10px] text-destructive border-destructive/30 hover:bg-destructive/10" onClick={remove} disabled={removing}>
+        <Button variant="outline" size="sm" className="h-6 px-2 text-[10px] text-destructive border-destructive/30 hover:bg-destructive/10" aria-label={t('common.remove')} onClick={remove} disabled={removing}>
           {removing ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
         </Button>
       </div>

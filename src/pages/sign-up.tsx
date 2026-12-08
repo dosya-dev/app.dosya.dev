@@ -2,7 +2,7 @@ import { consumeAcquisition } from '@/lib/acquisition-context';
 import { checkoutIntentPath } from '@/lib/checkout-intent';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
 import { trackSignUp } from '@/lib/analytics';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,10 @@ export default function SignUpPage() {
   const [password, setPassword] = useState('');
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState('');
+  // Which field a local check failed on, so that field is marked invalid and
+  // points at the message. Null for errors that belong to the whole form.
+  const [errorField, setErrorField] = useState<'terms' | 'email' | 'password' | null>(null);
+  const errorId = useId();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   // Null when this browser has never signed in - badging Google as "Last used"
@@ -74,7 +78,8 @@ export default function SignUpPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!terms) { setError(t('sign-up.error.pleaseAcceptTheTermsOfServiceToContinue')); return; }
+    setErrorField(null);
+    if (!terms) { setError(t('sign-up.error.pleaseAcceptTheTermsOfServiceToContinue')); setErrorField('terms'); return; }
     // The shared policy, not a hand-written subset of it. This page used to
     // check the length clause only and let the other three round-trip, so
     // "12345678" was caught locally but "password123" was not - and the type=
@@ -82,9 +87,9 @@ export default function SignUpPage() {
     // entirely under a scripted POST. Both now fail here with the sentence the
     // API would have returned.
     const emailError = validateEmail(email.trim());
-    if (emailError) { setError(translateExternal(emailError, 'error')); return; }
-    const passwordError = validatePassword(password);
-    if (passwordError) { setError(translateExternal(passwordError, 'error')); return; }
+    if (emailError) { setError(translateExternal(emailError, 'error')); setErrorField('email'); return; }
+    const passwordError = validatePassword(password, email.trim());
+    if (passwordError) { setError(translateExternal(passwordError, 'error')); setErrorField('password'); return; }
     setLoading(true);
     try {
       const ref = searchParams.get('ref') ?? sessionStorage.getItem('dosya_ref') ?? undefined;
@@ -172,7 +177,7 @@ export default function SignUpPage() {
               </div>
 
               {error && (
-                <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">
+                <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">
                   {error}
                 </div>
               )}
@@ -210,24 +215,24 @@ export default function SignUpPage() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <label htmlFor="name" className="text-sm font-medium">{t('common.label.name.person')}</label>
-                  <Input id="name" type="text" placeholder={t('sign-up.placeholder.janeDoe')} value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} required className="h-10" />
+                  <Input id="name" type="text" autoComplete="name" placeholder={t('sign-up.placeholder.janeDoe')} value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} required className="h-10" />
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="email" className="text-sm font-medium">{t('common.label.email')}</label>
-                  <Input id="email" type="email" placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required className="h-10" />
+                  <Input id="email" type="email" autoComplete="email" aria-invalid={errorField === 'email' ? true : undefined} aria-describedby={errorField === 'email' ? errorId : undefined} placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required className="h-10" />
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="password" className="text-sm font-medium">{t('common.label.password')}</label>
                   <div className="relative">
-                    <Input id="password" type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} required className="h-10 pe-10" />
-                    <button type="button" tabIndex={-1} onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? t('common.accessibility.hidePassword') : t('common.accessibility.showPassword')} className="absolute inset-y-0 inset-e-0 flex items-center justify-center w-10 text-muted-foreground hover:text-foreground transition-colors">
+                    <Input id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'password' ? true : undefined} aria-describedby={errorField === 'password' ? errorId : undefined} placeholder="••••••••" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} required className="h-10 pe-10" />
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={t('common.accessibility.showPassword')} aria-pressed={showPassword} aria-controls="password" className="absolute inset-y-0 inset-e-0 flex items-center justify-center w-10 rounded-e-lg text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring">
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
                   <PasswordStrengthMeter password={password} />
                 </div>
                 <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <Checkbox checked={terms} onCheckedChange={(checked) => setTerms(checked)} className="mt-0.5 size-4" />
+                  <Checkbox checked={terms} onCheckedChange={(checked) => setTerms(checked)} aria-invalid={errorField === 'terms' ? true : undefined} aria-describedby={errorField === 'terms' ? errorId : undefined} className="mt-0.5 size-4" />
                   <span>
                     {t('sign-up.label.iAgreeToThe')} <LegalLinks />
                   </span>

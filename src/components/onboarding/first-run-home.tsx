@@ -62,6 +62,13 @@ export function FirstRunHome({ userName }: FirstRunHomeProps) {
           if (e.dataTransfer && wsId) void uploadFromDrop(e.dataTransfer, { workspace_id: wsId, folder_id: null });
         }}
         onClick={() => inputRef.current?.click()}
+        // Also a button for the keyboard: Enter or Space opens the file picker.
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); }
+        }}
         className={`rounded-xl border-2 border-dashed p-12 text-center cursor-pointer transition-colors ${
           dragging ? 'border-primary bg-primary/5' : 'hover:border-foreground/20 hover:bg-muted/30'
         }`}

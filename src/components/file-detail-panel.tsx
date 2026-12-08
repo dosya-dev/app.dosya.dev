@@ -17,6 +17,7 @@ import { toast } from '@/lib/toast';
 import { IMPORT_SOURCE_LABELS } from '@/lib/cloud-providers';
 import { useT } from '@/lib/i18n';
 import { videoLabels } from '@/components/video/video-labels';
+import { useDialog, useMediaQuery } from '@/lib/use-dialog';
 
 
 interface FileItem {
@@ -65,6 +66,11 @@ interface FileDetailPanelProps {
 
 export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, onShare, onView, onRefresh }: FileDetailPanelProps) {
   const t = useT();
+  // Below lg the panel is a bottom sheet over the list, so it is a modal
+  // dialog there (focus in, Tab kept inside, the list inert, Escape closes,
+  // focus back to the row). From lg up it sits beside the list as page content.
+  const wide = useMediaQuery('(min-width: 1024px)', true);
+  const sheet = useDialog(onClose, { enabled: !wide });
   const [versions, setVersions] = useState<Version[]>([]);
   const [currentVersion, setCurrentVersion] = useState(1);
   const [restoringVer, setRestoringVer] = useState<number | null>(null);
@@ -178,14 +184,14 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
   return (
     <>
       {/* Mobile overlay */}
-      <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={onClose} />
+      <div aria-hidden="true" className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={onClose} />
 
       {/* Panel */}
-      <div className="fixed inset-x-0 bottom-0 max-h-[80vh] z-50 bg-background border-t rounded-t-2xl shadow-xl flex flex-col overflow-hidden animate-mobile-slide-up lg:static lg:inset-auto lg:max-h-none lg:w-[280px] lg:shrink-0 lg:border-s lg:border-t-0 lg:rounded-none lg:shadow-none lg:z-auto lg:animate-panel-slide-in">
+      <div {...sheet} aria-label={wide ? undefined : t('common.label.fileDetails')} className="fixed inset-x-0 bottom-0 max-h-[80vh] z-50 bg-background border-t rounded-t-2xl shadow-xl flex flex-col overflow-hidden animate-mobile-slide-up lg:static lg:inset-auto lg:max-h-none lg:w-[280px] lg:shrink-0 lg:border-s lg:border-t-0 lg:rounded-none lg:shadow-none lg:z-auto lg:animate-panel-slide-in outline-none">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b shrink-0">
           <span className="text-sm font-semibold">{t('common.label.fileDetails')}</span>
-          <button onClick={onClose} className="size-6 rounded-md flex items-center justify-center hover:bg-muted">
+          <button onClick={onClose} aria-label={t('common.close')} title={t('common.close')} className="size-6 rounded-md flex items-center justify-center hover:bg-muted">
             <X className="size-3.5" />
           </button>
         </div>
@@ -253,13 +259,16 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
                       const isCurrent = v.version_number === currentVersion;
                       return (
                         <div key={v.id} className={`flex items-center gap-2 px-2 py-1.5 rounded text-[11px] ${isCurrent ? 'bg-green-50 dark:bg-green-950/30' : 'hover:bg-muted/50'}`}>
-                          <span className={`font-bold min-w-5 ${isCurrent ? 'text-green-600' : ''}`}>{t('common.label.vVersion', { version: v.version_number })}</span>
+                          <span className={`font-bold min-w-5 ${isCurrent ? 'text-(--brand-text)' : ''}`}>{t('common.label.vVersion', { version: v.version_number })}</span>
                           <span className="flex-1 min-w-0 text-muted-foreground truncate">
                             {t('files.label.vsizeBytesMiddotVuploaderNameunknownMiddotVcreatedAt', { vSize_bytes: humanSize(v.size_bytes), vUploader_nameUnknown: v.uploader_name ?? t('common.label.unknown'), vCreated_at: timeAgo(v.created_at) })}
                           </span>
                           <div className="flex gap-1 shrink-0">
                             <a
                               href={`${API_BASE}/api/files/${file.id}/download?version=${v.version_number}`}
+                              // "Download v3": the version's own label inside the shared "Download {name}".
+                              aria-label={t('profile.action.downloadPfilename', { pFilename: t('common.label.vVersion', { version: v.version_number }) })}
+                              title={t('profile.action.downloadPfilename', { pFilename: t('common.label.vVersion', { version: v.version_number }) })}
                               className="h-5 px-1.5 rounded border text-[9px] font-medium flex items-center hover:bg-muted"
                               onClick={(e) => e.stopPropagation()}
                             >
@@ -267,7 +276,7 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
                             </a>
                             {!isCurrent && (
                               <button
-                                className="h-5 px-1.5 rounded border border-blue-200 text-blue-600 text-[9px] font-medium flex items-center hover:bg-blue-50 dark:border-blue-800 dark:hover:bg-blue-950"
+                                className="h-5 px-1.5 rounded border border-blue-200 text-blue-600 dark:text-blue-400 text-[9px] font-medium flex items-center hover:bg-blue-50 dark:border-blue-800 dark:hover:bg-blue-950"
                                 onClick={() => handleRestore(file.id, v.version_number)}
                                 disabled={restoringVer === v.version_number}
                               >
@@ -317,7 +326,7 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
                           <div className="flex items-center gap-1.5">
                             <span dir="ltr" className="text-[10px] font-mono text-muted-foreground truncate flex-1">{link.url}</span>
                             <button
-                              className="text-[10px] font-semibold text-green-600 hover:text-green-700 shrink-0"
+                              className="text-[10px] font-semibold text-(--brand-text) hover:underline shrink-0"
                               onClick={() => { navigator.clipboard.writeText(link.url); toast.success(t('common.label.linkCopied'), t('files.action.copiedToClipboard')); }}
                             >{t('common.copy')}</button>
                           </div>
@@ -465,6 +474,8 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
   if (isAudio(file.name)) {
     return (
       <div className="w-full h-20 bg-muted/30 flex items-center justify-center px-4">
+        {/* A stored audio file: there is no caption track to offer. */}
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <audio src={`${API_BASE}/api/files/${file.id}/raw${utSuffix}`} controls className="w-full h-10" preload="metadata" />
       </div>
     );

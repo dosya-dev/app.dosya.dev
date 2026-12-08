@@ -34,6 +34,7 @@ import { extOf, colorFor, humanSize, fileIconSrc } from '@/lib/helpers';
 import type { ColumnDef } from '@/lib/file-columns';
 import { formatItemDate, takenIsWallClockOf, LIBRARY_PAGE_SIZE, KIND_COPY, plural, type MonthGroup, type LibraryItem, type LibraryKind, type LibraryLayout } from '@/lib/library-request';
 import { useT } from '@/lib/i18n';
+import { isMenuKey } from '@/lib/menu-point';
 
 export type TileSize = 'small' | 'large';
 
@@ -229,38 +230,83 @@ export function LibraryView(props: LibraryViewProps) {
   );
 }
 
-type TileProps = {
+export type TileProps = {
   file: LibraryItem; selected: boolean; anySelected: boolean; active: boolean; isFavourite: boolean; unlockToken: string | null;
   onOpen: () => void; onToggle: () => void; onFavourite: () => void; onContextMenu: (e: ReactMouseEvent) => void;
+  /** PhotoTile only: draw the thumbnail at its own shape instead of a square (the Board album). */
+  natural?: boolean;
 };
 
 /** A table row shows the favourite as a star in the name cell, so it has no favourite button. */
 type RowProps = Omit<TileProps, 'onFavourite'> & { kind: LibraryKind; columns: ColumnDef[] };
 
-function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu }: TileProps) {
+/**
+ * Hover-only controls on a tile also show while the tile has keyboard focus,
+ * and when focused themselves.
+ */
+const REVEAL_ON_FOCUS = 'group-has-[:focus-visible]:opacity-100 focus-visible:opacity-100';
+
+/**
+ * A tile's or row's keys, on its outer element (they bubble up from its open
+ * button): Enter opens, Space selects, Shift+F10 or the menu key opens the
+ * item's menu, raised as a keyboard context menu so it anchors to the tile.
+ * Enter and Space from the tile's own checkbox or star are theirs, not the
+ * tile's.
+ */
+function tileKeyDown(e: ReactKeyboardEvent<HTMLElement>, locked: boolean, onOpen: () => void, onToggle: () => void) {
+  if (isMenuKey(e)) {
+    e.preventDefault();
+    e.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    return;
+  }
+  const target = e.target as HTMLElement;
+  if (target !== e.currentTarget && !target.hasAttribute('data-open')) return;
+  if (e.key === 'Enter') { e.preventDefault(); onOpen(); }
+  if (e.key === ' ') { e.preventDefault(); if (!locked) onToggle(); }
+}
+
+/**
+ * The tile's main action: a real button covering the tile, beside (not
+ * around) its checkbox and star. It carries the name, says which tile is
+ * open in the viewer (aria-current) and, while a selection is being made
+ * (when activating it selects), whether this one is selected.
+ * pointer-events-none: a pointer lands on the tile itself, whose own click
+ * handler is unchanged.
+ */
+function TileOpen({ name, active, selected, selecting }: { name: string; active: boolean; selected: boolean; selecting: boolean }) {
+  return (
+    <button
+      type="button"
+      data-open=""
+      aria-label={name}
+      aria-current={active ? 'true' : undefined}
+      aria-pressed={selecting ? selected : undefined}
+      className="pointer-events-none absolute inset-0 z-[15] rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+    />
+  );
+}
+
+export function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu, natural }: TileProps) {
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const ext = extOf(file.name).toUpperCase() || t('common.label.fileBadge');
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter') { e.preventDefault(); onOpen(); }
-    if (e.key === ' ' && !locked) { e.preventDefault(); onToggle(); }
-  };
+  const onKey = (e: ReactKeyboardEvent<HTMLElement>) => tileKeyDown(e, locked, onOpen, onToggle);
   return (
+    // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={file.name}
       data-testid={`photo-${file.id}`}
-      className={`group relative aspect-square overflow-hidden rounded-lg bg-muted cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-        selected ? 'ring-2 ring-primary ring-inset bg-primary/10' : active ? 'ring-2 ring-green-500' : 'ring-1 ring-black/5 dark:ring-white/10'
+      className={`group relative ${natural ? '' : 'aspect-square'} overflow-hidden rounded-lg bg-muted cursor-pointer ${
+        selected ? 'ring-2 ring-primary ring-inset bg-primary/10' : active ? 'ring-2 ring-(--brand-text)' : 'ring-1 ring-black/5 dark:ring-white/10'
       }`}
       onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey || (anySelected && !locked)) onToggle(); else onOpen(); }}
       onKeyDown={onKey}
       onContextMenu={onContextMenu}
     >
-      <div className={`absolute inset-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${selected ? 'scale-[.88] rounded-md overflow-hidden' : 'group-hover:scale-[1.03]'}`}>
+      <TileOpen name={file.name} active={active} selected={selected} selecting={anySelected && !locked} />
+      <div className={`${natural ? 'relative min-h-24' : 'absolute inset-0'} transition-transform duration-200 ease-out motion-reduce:transition-none ${selected ? 'scale-[.88] rounded-md overflow-hidden' : 'group-hover:scale-[1.03]'}`}>
         {locked ? (
-          <div className="w-full h-full flex items-center justify-center bg-neutral-900 text-white/70">
+          <div className={`w-full ${natural ? 'h-32' : 'h-full'} flex items-center justify-center bg-neutral-900 text-white/70`}>
             <Lock className="size-5" />
           </div>
         ) : (
@@ -269,8 +315,8 @@ function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockTok
             fileName={file.name}
             version={file.current_version}
             query={unlockToken ? `ut=${unlockToken}` : undefined}
-            size={256}
-            className="w-full h-full object-cover"
+            size={natural ? 512 : 256}
+            className={natural ? 'block w-full h-auto' : 'w-full h-full object-cover'}
             fallback={
               <div className="w-full h-full flex items-center justify-center" style={{ background: `linear-gradient(135deg, ${colorFor(file.name)}22, #0a0a0a)` }}>
                 <span className="font-mono text-sm font-bold tracking-widest uppercase" style={{ color: colorFor(file.name) }}>{ext}</span>
@@ -285,7 +331,7 @@ function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockTok
           checked={selected}
           onCheckedChange={() => onToggle()}
           aria-label={t('common.accessibility.selectName', { name: file.name })}
-          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-opacity data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected || anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-opacity data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected || anySelected ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`}
         />
       )}
 
@@ -294,13 +340,15 @@ function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockTok
       <button
         type="button"
         title={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
-        className={`absolute top-2 inset-e-2 z-20 flex items-center justify-center size-6 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+        aria-label={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
+        aria-pressed={isFavourite}
+        className={`absolute top-2 inset-e-2 z-20 flex items-center justify-center size-6 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`}
         onClick={(e) => { e.stopPropagation(); onFavourite(); }}
       >
         <Star className={`size-3.5 ${isFavourite ? 'text-orange-400 fill-orange-400' : 'text-white'}`} />
       </button>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-2 pb-1.5 pt-5 bg-linear-to-t from-black/75 to-transparent text-white opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-2 pb-1.5 pt-5 bg-linear-to-t from-black/75 to-transparent text-white opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
         <p className="text-[11px] font-medium leading-tight truncate" dir="auto">{file.name}</p>
         <p className="text-[10px] opacity-80 tabular-nums">{formatItemDate(file.taken_at, { wallClock: takenIsWallClockOf(file, 'photos') })}</p>
       </div>
@@ -308,20 +356,20 @@ function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockTok
   );
 }
 
-function VideoCard({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu }: TileProps) {
+export function VideoCard({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu }: TileProps) {
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const ext = extOf(file.name).toUpperCase() || t('common.label.videoUppercase');
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter') { e.preventDefault(); onOpen(); }
-    if (e.key === ' ' && !locked) { e.preventDefault(); onToggle(); }
-  };
+  const onKey = (e: ReactKeyboardEvent<HTMLElement>) => tileKeyDown(e, locked, onOpen, onToggle);
   return (
-    <div role="button" tabIndex={0} aria-label={file.name} data-testid={`video-${file.id}`} data-kind="video"
-      className={`group relative aspect-video overflow-hidden rounded-lg cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary text-white ${selected ? 'ring-2 ring-primary ring-inset' : active ? 'ring-2 ring-green-500' : 'ring-1 ring-black/5 dark:ring-white/10'}`}
+    // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div data-testid={`video-${file.id}`} data-kind="video"
+      className={`group relative aspect-video overflow-hidden rounded-lg cursor-pointer text-white ${selected ? 'ring-2 ring-primary ring-inset' : active ? 'ring-2 ring-(--brand-text)' : 'ring-1 ring-black/5 dark:ring-white/10'}`}
       style={{ background: `linear-gradient(135deg, ${colorFor(file.name)}55, #0a0a0a)` }}
       onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey || (anySelected && !locked)) onToggle(); else onOpen(); }}
       onKeyDown={onKey} onContextMenu={onContextMenu}>
+      <TileOpen name={file.name} active={active} selected={selected} selecting={anySelected && !locked} />
       {!locked && <VideoPoster file={file} unlockToken={unlockToken} />}
       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center size-10 rounded-full bg-black/45 backdrop-blur-sm" data-testid={locked ? 'lock' : 'play'}>
         {locked ? <Lock className="size-4" /> : <Play className="size-4 fill-white ms-0.5" />}
@@ -329,10 +377,11 @@ function VideoCard({ file, selected, anySelected, active, isFavourite, unlockTok
       <span className="absolute top-2 inset-e-2 z-10 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm text-[10px] font-mono font-semibold uppercase tracking-wider">{ext}</span>
       {!locked && (
         <SelectCheckbox checked={selected} onCheckedChange={() => onToggle()} aria-label={t('common.accessibility.selectName', { name: file.name })}
-          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-opacity ${selected || anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-opacity ${selected || anySelected ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`} />
       )}
       <button type="button" title={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')} aria-label={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
-        className={`absolute top-2 inset-e-14 z-20 flex items-center justify-center size-6 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+        aria-pressed={isFavourite}
+        className={`absolute top-2 inset-e-14 z-20 flex items-center justify-center size-6 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`}
         onClick={(e) => { e.stopPropagation(); onFavourite(); }}>
         <Star className={`size-3.5 ${isFavourite ? 'text-orange-400 fill-orange-400' : 'text-white'}`} />
       </button>
@@ -353,21 +402,21 @@ function DocumentTile({ file, selected, anySelected, active, isFavourite, unlock
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const ext = extOf(file.name).toUpperCase() || t('common.label.fileBadge');
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter') { e.preventDefault(); onOpen(); }
-    if (e.key === ' ' && !locked) { e.preventDefault(); onToggle(); }
-  };
+  const onKey = (e: ReactKeyboardEvent<HTMLElement>) => tileKeyDown(e, locked, onOpen, onToggle);
   return (
-    <div role="button" tabIndex={0} aria-label={file.name} data-testid={`document-${file.id}`} data-kind="document"
-      className={`group relative aspect-square overflow-hidden rounded-lg bg-muted cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected ? 'ring-2 ring-inset ring-primary' : active ? 'ring-2 ring-green-500' : 'ring-1 ring-black/5 dark:ring-white/10'}`}
+    // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div data-testid={`document-${file.id}`} data-kind="document"
+      className={`group relative aspect-square overflow-hidden rounded-lg bg-muted cursor-pointer ${selected ? 'ring-2 ring-inset ring-primary' : active ? 'ring-2 ring-(--brand-text)' : 'ring-1 ring-black/5 dark:ring-white/10'}`}
       onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey || (anySelected && !locked)) onToggle(); else onOpen(); }}
       onKeyDown={onKey} onContextMenu={onContextMenu}>
+      <TileOpen name={file.name} active={active} selected={selected} selecting={anySelected && !locked} />
       <div className="absolute inset-0 flex items-center justify-center">
         <img src={fileIconSrc(file.name)} alt={ext} className="size-12" />
       </div>
       {!locked && (
         <SelectCheckbox checked={selected} onCheckedChange={() => onToggle()} aria-label={t('common.accessibility.selectName', { name: file.name })}
-          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full bg-background/80 backdrop-blur-sm transition-opacity data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected || anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full bg-background/80 backdrop-blur-sm transition-opacity data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected || anySelected ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`} />
       )}
       <div className="absolute top-2 inset-e-2 z-10 flex items-center gap-1">
         {locked && (
@@ -378,9 +427,10 @@ function DocumentTile({ file, selected, anySelected, active, isFavourite, unlock
         <span className="px-1.5 py-0.5 rounded bg-background/80 text-[10px] font-mono font-semibold uppercase">{ext}</span>
       </div>
       <button type="button" title={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')} aria-label={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
-        className={`absolute inset-e-2 bottom-11 z-20 flex items-center justify-center size-6 rounded-full bg-background/80 hover:bg-background backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+        aria-pressed={isFavourite}
+        className={`absolute inset-e-2 bottom-11 z-20 flex items-center justify-center size-6 rounded-full bg-background/80 hover:bg-background backdrop-blur-sm transition-opacity ${isFavourite ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`}
         onClick={(e) => { e.stopPropagation(); onFavourite(); }}>
-        <Star className={`size-3.5 ${isFavourite ? 'text-orange-400 fill-orange-400' : 'text-muted-foreground'}`} />
+        <Star className={`size-3.5 ${isFavourite ? 'text-warning fill-orange-400' : 'text-muted-foreground'}`} />
       </button>
       <div className="absolute inset-x-0 bottom-0 px-2 py-1.5 bg-background/85 backdrop-blur-sm">
         <p className="text-xs font-medium truncate" dir="auto">{file.name}</p>
@@ -400,18 +450,18 @@ function LibraryListRow({ file, kind, columns, selected, anySelected, active, is
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const icon = <img src={fileIconSrc(file.name)} alt="" className="w-7 h-7" />;
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter') { e.preventDefault(); onOpen(); }
-    if (e.key === ' ' && !locked) { e.preventDefault(); onToggle(); }
-  };
+  const onKey = (e: ReactKeyboardEvent<HTMLElement>) => tileKeyDown(e, locked, onOpen, onToggle);
   return (
-    <div role="button" tabIndex={0} aria-label={file.name} data-testid={`library-row-${file.id}`} data-kind={kind.slice(0, -1)}
-      className={`flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected ? 'bg-primary/10' : active ? 'bg-green-50 dark:bg-green-950/20' : ''}`}
+    // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div data-testid={`library-row-${file.id}`} data-kind={kind.slice(0, -1)}
+      className={`relative flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group ${selected ? 'bg-primary/10' : active ? 'bg-green-50 dark:bg-green-950/20' : ''}`}
       onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey || (anySelected && !locked)) onToggle(); else onOpen(); }}
       onKeyDown={onKey} onContextMenu={onContextMenu}>
+      <TileOpen name={file.name} active={active} selected={selected} selecting={anySelected && !locked} />
       {locked ? <span className="size-4 shrink-0" /> : (
         <SelectCheckbox checked={selected} onCheckedChange={() => onToggle()} aria-label={t('common.accessibility.selectName', { name: file.name })}
-          className={`size-4 shrink-0 transition-opacity ${selected || anySelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
+          className={`relative z-20 size-4 shrink-0 transition-opacity ${selected || anySelected ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`} />
       )}
       <div className="w-7 h-7 shrink-0">
         {kind === 'documents' || locked ? icon : (
@@ -430,7 +480,7 @@ function LibraryListRow({ file, kind, columns, selected, anySelected, active, is
         <div key="name" className="flex-1 min-w-40 flex items-center gap-2">
           <span className="text-sm font-medium truncate" dir="auto">{file.name}</span>
           {locked && <Lock className="size-3 text-muted-foreground" />}
-          {isFavourite && <Star className="size-3 text-orange-400 fill-orange-400" />}
+          {isFavourite && <Star className="size-3 text-warning fill-orange-400" />}
         </div>
       ) : (
         <div key={col.key} className={`text-xs text-muted-foreground truncate ${col.width ?? ''}`}>{col.render(file)}</div>

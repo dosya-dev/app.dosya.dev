@@ -206,10 +206,10 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
           <DialogHeader><DialogTitle>{passwordVerb}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             {hasPassword && (
-              <Input type="password" placeholder={t('profile.placeholder.currentPassword')} value={current} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCurrent(e.target.value)} className="h-9 text-sm" />
+              <Input aria-label={t('profile.placeholder.currentPassword')} autoComplete="current-password" type="password" placeholder={t('profile.placeholder.currentPassword')} value={current} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCurrent(e.target.value)} className="h-9 text-sm" />
             )}
-            <Input type="password" placeholder={t('profile.placeholder.newPassword')} value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} className="h-9 text-sm" />
-            <Input type="password" placeholder={t('profile.placeholder.confirmNewPassword')} value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && changePassword()} />
+            <Input aria-label={t('profile.placeholder.newPassword')} autoComplete="new-password" type="password" placeholder={t('profile.placeholder.newPassword')} value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} className="h-9 text-sm" />
+            <Input aria-label={t('profile.placeholder.confirmNewPassword')} autoComplete="new-password" type="password" placeholder={t('profile.placeholder.confirmNewPassword')} value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && changePassword()} />
             <p className="text-[11px] text-muted-foreground">{t('profile.description.atLeast8CharactersALongPassphraseIsStrongerThanA')}</p>
             {keyCount !== null && keyCount > 0 && (
               <div className="rounded-lg border p-2.5">
@@ -234,7 +234,7 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{t('profile.heading.confirmYourPassword')}</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToConfirm')}</p>
-          <Input type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={emailPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmailPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && enableEmail()} />
+          <Input aria-label={t('profile.placeholder.currentPassword')} type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={emailPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmailPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && enableEmail()} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEmailModal(false)}>{t('common.cancel')}</Button>
             <Button onClick={enableEmail} disabled={enablingEmail || !emailPw}>
@@ -375,7 +375,7 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
         ) : !secret ? (
           <>
             <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToConfirm')}</p>
-            <Input type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && start()} />
+            <Input aria-label={t('profile.placeholder.currentPassword')} type="password" autoComplete="current-password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && start()} />
             <DialogFooter>
               <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
               <Button onClick={start} disabled={starting || !pw}>
@@ -393,6 +393,8 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
             </div>
             {secret && <code dir="ltr" className="block text-[11px] bg-muted px-3 py-2 rounded-md break-all text-center font-mono">{secret}</code>}
             <Input
+              aria-label={t('common.placeholder.6DigitCode')}
+              autoComplete="one-time-code"
               value={code}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder={t('common.placeholder.6DigitCode')} inputMode="numeric"
@@ -432,7 +434,7 @@ function DisableTfaModal({ open, onOpenChange, onDisabled }: { open: boolean; on
       <DialogContent className="max-w-sm">
         <DialogHeader><DialogTitle>{t('profile.heading.disableTwoFactorAuthentication')}</DialogTitle></DialogHeader>
         <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToTurnOff2faYourAccountWillBe')}</p>
-        <Input type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && disable()} />
+        <Input aria-label={t('profile.placeholder.currentPassword')} autoComplete="current-password" type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && disable()} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button variant="destructive" onClick={disable} disabled={busy}>
@@ -474,7 +476,7 @@ function RegenCodesModal({ open, onOpenChange, onDone }: { open: boolean; onOpen
         ) : (
           <>
             <p className="text-xs text-muted-foreground">{t('profile.error.thisInvalidatesYourExistingCodesEnterYourPasswordToContinue')}</p>
-            <Input type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && regen()} />
+            <Input aria-label={t('profile.placeholder.currentPassword')} autoComplete="current-password" type="password" placeholder={t('profile.placeholder.currentPassword')} value={pw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPw(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && regen()} />
             <DialogFooter>
               <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
               <Button onClick={regen} disabled={busy}>

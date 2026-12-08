@@ -4,6 +4,7 @@
 
 import { t } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
+import { announce, hasAnnouncer } from '@/lib/announce';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -54,12 +55,15 @@ const LEAVE_MS = 300;
 
 export interface ToastAction { label: string; onClick: () => void }
 
+// lucide x
+const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
 function show(title: string, opts: { type?: ToastType; description?: string; duration?: number; action?: ToastAction } = {}) {
   const { type = 'info', description, action } = opts;
-  // An action toast needs to survive long enough for a keyboard or
-  // screen-reader user to reach the button; left at the plain 4s default it
-  // is gone before most people get there.
-  const duration = opts.duration ?? (action ? 8000 : 4000);
+  // An action toast stays until it is used or closed: a keyboard or
+  // screen-reader user has to be able to reach the button however long that
+  // takes (WCAG 2.2.1). A plain toast times out, paused while hovered or focused.
+  const duration = opts.duration ?? (action ? Infinity : 4000);
   const container = getContainer();
 
   // Two elements, not one. The row owns the HEIGHT and the toast owns the
@@ -72,8 +76,14 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
   const el = document.createElement('div');
   el.className = 'dosya-toast';
   el.dataset.state = 'enter';
-  el.setAttribute('role', 'alert');
   if (type === 'error') el.dataset.type = 'error';
+  // Read out through the root layout's live regions, which exist before the
+  // toast does (a region inserted with its text is often never read): errors
+  // interrupt, everything else waits its turn. Without a mounted announcer
+  // (an early boot error, a test) the toast carries the role itself.
+  const spoken = description ? `${title}. ${description}` : title;
+  if (hasAnnouncer()) announce(spoken, type === 'error' ? 'assertive' : 'polite');
+  else el.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
   el.appendChild(svgIcon(type));
 
@@ -93,9 +103,11 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
   }
 
   let dismissed = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const dismiss = () => {
     if (dismissed) return;
     dismissed = true;
+    if (timer !== null) clearTimeout(timer);
     // Lock the row's measured height before collapsing it - `height: auto` has
     // nothing to animate from. offsetHeight includes the toast's own 8px
     // bottom margin, because overflow:hidden makes the row a BFC, so the gap
@@ -107,6 +119,7 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
     // The button is gone from the accessibility tree at once even though the
     // row is still animating out.
     el.querySelector('.dosya-toast__action')?.remove();
+    el.querySelector('.dosya-toast__close')?.remove();
 
     let removed = false;
     const drop = () => { if (!removed) { removed = true; row.remove(); } };
@@ -127,6 +140,41 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
     el.appendChild(btn);
   }
 
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'dosya-toast__close';
+  close.setAttribute('aria-label', t('common.close'));
+  close.innerHTML = CLOSE_ICON;
+  close.addEventListener('click', dismiss);
+  el.appendChild(close);
+
+  // The countdown pauses while the pointer is over the toast or focus is in
+  // it, and starts again with the time that was left.
+  let remaining = duration;
+  let startedAt = 0;
+  let hovered = false;
+  let focused = false;
+  const start = () => {
+    if (dismissed || timer !== null || !Number.isFinite(remaining)) return;
+    startedAt = Date.now();
+    timer = setTimeout(dismiss, remaining);
+  };
+  const pause = () => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    remaining = Math.max(0, remaining - (Date.now() - startedAt));
+  };
+  const sync = () => { if (hovered || focused) pause(); else start(); };
+  el.addEventListener('mouseenter', () => { hovered = true; sync(); });
+  el.addEventListener('mouseleave', () => { hovered = false; sync(); });
+  el.addEventListener('focusin', () => { focused = true; sync(); });
+  el.addEventListener('focusout', (e) => {
+    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) return;
+    focused = false;
+    sync();
+  });
+
   row.appendChild(el);
   container.appendChild(row);
 
@@ -137,7 +185,7 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
     requestAnimationFrame(() => { delete el.dataset.state; });
   });
 
-  setTimeout(dismiss, duration);
+  start();
 }
 
 // Inject the stylesheet once. These live here rather than in index.css because
@@ -151,7 +199,7 @@ if (typeof document !== 'undefined' && !document.getElementById('dosya-toast-sty
        fade read as one motion rather than two overlapping ones. */
     .dosya-toast-row { overflow: hidden; transition: height ${LEAVE_MS}ms ease; }
     .dosya-toast {
-      display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; row-gap: 2px;
+      display: grid; grid-template-columns: max-content 1fr max-content; column-gap: 12px; row-gap: 2px;
       align-items: start; width: 356px; max-width: 100%; margin-bottom: 8px;
       padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--card); color: var(--card-foreground);
@@ -177,6 +225,17 @@ if (typeof document !== 'undefined' && !document.getElementById('dosya-toast-sty
       background: var(--background); color: var(--foreground); cursor: pointer;
     }
     .dosya-toast__action:hover { background: var(--muted); }
+    /* A 24px target drawn as a 14px icon: the negative margins keep the
+       toast's own padding and height what they were. */
+    .dosya-toast__close {
+      grid-column: 3; grid-row: 1; align-self: start;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; margin-block: -4px; margin-inline-end: -8px; padding: 0;
+      border: 0; border-radius: 6px; background: transparent;
+      color: var(--muted-foreground); cursor: pointer;
+    }
+    .dosya-toast__close:hover { color: var(--foreground); background: var(--muted); }
+    .dosya-toast__close:focus-visible, .dosya-toast__action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) {
       /* Keep the fade and keep the row collapse - the collapse is what stops
          the stack jumping, which is comprehension, not decoration. Only the

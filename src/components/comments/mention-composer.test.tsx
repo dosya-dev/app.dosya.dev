@@ -98,14 +98,16 @@ describe('MentionComposer', () => {
 
   it('counter appears near the cap; over the cap Send is disabled and Enter does nothing', async () => {
     const { ta, onSubmit } = await setup();
+    // The counter is the textarea's description, by an id unique to this composer.
+    const counterEl = () => { const id = ta.getAttribute('aria-describedby'); return id ? document.getElementById(id) : null; };
     type(ta, 'a'.repeat(4500));
-    expect(el!.querySelector('#comment-length')).toBeNull();
+    expect(counterEl()).toBeNull();
     type(ta, 'a'.repeat(4501));
-    const counter = el!.querySelector('#comment-length')!;
+    const counter = counterEl()!;
     expect(counter.textContent).toContain('4,501');
     expect(counter.className).not.toContain('text-destructive');
     type(ta, 'a'.repeat(5001));
-    expect(el!.querySelector('#comment-length')!.className).toContain('text-destructive');
+    expect(counterEl()!.className).toContain('text-destructive');
     expect((el!.querySelector('button[aria-label="Send"]') as HTMLButtonElement).disabled).toBe(true);
     key(ta, 'Enter');
     await act(async () => { await Promise.resolve(); });
@@ -153,5 +155,51 @@ describe('MentionComposer', () => {
     expect(el!.querySelector('[role="listbox"]')).not.toBeNull();
     type(ta, '@ayx');
     expect(el!.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it('is a labelled combobox over the picker, with the active row as its active descendant', async () => {
+    search.mockResolvedValue([
+      { id: 'u_a', name: 'Ayşe Kaya', email: 'a@x', avatar_url: null },
+      { id: 'u_b', name: 'Ali Demir', email: 'b@x', avatar_url: null },
+    ]);
+    const { ta } = await setup();
+    expect(ta.getAttribute('role')).toBe('combobox');
+    expect(ta.getAttribute('aria-label')).toBeTruthy();
+    expect(ta.getAttribute('aria-autocomplete')).toBe('list');
+    expect(ta.getAttribute('aria-expanded')).toBe('false');
+    expect(ta.hasAttribute('aria-controls')).toBe(false);
+    expect(ta.hasAttribute('aria-activedescendant')).toBe(false);
+
+    type(ta, '@a');
+    await act(async () => { vi.advanceTimersByTime(200); await Promise.resolve(); });
+    const list = el!.querySelector('[role="listbox"]')!;
+    expect(ta.getAttribute('aria-expanded')).toBe('true');
+    expect(ta.getAttribute('aria-controls')).toBe(list.id);
+    const options = [...list.querySelectorAll('[role="option"]')];
+    expect(ta.getAttribute('aria-activedescendant')).toBe(options[0].id);
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+
+    key(ta, 'ArrowDown');
+    expect(ta.getAttribute('aria-activedescendant')).toBe(options[1].id);
+    expect(options[1].getAttribute('aria-selected')).toBe('true');
+
+    key(ta, 'Escape');
+    expect(ta.getAttribute('aria-expanded')).toBe('false');
+    expect(ta.hasAttribute('aria-activedescendant')).toBe(false);
+  });
+
+  it('gives each composer its own ids', async () => {
+    search.mockResolvedValue([{ id: 'u_a', name: 'Ayşe Kaya', email: 'a@x', avatar_url: null }]);
+    const { ta } = await setup();
+    const other = document.createElement('div'); document.body.append(other);
+    const otherRoot = createRoot(other);
+    act(() => otherRoot.render(createElement(MentionComposer, { workspaceId: 'ws', fileId: 'f', onSubmit: vi.fn(async () => true) })));
+    const ta2 = other.querySelector('textarea')!;
+    type(ta, '@a');
+    type(ta2, '@a');
+    await act(async () => { vi.advanceTimersByTime(200); await Promise.resolve(); });
+    expect(ta.getAttribute('aria-controls')).not.toBe(ta2.getAttribute('aria-controls'));
+    act(() => otherRoot.unmount());
+    other.remove();
   });
 });

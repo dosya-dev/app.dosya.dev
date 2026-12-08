@@ -52,6 +52,7 @@ async function mount(path = '/personas') {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/personas" element={<PersonasPage />} />
+            <Route path="/personas/setup" element={<PersonasPage setup />} />
             <Route path="/personas/:personaId" element={<PersonasPage />} />
             <Route path="/files" element={<p>files page</p>} />
           </Routes>
@@ -66,10 +67,12 @@ const text = () => container!.textContent ?? '';
 const personasApiCalls = () => apiMock.mock.calls.filter(([p]) => typeof p === 'string' && /personas|\/people/.test(p));
 
 describe('/personas', () => {
-  it('shows a spinner until the engine answers, then the grid', async () => {
+  it('shows the onboarding at once until the engine answers, then the grid', async () => {
     fakeHost.set({ status: null });
     await mount();
-    expect(container!.querySelector('[role="status"]')).toBeTruthy();
+    expect(container!.querySelector('[data-personas-continue]')).toBeTruthy();
+    expect(container!.querySelector('h1')!.textContent).toBe('Know who’s in your photos, and keep it to yourself');
+    expect(text()).toContain('Read on your device, not on ours');
     act(() => fakeHost.set({ status: READY }));
     await flush();
     expect(container!.querySelector('h1')!.textContent).toBe('Personas');
@@ -91,25 +94,30 @@ describe('/personas', () => {
     fakeHost.set({ status: { state: 'off' } });
     await mount();
     expect(text()).not.toContain('files page');
-    expect(text()).toContain('Find people in your photos');
+    expect(text()).toContain('Know who’s in your photos, and keep it to yourself');
     expect(personasApiCalls()).toEqual([]);
   });
 
-  it('shows the Vault setup and unlock steps for those states', async () => {
+  it('the main button opens /personas/setup, which shows the Vault setup and unlock steps for those states', async () => {
     fakeHost.set({ status: { state: 'needs_identity' } });
     await mount();
+    expect(text()).not.toContain('Personas uses your Vault passphrase');
+    await act(async () => { [...container!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Set up Vault passphrase')!.click(); });
+    await flush();
+    expect(container!.querySelector('[data-personas-setup]')).toBeTruthy();
     expect(text()).toContain('Personas uses your Vault passphrase to protect your people. Set it up to continue.');
     act(() => fakeHost.set({ status: { state: 'needs_unlock' } }));
     await flush();
     expect(text()).toContain('Unlock with your Vault passphrase to open your people on this browser.');
   });
 
-  it('turning on swaps to the grid with the progress card', async () => {
+  it('turning on from /personas/setup goes to the grid with the progress card', async () => {
     fakeHost.set({ status: { state: 'off' } });
-    await mount();
+    await mount('/personas/setup');
     await act(async () => { [...container!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Start reading on this device')!.click(); });
     await flush();
     expect(fakeHost.engine.turnOn).toHaveBeenCalled();
+    expect(container!.querySelector('[data-personas-setup]')).toBeNull();
     expect(text()).toContain('Finding your photos');
   });
 
@@ -160,6 +168,6 @@ describe('/personas', () => {
   it('a persona page while Personas is off shows the first run', async () => {
     fakeHost.set({ status: { state: 'off' } });
     await mount('/personas/p1');
-    expect(text()).toContain('Find people in your photos');
+    expect(text()).toContain('Know who’s in your photos, and keep it to yourself');
   });
 });

@@ -12,6 +12,7 @@ import { physicalClassesIn, renderInLocale, type Rendered } from "../../tests/he
 // The Video.js player itself is not what these assertions are about.
 vi.mock("@dosya-dev/video-player/react", () => ({
   DosyaVideo: ({ className }: { className?: string }) => <div data-testid="dp-root" className={className} />,
+  useSidecarCaptions: () => [],
 }));
 vi.mock("@dosya-dev/video-player/skin.css", () => ({}));
 vi.mock("@/components/audio/use-peaks", () => ({
@@ -38,6 +39,8 @@ vi.mock("codemirror", () => {
   class EditorView {
     static lineWrapping = { lineWrapping: true };
     static perLineTextDirection = { of: (on: boolean) => ({ perLineTextDirection: on }) };
+    static updateListener = { of: (fn: unknown) => ({ updateListener: fn }) };
+    state = { doc: {} };
     constructor(config: { extensions: unknown[] }) { cm.extensions = config.extensions; }
     destroy() {}
   }

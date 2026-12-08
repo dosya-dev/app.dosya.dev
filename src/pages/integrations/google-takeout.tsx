@@ -269,7 +269,12 @@ function RunningCard() {
         </p>
         {running && s.bps !== null && <p data-testid="takeout-speed" className="shrink-0">{t('common.label.bpsS', { bps: formatBytes(s.bps) })}</p>}
       </div>
-      <Progress value={pct} />
+      <Progress
+        value={pct}
+        label={running
+          ? t('integrations-takeout.status.importingNOfTotal', { n: formatNumber(p.done), total: formatNumber(p.total) })
+          : t('integrations-takeout.status.pausedNOfTotal', { n: formatNumber(p.done), total: formatNumber(p.total) })}
+      />
       {s.phase === 'stopped' && (
         <p className="mt-4 flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

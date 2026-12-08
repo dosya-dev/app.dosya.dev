@@ -41,7 +41,12 @@ export function BulkProgressDialog({ progress, onCancel, cancelRequested }: {
             )}
           </DialogDescription>
         </DialogHeader>
-        <Progress value={progress?.done ?? 0} max={Math.max(progress?.total ?? 0, 1)} />
+        <Progress
+          value={progress?.done ?? 0}
+          max={Math.max(progress?.total ?? 0, 1)}
+          label={progress?.permanent ? t('files.heading.deletingPermanently') : t('files.status.deleting')}
+          valueText={progress ? t('common.label.sentOfTotal', { sent: progress.done, total: progress.total }) : undefined}
+        />
         {!!progress?.filesMoved && (
           <p className="text-xs text-muted-foreground tabular-nums">
             {t('files.description.purgeprogresstolocalestringFilePurgeprogressPluralOneOtherSRemovedSoFar', { purgeProgressToLocaleString: formatNumber(progress.filesMoved), purgeProgress: progress.filesMoved })}

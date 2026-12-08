@@ -6,6 +6,7 @@ import { LanguageMenu } from './language-menu';
 import { LanguageField } from './language-field';
 import { LOCALES, LOCALE_LABELS } from '@/i18n/locales';
 import shipped from '@/i18n/shipped.json';
+import { axeViolations } from '../../tests/helpers/axe';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
@@ -143,5 +144,54 @@ describe('right-to-left languages in the picker', () => {
     await mount(<LanguageMenu align="start" />);
     await act(async () => { (container!.querySelector('button') as HTMLElement).click(); });
     expect(container!.querySelector('[role=menu]')!.className).toContain('start-0');
+  });
+});
+
+describe('keyboard (a real menu)', () => {
+  const key = (el: Element, k: string) => act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+  const btn = () => container!.querySelector('[data-testid=language-menu-button]') as HTMLButtonElement;
+
+  it('opened from the keyboard, focus lands on the current language; arrows, Home/End and typeahead move it', async () => {
+    await mount(<LanguageMenu />);
+    btn().focus();
+    await key(btn(), 'ArrowDown');
+    const items = [...container!.querySelectorAll<HTMLElement>('[role=menuitemradio]')];
+    expect(document.activeElement).toBe(items.find((i) => i.getAttribute('aria-checked') === 'true'));
+    expect(document.activeElement!.textContent).toBe('English');
+    await key(document.activeElement!, 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+    await key(document.activeElement!, 'End');
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    await key(document.activeElement!, 'Home');
+    expect(document.activeElement).toBe(items[0]);
+    await key(document.activeElement!, 'd');
+    expect(document.activeElement!.textContent).toBe('Deutsch');
+    // Every row is reached with the arrows, not with Tab: one Tab stop for the list.
+    expect(items.every((i) => i.tabIndex === -1)).toBe(true);
+  });
+
+  it('Escape closes the menu and puts focus back on the button', async () => {
+    await mount(<LanguageMenu />);
+    btn().focus();
+    await key(btn(), 'ArrowDown');
+    await key(document.activeElement!, 'Escape');
+    expect(container!.querySelector('[role=menu]')).toBeNull();
+    expect(document.activeElement).toBe(btn());
+  });
+
+  it('opened with the pointer, the panel takes focus so the keys still work', async () => {
+    await mount(<LanguageMenu />);
+    await act(async () => { btn().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+    const menu = container!.querySelector('[role=menu]') as HTMLElement;
+    expect(document.activeElement).toBe(menu);
+    await key(menu, 'ArrowDown');
+    expect(document.activeElement!.textContent).toBe('English');
+  });
+
+  it('the open menu passes axe', async () => {
+    await mount(<main><LanguageMenu /></main>);
+    await act(async () => { btn().click(); });
+    expect(container!.querySelector('[role=menu]')!.getAttribute('aria-label')).toBe('Language');
+    expect(await axeViolations()).toEqual([]);
   });
 });

@@ -166,18 +166,29 @@ function legacyClasses(): string {
 const digest = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 12);
 
 /** sha1 prefix of legacyClasses() per screen, recorded before the conversion. */
+// Re-recorded for the contrast pass: the only class changes on these screens are
+// colour tokens (text-primary -> text-primary-text, border-input ->
+// border-input-border, ring-ring/50 and outline-ring/50 at full opacity).
+// library grid, library list and file viewer moved with the keyboard and
+// dialog audit (2026-12-04): only non-directional classes were added (focus
+// rings, the focus reveal of hover-only controls, the tiles' open buttons,
+// outline-none on the viewer's dialog panel), no inline-direction class.
+// Re-recorded again for the accessibility pass (files sidebar, dashboard
+// sidebar, upload dock): only after: hit areas, focus reveal and focus-ring
+// classes were added; no layout class changed.
 const EN_BASELINE: Record<string, string> = {
-  "library grid": "ee124b9953ba",
-  "library list": "9de60fd4e05a",
+  "library grid": "b270be12c23b",
+  "library list": "7e6d2de6754c",
   // Back to the pre-Personas value: the Personas row renders only when the
   // owner's plan includes Personas or it is on (R66), and this sweep mocks
   // neither. With the row it read "6f197352048c".
-  "files sidebar": "9cdf889e4e9e",
-  "dashboard sidebar": "888ce3a8d418",
-  "share modal": "06e52b676afe",
-  "file detail panel": "7d9c8ee83962",
-  "file viewer": "26d424cc5866",
-  "upload dock": "bab4f2dee635",
+  "files sidebar": "f633ee6064e0",
+  "dashboard sidebar": "b659ebf930bf",
+  "share modal": "9c6c8b0546fd",
+  "file detail panel": "506c87356a5e",
+  "file viewer": "c37df4740151",
+  // Re-recorded for M7: text-green-600 / text-amber-500 -> text-(--brand-text) / text-warning.
+  "upload dock": "31d2b2c02d5b",
 };
 
 describe("shared components in Arabic", () => {

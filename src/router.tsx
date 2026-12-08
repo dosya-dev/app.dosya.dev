@@ -2,6 +2,7 @@ import { createBrowserRouter as createBrowserRouterBase, Navigate } from 'react-
 import { wrapCreateBrowserRouterV7 } from '@sentry/react';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { RootLayout } from '@/components/layout/root-layout';
+import { IdleWarning } from '@/components/idle-warning';
 import ErrorPage from '@/pages/error-page';
 import { RequirePermission } from '@/components/require-permission';
 import { lazyChunk } from '@/lib/chunk-reload';
@@ -22,6 +23,25 @@ const EncryptedPage = lazyChunk(() => import('@/pages/encrypted'));
 const MapPage = lazyChunk(() => import('@/pages/map'));
 const PersonasPage = lazyChunk(() => import('@/pages/personas'));
 const PersonasSettingsPage = lazyChunk(() => import('@/pages/personas/settings-page'));
+const AlbumLayout = lazyChunk(() => import('@/pages/album/layout'));
+const AlbumsRedirect = lazyChunk(() => import('@/pages/album/old-paths-redirect'));
+const AlbumPhotosPage = lazyChunk(() => import('@/pages/album/photos'));
+const AlbumArchivePage = lazyChunk(() => import('@/pages/album/archive'));
+const AlbumsPage = lazyChunk(() => import('@/pages/album/albums'));
+const AlbumDetailPage = lazyChunk(() => import('@/pages/album/album-detail'));
+const AlbumPlacesPage = lazyChunk(() => import('@/pages/album/places'));
+const AlbumPlaceTripPage = lazyChunk(() => import('@/pages/album/place-trip'));
+const AlbumPeoplePage = lazyChunk(() => import('@/pages/album/people'));
+const MusicLayout = lazyChunk(() => import('@/pages/music/layout'));
+const MusicListenPage = lazyChunk(() => import('@/pages/music/listen-now'));
+const MusicPlaylistsPage = lazyChunk(() => import('@/pages/music/playlists'));
+const MusicAlbumsPage = lazyChunk(() => import('@/pages/music/albums'));
+const MusicTagAlbumPage = lazyChunk(() => import('@/pages/music/tag-album'));
+const MusicArtistsPage = lazyChunk(() => import('@/pages/music/artists'));
+const MusicArtistDetailPage = lazyChunk(() => import('@/pages/music/artist'));
+const MusicSongsPage = lazyChunk(() => import('@/pages/music/songs'));
+const MusicListDetailPage = lazyChunk(() => import('@/pages/music/list-detail'));
+const MusicNowPlayingPage = lazyChunk(() => import('@/pages/music/now-playing'));
 const DuplicatesPage = lazyChunk(() => import('@/pages/duplicates'));
 const CreateWorkspacePage = lazyChunk(() => import('@/pages/create-workspace'));
 const TeamsPage = lazyChunk(() => import('@/pages/teams'));
@@ -96,7 +116,9 @@ export const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     children: [
   {
-    element: <DashboardLayout />,
+    // IdleWarning sits beside the layout, not in it: it renders nothing until
+    // the boot has the user, and only a dialog (portalled) after that.
+    element: <><DashboardLayout /><IdleWarning /></>,
     children: [
       // Each access_* page is gated the way /settings is (see the comment
       // there): the sidebar hides the link, the gate keeps the page shut.
@@ -104,11 +126,53 @@ export const router = createBrowserRouter([
       { path: '/files', element: <RequirePermission perm="access_files"><FilesPage /></RequirePermission> },
       { path: '/map', element: <MapPage /> },
       // Personas (face grouping, on the member's own devices): the first run
-      // while off, the grid while on, one persona, and this member's Personas
+      // while off (its step page at /personas/setup), the grid while on, one persona, and this member's Personas
       // settings. Gated the way /files is: it reads the member's photos.
       { path: '/personas', element: <RequirePermission perm="access_files"><PersonasPage /></RequirePermission> },
+      { path: '/personas/setup', element: <RequirePermission perm="access_files"><PersonasPage setup /></RequirePermission> },
       { path: '/personas/settings', element: <RequirePermission perm="access_files"><PersonasSettingsPage /></RequirePermission> },
       { path: '/personas/:personaId', element: <RequirePermission perm="access_files"><PersonasPage /></RequirePermission> },
+      // Album: the Files bar beside top tabs (pages/album/layout.tsx), which
+      // also shows the first-visit screen once per workspace. Gated on
+      // access_album; the layout itself checks the workspace switch and e2ee.
+      // The child pages fill the layout's <Outlet />.
+      {
+        path: '/album',
+        element: <RequirePermission perm="access_album"><AlbumLayout /></RequirePermission>,
+        children: [
+          // /album is the Albums list (and the way in, where the first-visit screen may show).
+          { index: true, element: <AlbumsPage /> },
+          { path: 'photos', element: <AlbumPhotosPage /> },
+          { path: 'people', element: <AlbumPeoplePage /> },
+          { path: 'people/setup', element: <AlbumPeoplePage setup /> },
+          { path: 'places', element: <AlbumPlacesPage /> },
+          { path: 'places/:tripId', element: <AlbumPlaceTripPage /> },
+          { path: 'archive', element: <AlbumArchivePage /> },
+          // One album. Static segments above win over :id (album ids start with alb_).
+          { path: ':id', element: <AlbumDetailPage /> },
+          // Old links: the list and one album used to sit under an extra "albums" segment.
+          { path: 'albums', element: <AlbumsRedirect /> },
+          { path: 'albums/:id', element: <AlbumsRedirect /> },
+        ],
+      },
+      // Music: the Files bar beside top tabs (pages/music/layout.tsx). Gated on
+      // access_music; the layout itself checks the workspace switch and e2ee.
+      {
+        path: '/music',
+        element: <RequirePermission perm="access_music"><MusicLayout /></RequirePermission>,
+        children: [
+          { index: true, element: <Navigate to="/music/listen" replace /> },
+          { path: 'listen', element: <MusicListenPage /> },
+          { path: 'playlists', element: <MusicPlaylistsPage /> },
+          { path: 'albums', element: <MusicAlbumsPage /> },
+          { path: 'albums/tags/:key', element: <MusicTagAlbumPage /> },
+          { path: 'artists', element: <MusicArtistsPage /> },
+          { path: 'artists/:key', element: <MusicArtistDetailPage /> },
+          { path: 'songs', element: <MusicSongsPage /> },
+          { path: 'lists/:id', element: <MusicListDetailPage /> },
+          { path: 'now-playing', element: <MusicNowPlayingPage /> },
+        ],
+      },
       { path: '/duplicates', element: <DuplicatesPage /> },
       { path: '/file-requests', element: <FileRequestsPage /> },
       { path: '/file-requests/:id', element: <FileRequestDetailPage /> },

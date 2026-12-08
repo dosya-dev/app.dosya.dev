@@ -5,6 +5,9 @@ import { apiErrorMessage } from '@/api/client';
 import { toast } from '@/lib/toast';
 import { langFromExtension } from '@/lib/text-detect';
 import { t, useT } from '@/lib/i18n';
+import { Button } from '@/components/ui/button';
+import { attachDialog, trapTab } from '@/lib/use-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 // Prose files get a direction per line; everything else is code and reads left to right.
 const PROSE_LANGS = new Set(['text', 'markdown']);
@@ -42,6 +45,16 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
   const viewRef = useRef<import('@codemirror/view').EditorView | null>(null);
   const [saving, setSaving] = useState(false);
   const [initialRawUrl] = useState(rawUrl); // freeze at mount - later editorRawUrl churn must not rebuild the editor and drop edits
+  // Unsaved edits: closing asks first, as the full-page editor does
+  // (field report 2026-12-04: X on a .json file dropped the edit silently).
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const saveRef = useRef<() => void>(() => {});
+
+  const requestClose = () => {
+    if (dirty) setConfirmClose(true);
+    else onClose();
+  };
 
   // Keep keystrokes typed in the editor from bubbling to the document-level
   // shortcut handler in files.tsx (which otherwise treats them as list
@@ -49,10 +62,37 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    const stop = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      // A modal dialog: Tab cycles inside the overlay. (A native listener,
+      // because this one stops every key before React's root sees it.)
+      // CodeMirror's basic setup leaves Tab alone, so this never steals an indent.
+      if (!e.defaultPrevented && trapTab(e, el)) return;
+      // Cmd/Ctrl+S saves a version instead of opening the browser's
+      // "Save page" dialog, wherever focus is inside the overlay.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveRef.current();
+      }
+    };
     el.addEventListener('keydown', stop);
-    return () => el.removeEventListener('keydown', stop);
+    // Focus moves in, the viewer behind goes inert, and focus returns to the
+    // viewer's Edit button when the overlay closes. No Escape: an unsaved
+    // edit closes only through the close button and its confirm.
+    const detach = attachDialog(el);
+    return () => { el.removeEventListener('keydown', stop); detach(); };
   }, []);
+
+  // Closing or reloading the tab: the browser's own prompt (its wording is fixed).
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +104,13 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
         const { oneDark } = await import('@codemirror/theme-one-dark');
         const langExt = await loadLanguage(langFromExtension(file.name));
         if (cancelled || !containerRef.current) return;
-        const extensions = [basicSetup, oneDark, EditorView.lineWrapping];
+        let initialDoc: import('@codemirror/state').Text | null = null;
+        const extensions = [
+          basicSetup, oneDark, EditorView.lineWrapping,
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged && initialDoc) setDirty(!u.state.doc.eq(initialDoc));
+          }),
+        ];
         if (langExt) extensions.push(langExt);
         const lang = langFromExtension(file.name);
         if (PROSE_LANGS.has(lang)) extensions.push(EditorView.perLineTextDirection.of(true));
@@ -74,6 +120,9 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
           extensions,
           parent: containerRef.current,
         });
+        initialDoc = viewRef.current.state.doc;
+        // The dialog opened on its first control; the text is where work starts.
+        if (rootRef.current?.contains(document.activeElement) || document.activeElement === document.body) viewRef.current.focus();
       } catch {
         toast.error(t('common.error.editorUnavailable'), t('common.error.couldNotOpenTheTextEditor'));
         onClose();
@@ -109,6 +158,7 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
       const putData = await put.json() as { ok: boolean; error?: string };
       if (!put.ok || !putData.ok) { toast.error(t('common.error.saveFailed'), putData.error ?? t('common.error.failedToSave')); setSaving(false); return; }
       toast.success(t('common.feedback.saved'), t('common.feedback.fileSavedAsNewVersion'));
+      setDirty(false);
       onSaved();
       onClose();
     } catch (err) {
@@ -117,8 +167,10 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
     }
   };
 
+  useEffect(() => { saveRef.current = () => { void save(); }; });
+
   return (
-    <div ref={rootRef} className="fixed inset-0 z-[1000] bg-background flex flex-col animate-slide-up">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={file.name} tabIndex={-1} className="fixed inset-0 z-[1000] bg-background flex flex-col animate-slide-up outline-none">
       <div className="flex items-center justify-between px-4 py-2.5 border-b shrink-0">
         <div className="flex items-center gap-2 text-sm font-semibold truncate">{file.name}</div>
         <div className="flex items-center gap-1">
@@ -126,12 +178,27 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
             className="h-7 px-2.5 rounded-md border flex items-center gap-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">
             <Save className="size-3" /> {saving ? tr('common.status.saving') : tr('common.action.saveVersion')}
           </button>
-          <button onClick={onClose} className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={tr('common.close')}>
+          {dirty && <span className="text-xs text-muted-foreground me-1" data-testid="overlay-unsaved">{tr('editor.status.unsavedChanges')}</span>}
+          <button onClick={requestClose} className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={tr('common.close')} aria-label={tr('common.close')}>
             <X className="size-4 text-muted-foreground" />
           </button>
         </div>
       </div>
       <div ref={containerRef} className="flex-1 min-h-0 overflow-auto [&_.cm-editor]:h-full" />
+
+      {/* The overlay sits at z-1000, above the dialog layer's default 400. */}
+      <Dialog open={confirmClose} onOpenChange={(open) => { if (!open) setConfirmClose(false); }}>
+        <DialogContent showCloseButton={false} className="z-[1001]" data-testid="overlay-leave-dialog">
+          <DialogHeader>
+            <DialogTitle>{tr('common.heading.areYouSure')}</DialogTitle>
+            <DialogDescription>{tr('editor.description.youHaveUnsavedChangesTheyWillBeLost')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" autoFocus onClick={() => setConfirmClose(false)}>{tr('editor.action.keepEditing')}</Button>
+            <Button variant="destructive" onClick={() => { setConfirmClose(false); onClose(); }}>{tr('editor.action.discardChanges')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

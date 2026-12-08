@@ -1,16 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { IntegrationLayout } from '@/components/integrations/integration-layout';
-import { api, apiErrorMessage } from '@/api/client';
+import { api, apiErrorMessage, ApiError } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { getIntegration } from '@/lib/integrations';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
-import { Folder, Loader2, X, CloudDownload } from 'lucide-react';
+import { Folder, Loader2, X, CloudDownload, RotateCw } from 'lucide-react';
 import { timeAgo, humanSize } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/lib/i18n';
@@ -21,6 +21,11 @@ const meta = getIntegration('remote-download')!;
 const POLL_MS = 3_000;
 const ACTIVE = new Set(['queued', 'downloading', 'finalizing']);
 
+/** The links in the box: one per line (spaces also split; commas are legal inside a URL), each once. */
+export function parseLinks(text: string): string[] {
+  return [...new Set(text.split(/\s+/).map((l) => l.trim()).filter(Boolean))];
+}
+
 interface Job {
   id: string;
   url: string;
@@ -28,6 +33,7 @@ interface Job {
   status: 'queued' | 'downloading' | 'finalizing' | 'done' | 'error' | 'cancelled';
   bytes_total: number | null;
   bytes_done: number;
+  folder_id?: string | null;
   error_code: string | null;
   file_id: string | null;
   created_at: number;
@@ -62,7 +68,8 @@ export default function RemoteDownloadPage() {
   const t = useT();
   const workspaceId = useWorkspace((s) => s.activeId);
   const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [url, setUrl] = useState('');
+  const [text, setText] = useState('');
+  const [retrying, setRetrying] = useState<Set<string>>(new Set());
   const [folder, setFolder] = useState<{ id: string | null; name: string }>({ id: null, name: '' });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -80,29 +87,86 @@ export default function RemoteDownloadPage() {
   useEffect(() => { load(); }, [load]);
 
   const hasActive = (jobs ?? []).some((j) => ACTIVE.has(j.status));
+  const failedJobs = (jobs ?? []).filter((j) => j.status === 'error');
   useEffect(() => {
     if (!hasActive) return;
     const id = setInterval(load, POLL_MS);
     return () => clearInterval(id);
   }, [hasActive, load]);
 
+  const links = parseLinks(text);
+
+  function start(url: string, folderId: string | null) {
+    return api<{ ok: boolean; job: Job }>('/api/remote-downloads', {
+      method: 'POST',
+      body: JSON.stringify({ url, workspace_id: workspaceId, folder_id: folderId }),
+    }).then((d) => d.job);
+  }
+
+  // One request per link, in order: each one is checked by the server before
+  // it is queued. A limit (429) stops the rest, which stay in the box with the
+  // links that failed, so nothing typed is lost.
   async function submit() {
-    if (!workspaceId || !url.trim() || submitting) return;
+    if (!workspaceId || links.length === 0 || submitting) return;
     setSubmitting(true);
-    try {
-      const data = await api<{ ok: boolean; job: Job }>('/api/remote-downloads', {
-        method: 'POST',
-        body: JSON.stringify({ url: url.trim(), workspace_id: workspaceId, folder_id: folder.id }),
-      });
-      setJobs((prev) => [data.job, ...(prev ?? [])]);
-      setUrl('');
-      useRemoteDownloads.getState().refresh();
-      toast.success(t('common.feedback.downloadStarted'), t('integrations-remote-download.feedback.dosyaIsFetchingTheFileForYouYouCanClose'));
-    } catch (err) {
-      toast.error(t('integrations-remote-download.error.couldNotStartDownload'), apiErrorMessage(err));
-    } finally {
-      setSubmitting(false);
+    const started: Job[] = [];
+    const left: string[] = [];
+    let firstError: unknown = null;
+    for (let i = 0; i < links.length; i++) {
+      try {
+        started.push(await start(links[i], folder.id));
+      } catch (err) {
+        firstError ??= err;
+        if (err instanceof ApiError && err.status === 429) {
+          left.push(...links.slice(i));
+          break;
+        }
+        left.push(links[i]);
+      }
     }
+    if (started.length) {
+      setJobs((prev) => [...started.reverse(), ...(prev ?? [])]);
+      useRemoteDownloads.getState().refresh();
+    }
+    setText(left.join('\n'));
+    if (left.length === 0) {
+      toast.success(
+        started.length === 1 ? t('common.feedback.downloadStarted') : t('integrations-remote-download.feedback.countDownloadsStarted', { count: started.length }),
+        t('integrations-remote-download.feedback.dosyaIsFetchingTheFileForYouYouCanClose'),
+      );
+    } else if (links.length === 1) {
+      toast.error(t('integrations-remote-download.error.couldNotStartDownload'), apiErrorMessage(firstError));
+    } else {
+      toast.error(
+        t('integrations-remote-download.error.failedOfTotalCouldNotStart', { failed: left.length, total: links.length }),
+        apiErrorMessage(firstError),
+      );
+    }
+    setSubmitting(false);
+  }
+
+  // A retry is a new job for the same link and folder; the failed row goes.
+  async function retry(failed: Job[]) {
+    if (!workspaceId || failed.length === 0) return;
+    setRetrying((prev) => new Set([...prev, ...failed.map((j) => j.id)]));
+    let firstError: unknown = null;
+    for (const job of failed) {
+      try {
+        await start(job.url, job.folder_id ?? null);
+        await api(`/api/remote-downloads/${job.id}?workspace_id=${workspaceId}`, { method: 'DELETE' }).catch(() => {});
+      } catch (err) {
+        firstError ??= err;
+        if (err instanceof ApiError && err.status === 429) break;
+      }
+    }
+    setRetrying((prev) => {
+      const next = new Set(prev);
+      for (const j of failed) next.delete(j.id);
+      return next;
+    });
+    await load();
+    useRemoteDownloads.getState().refresh();
+    if (firstError) toast.error(t('integrations-remote-download.error.couldNotStartDownload'), apiErrorMessage(firstError));
   }
 
   async function removeJob(job: Job) {
@@ -123,19 +187,27 @@ export default function RemoteDownloadPage() {
           {/* TODO(catalog): the source has a plain space in "Google Drive"; the shipped copy had a non-breaking one. */}
           {t('integrations-remote-download.description.pasteADirectHttpsLinkToAFileDosyaDownloadsIt').replace('Google Drive', 'Google\u00a0Drive')}
         </p>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            placeholder="https://example.com/big-file.zip"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
-          />
+        <Textarea
+          aria-label={t('editor.tooltip.link')}
+          aria-describedby="remote-download-hint"
+          placeholder={'https://example.com/big-file.zip\nhttps://example.com/another-file.iso'}
+          value={text}
+          rows={2}
+          className="max-h-60 font-mono text-[13px]"
+          onChange={(e) => setText(e.target.value)}
+          // Enter adds a line for the next link; Cmd/Ctrl+Enter starts them.
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
+        />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <p id="remote-download-hint" className="text-xs text-muted-foreground sm:me-auto">
+            {t('integrations-remote-download.description.oneLinkPerLine')}
+          </p>
           <Button variant="outline" onClick={() => setPickerOpen(true)}>
             <Folder className="size-4" /> {folder.id ? folder.name : t('common.label.home')}
           </Button>
-          <Button onClick={submit} disabled={!url.trim() || submitting}>
+          <Button onClick={submit} disabled={links.length === 0 || submitting}>
             {submitting ? <Loader2 className="size-4 animate-spin" /> : <CloudDownload className="size-4" />}
-            {t('integrations-remote-download.action.fetchFile')}
+            {links.length > 1 ? t('integrations-remote-download.action.fetchCountFiles', { count: links.length }) : t('integrations-remote-download.action.fetchFile')}
           </Button>
         </div>
       </Card>
@@ -153,6 +225,14 @@ export default function RemoteDownloadPage() {
           </p>
         </Card>
       ) : (
+        <>
+        {failedJobs.length > 1 && (
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => retry(failedJobs)} disabled={failedJobs.every((j) => retrying.has(j.id))}>
+              <RotateCw className="size-3.5" /> {t('common.tooltip.retryAllFailed')}
+            </Button>
+          </div>
+        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -187,9 +267,16 @@ export default function RemoteDownloadPage() {
                     ) : null}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{timeAgo(job.created_at)}</TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap text-end">
+                    {job.status === 'error' && (
+                      <Button variant="ghost" size="icon-xs" onClick={() => retry([job])} disabled={retrying.has(job.id)}
+                        title={t('common.retry')} aria-label={t('common.retry')}>
+                        {retrying.has(job.id) ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
+                      </Button>
+                    )}
                     <Button variant="ghost" size="icon-xs" onClick={() => removeJob(job)}
-                      title={ACTIVE.has(job.status) ? t('integrations-remote-download.action.cancelDownload') : t('common.action.removeFromList')}>
+                      title={ACTIVE.has(job.status) ? t('integrations-remote-download.action.cancelDownload') : t('common.action.removeFromList')}
+                      aria-label={ACTIVE.has(job.status) ? t('integrations-remote-download.action.cancelDownload') : t('common.action.removeFromList')}>
                       <X className="size-3.5" />
                     </Button>
                   </TableCell>
@@ -198,6 +285,7 @@ export default function RemoteDownloadPage() {
             })}
           </TableBody>
         </Table>
+        </>
       )}
 
       {pickerOpen && workspaceId && (

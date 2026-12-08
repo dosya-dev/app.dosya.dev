@@ -75,7 +75,7 @@ export default function FamilyJoinPage() {
     case 'accepted':
       body = (
         <>
-          <CheckCircle2 className="size-8 text-primary" />
+          <CheckCircle2 className="size-8 text-primary-text" />
           <h1 className="text-xl font-semibold">{t('family-join.heading.youAreNowOnTheStateplannamePlan', { statePlanName: state.planName })}</h1>
           <p className="text-sm text-muted-foreground">{t('family-join.description.yourFilesStayYoursYouCanSeeTheSharedPoolAnd')}</p>
           <Link to="/billing" className={cn(buttonVariants(), 'h-10')}>{t('family-join.action.openBilling')}</Link>

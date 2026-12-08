@@ -46,6 +46,43 @@ describe('libraryQueryKey', () => {
   });
 });
 
+// Album (Task 8): the archive view and the timeline filters ride on the same
+// request, and an album's items come from its own route in the same shape.
+describe('library request options (archived, filter, albumId)', () => {
+  const base = { workspaceId: 'ws_1', kind: 'photos' as const, sort: 'taken_desc' as const, q: '' };
+  it('adds archived and filter to the library path only when set', () => {
+    const url = new URL(libraryRequestPath({ ...base, archived: 'only', filter: 'favourites' }, null, 0), 'http://x');
+    expect(url.pathname).toBe('/api/library');
+    expect(url.searchParams.get('archived')).toBe('only');
+    expect(url.searchParams.get('filter')).toBe('favourites');
+    const plain = new URL(libraryRequestPath(base, null, 0), 'http://x');
+    expect(plain.searchParams.has('archived')).toBe(false);
+    expect(plain.searchParams.has('filter')).toBe(false);
+  });
+  it('reads an album from GET /api/albums/:id/items with cursor, sort, limit and tz offset', () => {
+    const url = new URL(libraryRequestPath({ ...base, albumId: 'alb_1' }, 'cur', 60), 'http://x');
+    expect(url.pathname).toBe('/api/albums/alb_1/items');
+    expect(url.searchParams.get('workspace_id')).toBe('ws_1');
+    expect(url.searchParams.get('cursor')).toBe('cur');
+    expect(url.searchParams.get('sort')).toBe('taken_desc');
+    expect(url.searchParams.get('limit')).toBe(String(LIBRARY_PAGE_SIZE));
+    expect(url.searchParams.get('tz_offset')).toBe('60');
+    expect(url.searchParams.has('kind')).toBe(false);
+  });
+  it('keys each option apart and keeps the plain key unchanged', () => {
+    expect(libraryQueryKey(base)).toEqual(['library', 'ws_1', 'photos', 'taken_desc', '']);
+    const keys = [
+      libraryQueryKey({ ...base, archived: 'only' }),
+      libraryQueryKey({ ...base, archived: 'exclude' }),
+      libraryQueryKey({ ...base, filter: 'live' }),
+      libraryQueryKey({ ...base, albumId: 'alb_1' }),
+      libraryQueryKey({ ...base, albumId: 'alb_2' }),
+    ];
+    expect(new Set(keys.map((k) => JSON.stringify(k))).size).toBe(keys.length);
+    for (const k of keys) expect(k.slice(0, 3)).toEqual(['library', 'ws_1', 'photos']);
+  });
+});
+
 describe('mergeLibraryPages', () => {
   const page1: LibraryPage = {
     ok: true, total: 5, counts: { '2024-07': 2, '2024-06': 3 },
@@ -62,7 +99,7 @@ describe('mergeLibraryPages', () => {
   };
 
   it('returns an empty library for no pages', () => {
-    expect(mergeLibraryPages([])).toEqual({ months: [], files: [], total: 0, loaded: 0, hasMore: false, canLock: false, canHide: false });
+    expect(mergeLibraryPages([])).toEqual({ months: [], files: [], total: 0, loaded: 0, hasMore: false, canLock: false, canHide: false, counts: {} });
   });
 
   it('continues a month across pages instead of repeating it, keeping the first-page counts', () => {
@@ -76,6 +113,7 @@ describe('mergeLibraryPages', () => {
     expect(lib.loaded).toBe(5);
     expect(lib.hasMore).toBe(false);
     expect(lib.canLock).toBe(true);
+    expect(lib.counts).toEqual(page1.counts);
   });
 
   it('keeps server count on a partially loaded month while files.length reflects what is loaded', () => {

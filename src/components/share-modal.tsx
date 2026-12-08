@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { api, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -187,6 +187,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
   const [error, setError] = useState('');
   const [resultUrl, setResultUrl] = useState('');
   const emailRef = useRef<HTMLInputElement>(null);
+  const fid = useId();
   const expiryItems = EXPIRY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }));
 
   // What a link for this folder will NOT include. Fetched when the modal opens
@@ -524,7 +525,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         {/* Email tab */}
         {tab === 'email' && (
           <div>
-            <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('common.label.recipients')}</Label>
+            <Label htmlFor={`${fid}-recipients`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('common.label.recipients')}</Label>
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- click-to-focus wrapper; the input inside is the real control */}
             <div
               className="flex flex-wrap gap-1 min-h-9 border rounded-md px-2 py-1.5 cursor-text focus-within:ring-1 focus-within:ring-ring"
               onClick={() => emailRef.current?.focus()}
@@ -532,13 +534,14 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
               {emails.map((e, i) => (
                 <span key={i} className="inline-flex items-center gap-1 bg-muted rounded px-1.5 py-0.5 text-[11px] font-medium">
                   <bdi dir="ltr">{e}</bdi>
-                  <button onClick={() => removeEmail(i)} className="hover:text-destructive">
+                  <button type="button" onClick={() => removeEmail(i)} aria-label={t('common.accessibility.removeName', { name: e })} className="relative hover:text-destructive after:absolute after:-inset-[7px]">
                     <X className="size-2.5" />
                   </button>
                 </span>
               ))}
               <input
                 ref={emailRef}
+                id={`${fid}-recipients`}
                 type="email"
                 dir="ltr"
                 value={emailInput}
@@ -579,9 +582,9 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         {/* Expiry */}
         {!resultUrl && (
           <div>
-            <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('sharing.label.expiresIn')}</Label>
+            <Label id={`${fid}-expiry`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('sharing.label.expiresIn')}</Label>
             <Select value={expiry} onValueChange={(value) => { userPickedExpiryRef.current = true; setExpiry(value ?? 'never'); }} items={expiryItems}>
-              <SelectTrigger className="w-full h-9 border rounded-md px-2.5 text-xs bg-background">
+              <SelectTrigger aria-labelledby={`${fid}-expiry`} className="w-full h-9 border rounded-md px-2.5 text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -598,6 +601,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
             </Select>
             {expiry === 'custom' && (
               <Input
+                aria-labelledby={`${fid}-expiry`}
                 type="datetime-local"
                 value={customExpiry}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCustomExpiry(e.target.value)}
@@ -621,6 +625,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         {!resultUrl && (
           <div>
             <button
+              type="button"
+              aria-expanded={showAdvanced}
               className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
               onClick={() => setShowAdvanced(!showAdvanced)}
             >
@@ -630,10 +636,11 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
             {showAdvanced && (
               <div className="mt-2 space-y-3">
                 <div>
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">
+                  <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">
                     {t('common.label.passwordOptional')}
                   </Label>
                   <Input
+                    id={`${fid}-password`}
                     type="password"
                     value={password}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
@@ -673,10 +680,12 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                   </span>
                 </label>
                 <div>
-                  <Label className="text-xs font-medium text-muted-foreground mb-1 block">
+                  <Label htmlFor={`${fid}-max-downloads`} className="text-xs font-medium text-muted-foreground mb-1 block">
                     {t('files.label.downloadLimitOptional')}
                   </Label>
                   <Input
+                    id={`${fid}-max-downloads`}
+                    aria-describedby={`${fid}-max-downloads-hint`}
                     type="number"
                     min={1}
                     value={maxDownloads}
@@ -685,7 +694,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     className="h-8 text-xs"
                     data-testid="share-max-downloads"
                   />
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p id={`${fid}-max-downloads-hint`} className="text-[11px] text-muted-foreground mt-1">
                     {t('files.description.theLinkStopsServingTheIsfolderSelectTrueFolderOtherIsbundle', { isFolder: String(isFolder), isBundle: String(isBundle) })}
                   </p>
                 </div>
@@ -694,10 +703,12 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     file; a share by email also puts the message in the email. */}
                 <div>
                   <Label className="text-xs font-medium text-muted-foreground mb-1 flex items-center justify-between">
-                    <span>{t('common.label.titleOptional')}</span>
-                    <span className="font-normal tabular-nums" data-testid="share-title-count">{title.trim().length}/{SHARE_TITLE_MAX}</span>
+                    <span id={`${fid}-title-label`}>{t('common.label.titleOptional')}</span>
+                    <span id={`${fid}-title-count`} className="font-normal tabular-nums" data-testid="share-title-count">{title.trim().length}/{SHARE_TITLE_MAX}</span>
                   </Label>
                   <Input
+                    aria-labelledby={`${fid}-title-label`}
+                    aria-describedby={`${fid}-title-count`}
                     value={title}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)}
                     placeholder={t('sharing.placeholder.shareLinkTitle')}
@@ -708,10 +719,12 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                 </div>
                 <div>
                   <Label className="text-xs font-medium text-muted-foreground mb-1 flex items-center justify-between">
-                    <span>{t('common.label.messageOptional')}</span>
-                    <span className="font-normal tabular-nums" data-testid="share-message-count">{message.trim().length}/{SHARE_MESSAGE_MAX}</span>
+                    <span id={`${fid}-message-label`}>{t('common.label.messageOptional')}</span>
+                    <span id={`${fid}-message-count`} className="font-normal tabular-nums" data-testid="share-message-count">{message.trim().length}/{SHARE_MESSAGE_MAX}</span>
                   </Label>
                   <Textarea
+                    aria-labelledby={`${fid}-message-label`}
+                    aria-describedby={`${fid}-message-count ${fid}-message-hint`}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder={t('sharing.placeholder.addAMessageForTheRecipient')}
@@ -719,7 +732,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     className="w-full h-14 min-h-14 rounded-md px-2.5 py-2 text-xs bg-background resize-y"
                     data-testid="share-message"
                   />
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p id={`${fid}-message-hint`} className="text-[11px] text-muted-foreground mt-1">
                     {tab === 'email' ? t('shared.description.shownToTheRecipientOnTheSharePageLowercase') : t('shared.description.shownToTheRecipientOnTheSharePage')}
                   </p>
                 </div>
@@ -737,7 +750,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
             <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('sharing.label.shareLinkCreated')}</Label>
             <div className="flex items-center gap-2 bg-muted/50 border rounded-md px-3 py-2">
               <span dir="ltr" className="flex-1 text-[11px] font-mono text-muted-foreground truncate">{resultUrl}</span>
-              <button onClick={handleCopyUrl} className="text-xs font-semibold text-green-600 hover:text-green-700 shrink-0">
+              <button type="button" onClick={handleCopyUrl} aria-label={t('common.action.copyLink')} className="text-xs font-semibold text-(--brand-text) hover:underline shrink-0">
                 <Copy className="size-3.5" />
               </button>
             </div>
@@ -746,7 +759,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
 
         {/* Error */}
         {error && (
-          <div dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
+          <div role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
             {error}
           </div>
         )}

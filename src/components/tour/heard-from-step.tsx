@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { api } from '@/api/client';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import type { MessageKey } from '@/i18n/keys';
 
 /**
@@ -42,22 +42,37 @@ const LABELS: Record<HeardFrom, MessageKey> = {
 
 const DETAIL_MAX = 200;
 
-const isHeardFrom = (v: unknown): v is HeardFrom => (HEARD_FROM as readonly unknown[]).includes(v);
+interface HeardFromStepProps {
+  /**
+   * 'tour' is the welcome tour's block: label, "optional" line, roomy buttons.
+   * 'strip' is the dashboard prompt: one compact line that wraps.
+   */
+  variant?: 'tour' | 'strip';
+  /**
+   * Called once an answer is saved: a pick of anything but "Other", or the
+   * "Other" text. A bare "Other" pick is saved too but does not count here,
+   * so the strip stays open for the text box.
+   */
+  onAnswered?: () => void;
+}
 
 /**
- * "Where did you hear about dosya?" on the tour's first page.
+ * "Where did you hear about dosya?" as one-tap buttons.
  *
- * Optional in every sense: nothing is pre-selected, Next and Skip ignore it,
- * and a failed save says nothing - the tour must never stall on a survey.
- * A dropdown with "Choose one" showing until a pick; picking saves, and a
- * later pick replaces the answer. "Other" opens a short text box whose text
- * is saved on Save or Enter.
+ * Buttons, not a dropdown (12-07): a dropdown costs two clicks and hides the
+ * choices, and about 3 in 4 people who saw it never answered.
+ *
+ * Optional in every sense: nothing is pre-selected, the tour's Next and Skip
+ * ignore it, and a failed save says nothing - the tour must never stall on a
+ * survey. A later pick replaces the answer. "Other" opens a short text box
+ * whose text is saved on Save or Enter.
  */
-export function HeardFromStep() {
+export function HeardFromStep({ variant = 'tour', onAnswered }: HeardFromStepProps = {}) {
   const t = useT();
   const [picked, setPicked] = useState<HeardFrom | null>(null);
   const [detail, setDetail] = useState('');
   const [saved, setSaved] = useState(false);
+  const strip = variant === 'strip';
 
   const save = async (answer: HeardFrom, text?: string) => {
     setSaved(false);
@@ -69,6 +84,7 @@ export function HeardFromStep() {
         ),
       });
       setSaved(true);
+      if (answer !== 'other' || text) onAnswered?.();
     } catch { /* optional question: a lost answer is not worth an error */ }
   };
 
@@ -82,55 +98,60 @@ export function HeardFromStep() {
     if (text) void save('other', text);
   };
 
+  const labelId = strip ? 'heard-from-strip-label' : 'heard-from-label';
+
   return (
-    <div data-testid="heard-from">
-      <p className="text-sm font-medium mb-1" id="heard-from-label">{t('welcome.label.whereDidYouHearAboutDosya')}</p>
-      <p className="text-xs text-muted-foreground mb-3">{t('welcome.description.heardFromOptional')}</p>
-      <Select
-        value={picked}
-        onValueChange={(v) => { if (isHeardFrom(v)) pick(v); }}
-        items={HEARD_FROM.map((id) => ({ value: id, label: t(LABELS[id]) }))}
-      >
-        <SelectTrigger
-          data-testid="heard-from-select"
-          aria-labelledby="heard-from-label"
-          className="w-full sm:w-72 h-9 rounded-lg px-3 text-sm bg-background"
-        >
-          <SelectValue placeholder={t('welcome.placeholder.heardFromChoose')} />
-        </SelectTrigger>
-        <SelectContent>
-          {HEARD_FROM.map((id) => (
-            <SelectItem key={id} value={id} data-testid={`heard-from-${id}`} className="text-sm">
-              {t(LABELS[id])}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+    <div data-testid="heard-from" className={strip ? 'flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0' : undefined}>
+      <p className={strip ? 'text-xs font-medium shrink-0' : 'text-sm font-medium mb-1'} id={labelId}>
+        {t('welcome.label.whereDidYouHearAboutDosya')}
+      </p>
+      {!strip && <p className="text-xs text-muted-foreground mb-3">{t('welcome.description.heardFromOptional')}</p>}
+      <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1.5 min-w-0">
+        {HEARD_FROM.map((id) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={`heard-from-${id}`}
+            aria-pressed={picked === id}
+            onClick={() => pick(id)}
+            className={cn(
+              'rounded-full border font-medium transition-colors',
+              strip ? 'h-7 px-2.5 text-xs' : 'h-8 px-3 text-xs',
+              picked === id
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted/50',
+            )}
+          >
+            {t(LABELS[id])}
+          </button>
+        ))}
+      </div>
       {picked === 'other' && (
         <form
-          className="mt-2 flex items-center gap-2 sm:w-72"
+          className={cn('flex items-center gap-2', strip ? 'w-full sm:w-72' : 'mt-2 sm:w-72')}
           onSubmit={(e) => { e.preventDefault(); saveDetail(); }}
         >
           <input
             data-testid="heard-from-detail"
             value={detail}
             maxLength={DETAIL_MAX}
+            autoFocus={strip}
             onChange={(e) => { setDetail(e.target.value); setSaved(false); }}
             placeholder={t('welcome.placeholder.heardFromWhere')}
             aria-label={t('welcome.placeholder.heardFromWhere')}
-            className="flex-1 h-9 px-3 rounded-lg border bg-background text-sm min-w-0"
+            className={cn('flex-1 px-3 rounded-lg border bg-background text-sm min-w-0', strip ? 'h-8' : 'h-9')}
           />
           <button
             type="submit"
             data-testid="heard-from-save"
             disabled={!detail.trim()}
-            className="h-9 px-3 rounded-lg border text-sm font-medium hover:bg-muted/50 disabled:opacity-50 shrink-0"
+            className={cn('px-3 rounded-lg border text-sm font-medium hover:bg-muted/50 disabled:opacity-50 shrink-0', strip ? 'h-8' : 'h-9')}
           >
             {t('common.save')}
           </button>
         </form>
       )}
-      <p className="mt-2 h-4 text-xs text-muted-foreground" role="status" aria-live="polite">
+      <p className={cn('text-xs text-muted-foreground', strip ? 'shrink-0' : 'mt-2 h-4')} role="status" aria-live="polite">
         {saved && (
           <span className="inline-flex items-center gap-1">
             <Check className="size-3" aria-hidden="true" /> {t('welcome.status.heardFromThanks')}

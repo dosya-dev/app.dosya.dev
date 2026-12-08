@@ -3,7 +3,7 @@ import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Shuffle, Repeat,
+  Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Repeat,
   Music, Volume2, VolumeX, Gauge, Timer, MicVocal, ListMusic,
 } from 'lucide-react';
 import { mmss, stripExt } from '@dosya-dev/audio-player';
@@ -16,6 +16,7 @@ import { useLyrics } from './use-lyrics';
 import { Waveform } from './waveform';
 import { QueuePanel } from './queue-panel';
 import { LyricsPanel } from './lyrics-panel';
+import { onTabListKeyDown } from '@/lib/tab-keys';
 import { useRegisterAnchorTarget, useAnchorMarkers, type AnchorTarget } from '@/components/comments/anchor-context';
 import { LOOP_OFF, nextLoopState, nextSpeed, SLEEP_OPTIONS, type LoopState } from './audio-modes';
 
@@ -152,12 +153,13 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
     if (el.paused) { void el.play(); setPlaying(true); } else { el.pause(); setPlaying(false); }
   };
 
+  const rootRef = useRef<HTMLDivElement>(null);
   useAudioKeys({
     toggle,
     seekBy: (d) => seek(position + d),
     nextTrack: goTrack,
     toggleMute: () => setMuted((m) => !m),
-  });
+  }, rootRef);
 
   // Only facts the file actually reported. A chip reading "0 kbps" would be
   // worse than no chip at all.
@@ -177,7 +179,9 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
   ].filter(Boolean) as string[];
 
   return (
-    <div className="flex w-full flex-1 flex-col self-stretch min-h-0">
+    <div ref={rootRef} className="flex w-full flex-1 flex-col self-stretch min-h-0">
+      {/* Music: there is no speech track to caption; lyrics have their own tab. */}
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={audioRef} src={rawUrl} preload="metadata" onError={() => setFailedUrl(rawUrl)} />
 
       <div className="flex flex-col px-8 pt-7 pb-6">
@@ -276,7 +280,7 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
             {armChips.map((c) => (
               <span
                 key={c}
-                className="whitespace-nowrap rounded-[calc(var(--radius)*0.42)] border border-primary/55 bg-primary/10 px-2 py-[3px] text-[10px] leading-none text-primary"
+                className="whitespace-nowrap rounded-[calc(var(--radius)*0.42)] border border-primary/55 bg-primary/10 px-2 py-[3px] text-[10px] leading-none text-primary-text"
               >
                 {c}
               </span>
@@ -286,9 +290,9 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
         </div>
 
         <div dir="ltr" className="mt-5 flex items-center justify-center gap-2">
-          <button className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10" title={t('common.accessibility.shuffleQueue')} aria-label={t('common.accessibility.shuffleQueue')}>
-            <Shuffle className="size-[17px]" />
-          </button>
+          {/* Shuffle and repeat used to sit here and did nothing when pressed;
+              the empty slots keep the transport row where it was. */}
+          <span aria-hidden="true" className="inline-flex size-9" />
           <button
             onClick={() => (position > 3 ? seek(0) : goTrack(-1))}
             disabled={activeIndex <= 0 && position <= 3}
@@ -323,9 +327,7 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
           >
             <SkipForward className="size-5" />
           </button>
-          <button className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10" title={t('common.accessibility.repeatQueue')} aria-label={t('common.accessibility.repeatQueue')}>
-            <Repeat className="size-[17px]" />
-          </button>
+          <span aria-hidden="true" className="inline-flex size-9" />
         </div>
 
         <div dir="ltr" className="mt-[18px] flex flex-wrap items-center gap-1.5 border-t pt-4">
@@ -333,7 +335,7 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
             onClick={() => setSpeed((s) => nextSpeed(s, 1) === s ? nextSpeed(s, -6) : nextSpeed(s, 1))}
             className={`inline-flex h-[30px] items-center gap-1.5 rounded-[calc(var(--radius)*0.5)] border px-2.5 text-xs hover:bg-foreground/10 ${
               speed !== 1
-                ? 'border-primary/45 bg-primary/10 text-primary'
+                ? 'border-primary/45 bg-primary/10 text-primary-text'
                 : 'border-transparent text-muted-foreground'
             }`}
             title={t('common.tooltip.playbackSpeed')}
@@ -350,7 +352,7 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
               aria-expanded={sleepOpen}
               className={`inline-flex h-[30px] items-center gap-1.5 rounded-[calc(var(--radius)*0.5)] border px-2.5 text-xs hover:bg-foreground/10 ${
                 sleepLabel
-                  ? 'border-primary/45 bg-primary/10 text-primary'
+                  ? 'border-primary/45 bg-primary/10 text-primary-text'
                   : 'border-transparent text-muted-foreground'
               }`}
               title={t('common.tooltip.stopPlayingAfterAWhile')}
@@ -384,7 +386,7 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
             onClick={() => setLoopState((s) => nextLoopState(s, position))}
             className={`inline-flex h-[30px] items-center gap-1.5 rounded-[calc(var(--radius)*0.5)] border px-2.5 text-xs hover:bg-foreground/10 ${
               loopState.stage > 0
-                ? 'border-primary/45 bg-primary/10 text-primary'
+                ? 'border-primary/45 bg-primary/10 text-primary-text'
                 : 'border-transparent text-muted-foreground'
             }`}
             title={
@@ -423,11 +425,16 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
 
       {(queue.length > 1 || lyrics) && (
         <div className="flex min-h-0 flex-1 flex-col border-t bg-background">
-          <div className="flex shrink-0 items-stretch gap-0.5 border-b ps-5 pe-3">
+          <div role="tablist" className="flex shrink-0 items-stretch gap-0.5 border-b ps-5 pe-3">
             {queue.length > 1 && (
               <button
+                type="button"
                 role="tab"
+                id="audio-tab-queue"
                 aria-selected={tab === 'queue'}
+                aria-controls="audio-tabpanel"
+                tabIndex={tab === 'queue' ? 0 : -1}
+                onKeyDown={onTabListKeyDown}
                 onClick={() => setTab('queue')}
                 className={`-mb-px inline-flex items-center gap-[7px] whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-[11px] text-[13px] font-semibold transition-colors ${
                   tab === 'queue'
@@ -445,8 +452,13 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
                 tab would promise something that will never arrive. */}
             {lyrics && (
               <button
+                type="button"
                 role="tab"
+                id="audio-tab-lyrics"
                 aria-selected={tab === 'lyrics'}
+                aria-controls="audio-tabpanel"
+                tabIndex={tab === 'lyrics' || queue.length <= 1 ? 0 : -1}
+                onKeyDown={onTabListKeyDown}
                 onClick={() => setTab('lyrics')}
                 className={`-mb-px inline-flex items-center gap-[7px] whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-[11px] text-[13px] font-semibold transition-colors ${
                   tab === 'lyrics'
@@ -459,7 +471,12 @@ export function AudioPlayer({ file, files, rawUrl, version, onNavigate }: Props)
             )}
           </div>
 
-          <div className="relative min-h-0 flex-1 overflow-y-auto">
+          <div
+            id="audio-tabpanel"
+            role="tabpanel"
+            aria-labelledby={tab === 'lyrics' && lyrics ? 'audio-tab-lyrics' : 'audio-tab-queue'}
+            className="relative min-h-0 flex-1 overflow-y-auto"
+          >
             {tab === 'lyrics' && lyrics ? (
               <LyricsPanel lines={lyrics.lines} synced={lyrics.synced} position={position} />
             ) : (

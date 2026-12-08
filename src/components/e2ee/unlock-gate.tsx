@@ -16,6 +16,10 @@ import { Lock, ShieldCheck, KeyRound, Copy, TriangleAlert, Trash2 } from 'lucide
 import { toast } from '@/lib/toast';
 import { api, apiErrorMessage, ApiError } from '@/api/client';
 import { useSession } from '@/stores/session';
+import { useNavigate } from 'react-router-dom';
+import { VaultIntro } from './vault-intro';
+import { useIntroSeen } from '@/lib/vault-intro-seen';
+import { useWorkspace } from '@/stores/workspace';
 
 /**
  * Gate shown whenever the encrypted workspaces aren't unlocked yet. Resolves
@@ -28,6 +32,9 @@ export function UnlockGate() {
   const hasIdentity = useE2ee((s) => s.hasIdentity);
   const error = useE2ee((s) => errorText(s, t));
   const checkIdentity = useE2ee((s) => s.checkIdentity);
+  const navigate = useNavigate();
+  const workspaceId = useWorkspace((s) => s.activeId);
+  const [introSeen, markIntroSeen] = useIntroSeen(workspaceId);
 
   useEffect(() => {
     checkIdentity();
@@ -35,10 +42,23 @@ export function UnlockGate() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // First visit to Vault in this workspace: explain it first, then go on to
+  // Setup (no Vault yet) or Unlock (the account already has one). Never while
+  // the identity check is still running or failed: those keep their cards.
+  if (hasIdentity !== null && !introSeen) {
+    return (
+      <VaultIntro
+        mode={hasIdentity ? 'unlock' : 'setup'}
+        onContinue={markIntroSeen}
+        onNotNow={() => navigate('/files')}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col items-center justify-center px-4 py-16">
       <div className="mb-6 flex flex-col items-center gap-2 text-center">
-        <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary-text">
           <Lock className="size-5" />
         </div>
         <h1 className="text-lg font-semibold">Vault</h1>
@@ -49,7 +69,7 @@ export function UnlockGate() {
           href="https://dosya.dev/vault/"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          className="text-xs font-medium text-primary-text underline underline-offset-2 hover:opacity-80"
         >
           {t('vault.action.whatIsVaultLearnMore')}
         </a>
@@ -128,7 +148,7 @@ export function SetupCard({ error }: { error: string | null }) {
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ShieldCheck className="size-4 text-primary" /> {t('vault.heading.setUpEncryption')}
+          <ShieldCheck className="size-4 text-primary-text" /> {t('vault.heading.setUpEncryption')}
         </CardTitle>
         <CardDescription>{t('vault.description.chooseAPassphraseToProtectYourVault')}</CardDescription>
       </CardHeader>
@@ -219,8 +239,8 @@ export function UnlockCard({ error }: { error: string | null }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             {mode === 'recovery'
-              ? <><KeyRound className="size-4 text-primary" /> {t('vault.heading.unlockWithRecoveryKey')}</>
-              : <><Lock className="size-4 text-primary" /> {t('vault.heading.unlockVault')}</>}
+              ? <><KeyRound className="size-4 text-primary-text" /> {t('vault.heading.unlockWithRecoveryKey')}</>
+              : <><Lock className="size-4 text-primary-text" /> {t('vault.heading.unlockVault')}</>}
           </CardTitle>
           <CardDescription>
             {mode === 'recovery'
@@ -502,7 +522,7 @@ export function RecoveryKeyDialog() {
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <KeyRound className="size-4 text-primary" /> {t('vault.heading.saveYourRecoveryKey')}
+            <KeyRound className="size-4 text-primary-text" /> {t('vault.heading.saveYourRecoveryKey')}
           </DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">
@@ -510,11 +530,11 @@ export function RecoveryKeyDialog() {
         </p>
         <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
           <code className="flex-1 break-all font-mono text-xs">{recoveryKeyHex}</code>
-          <Button type="button" variant="outline" size="icon-sm" onClick={handleCopy} title={t('vault.action.copyRecoveryKey')}>
+          <Button type="button" variant="outline" size="icon-sm" onClick={handleCopy} title={t('vault.action.copyRecoveryKey')} aria-label={t('vault.action.copyRecoveryKey')}>
             <Copy className="size-3.5" />
           </Button>
         </div>
-        {copied && <p className="text-[11px] text-green-600">{t('common.description.copiedToClipboard')}</p>}
+        {copied && <p className="text-[11px] text-(--brand-text)">{t('common.description.copiedToClipboard')}</p>}
         <DialogFooter>
           <Button type="button" className="w-full sm:w-auto" onClick={() => dismissRecoveryKey()}>
             {t('vault.action.iVeSavedIt')}

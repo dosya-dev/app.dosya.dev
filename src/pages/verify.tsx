@@ -1,9 +1,10 @@
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { clearPendingSignOut } from '@/lib/pending-sign-out';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
 import { API_BASE } from '@/api/client';
 import { PublicNav } from '@/components/public-nav';
@@ -25,6 +26,8 @@ export default function VerifyPage() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const turnstileRef = useRef<TurnstileHandle>(null);
+  const codeId = useId();
+  const errorId = useId();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,15 +117,20 @@ export default function VerifyPage() {
                 </p>
               </div>
 
-              {error && <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
-              {info && <div className="bg-green-500/10 border border-green-500/30 text-green-600 dark:text-green-400 text-sm rounded-lg px-4 py-2.5 mb-4">{info}</div>}
+              {error && <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
+              {info && <div role="status" className="bg-green-500/10 border border-green-500/30 text-(--tone-yes-ink) dark:text-green-400 text-sm rounded-lg px-4 py-2.5 mb-4">{info}</div>}
 
               <form onSubmit={submit} className="space-y-4">
+                <Label htmlFor={codeId} className="sr-only">{t('common.placeholder.6DigitCode')}</Label>
                 <Input
+                  id={codeId}
                   value={code}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="123456"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? errorId : undefined}
                   autoFocus
                   className="h-12 text-center text-2xl tracking-[10px] font-semibold"
                 />

@@ -119,8 +119,9 @@ async function typeInto(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   });
 }
 
-// Server text and user content the sweep helper would otherwise flag: plan names, card brands.
-const FROM_SERVER = /^(Free|Pro|Visa|Starter|Plus)$/;
+// Server text and user content the sweep helper would otherwise flag: plan names, card brands,
+// and the API-key fixture's folder name ("Archive" is also an album catalog string now).
+const FROM_SERVER = /^(Free|Pro|Visa|Starter|Plus|Archive)$/;
 const mine = (texts: string[]) => texts.filter((x) => !FROM_SERVER.test(x));
 
 // ── Billing page ────────────────────────────────────────────────────
@@ -720,7 +721,7 @@ async function showIn(locale: 'de' | 'fr' | 'cs' | 'nl' | 'sv' | 'tr', ui: React
   shown = await renderInLocale(<MemoryRouter>{ui}</MemoryRouter>, locale);
   for (let i = 0; i < 5; i++) await flush();
 }
-const couponLine = () => document.querySelector('p.text-green-600, p.text-red-600')?.textContent ?? '';
+const couponLine = () => document.querySelector('p.text-\\(--brand-text\\), p.text-destructive')?.textContent ?? '';
 async function applyAny(info: Record<string, unknown>) {
   validateCoupon.mockResolvedValue({ ok: true, code: 'SAVE', type: 'percent', value: 10, currency: null, duration: 'once', duration_in_months: null, intervals: null, ...info });
   const box = document.querySelector<HTMLInputElement>('input.h-8')!;

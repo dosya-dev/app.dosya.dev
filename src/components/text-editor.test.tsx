@@ -60,3 +60,81 @@ describe('TextEditorOverlay initial content fetch', () => {
     );
   });
 });
+
+describe('TextEditorOverlay unsaved changes', () => {
+  async function openWith(text: string, onClose: () => void) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => text }));
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(createElement(TextEditorOverlay, {
+        file: { id: 'f1', name: 'data.json', mime_type: 'application/json' },
+        rawUrl: 'https://api.example.test/api/files/f1/raw',
+        workspaceId: 'w1',
+        onClose,
+        onSaved: () => {},
+      }));
+      await flush();
+    });
+    // The editor mounts after the async load; let each step settle outside one long act().
+    for (let i = 0; i < 300 && !container!.querySelector('.cm-content'); i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    }
+    const { EditorView } = await import('@codemirror/view');
+    return EditorView.findFromDOM(container!.querySelector('.cm-editor') as HTMLElement)!;
+  }
+  const closeButton = () => container!.querySelector('button[title]') as HTMLButtonElement;
+  const leaveDialog = () => document.body.querySelector('[data-testid="overlay-leave-dialog"]');
+
+  it('closes straight away when nothing changed', async () => {
+    const onClose = vi.fn();
+    await openWith('{}', onClose);
+    await act(async () => { closeButton().click(); await flush(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('asks before discarding an edit, and Keep editing keeps it', async () => {
+    const onClose = vi.fn();
+    const view = await openWith('{}', onClose);
+    await act(async () => { view.dispatch({ changes: { from: 2, insert: '\n// note' } }); await flush(); });
+    await act(async () => { closeButton().click(); await flush(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(leaveDialog()).not.toBeNull();
+    expect(leaveDialog()!.textContent).toContain('Are you sure?');
+
+    const keep = [...leaveDialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Keep editing')!;
+    await act(async () => { keep.click(); await flush(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view.state.doc.toString()).toBe('{}\n// note');
+  });
+
+  it('Discard changes closes', async () => {
+    const onClose = vi.fn();
+    const view = await openWith('{}', onClose);
+    await act(async () => { view.dispatch({ changes: { from: 2, insert: 'x' } }); await flush(); });
+    await act(async () => { closeButton().click(); await flush(); });
+    const discard = [...leaveDialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Discard changes')!;
+    await act(async () => { discard.click(); await flush(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('typing back to the original text is not a change', async () => {
+    const onClose = vi.fn();
+    const view = await openWith('{}', onClose);
+    await act(async () => { view.dispatch({ changes: { from: 2, insert: 'x' } }); await flush(); });
+    await act(async () => { view.dispatch({ changes: { from: 2, to: 3 } }); await flush(); });
+    await act(async () => { closeButton().click(); await flush(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Cmd/Ctrl+S saves instead of opening the browser save dialog', async () => {
+    const view = await openWith('{}', () => {});
+    apiMock.mockClear();
+    const ev = new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true });
+    await act(async () => { view.contentDOM.dispatchEvent(ev); await flush(); });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(apiMock).toHaveBeenCalledWith('/api/upload/init', expect.anything());
+  });
+});

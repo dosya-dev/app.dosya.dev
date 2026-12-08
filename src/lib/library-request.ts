@@ -12,11 +12,30 @@
 import { formatDateWith, formatNumber } from '@/lib/format-locale';
 import { t } from '@/lib/i18n';
 import type { FileItem } from '@/lib/file-types';
+import { VIDEO_EXTS } from '@/lib/preview-formats.generated';
 
 export const LIBRARY_PAGE_SIZE = 60;
 export const LIBRARY_QUERY_ROOT = 'library';
 
 export type LibraryKind = 'photos' | 'videos' | 'documents';
+/**
+ * What a feed may ask GET /api/library for: the Files kinds, plus Album's
+ * `media` (photos and videos mixed, Live Photo twins left out). `media` has no
+ * words of its own: it borrows the photos copy (copyKind).
+ */
+export type LibraryFeedKind = LibraryKind | 'media';
+
+/** The kind whose words a feed uses: a mixed feed counts as photos. */
+export function copyKind(kind: LibraryFeedKind): LibraryKind {
+  return kind === 'media' ? 'photos' : kind;
+}
+
+/** A video row in a mixed feed (by type, else by extension). */
+export function isVideoItem(item: { name: string; mime_type?: string | null }): boolean {
+  if (item.mime_type) return item.mime_type.startsWith('video/');
+  const dot = item.name.lastIndexOf('.');
+  return dot >= 0 && VIDEO_EXTS.has(item.name.slice(dot + 1).toLowerCase());
+}
 export type LibrarySort = 'taken_desc' | 'taken_asc' | 'uploaded_desc';
 
 /** The sidebar's type filters that open the library; every other filter is the folder listing. */
@@ -69,8 +88,8 @@ export function sortOptionsFor(kind: LibraryKind): { value: LibrarySort; label: 
   ];
 }
 
-export function plural(kind: LibraryKind, n: number): string {
-  const c = KIND_COPY[kind];
+export function plural(kind: LibraryFeedKind, n: number): string {
+  const c = KIND_COPY[copyKind(kind)];
   return `${formatNumber(n)} ${n === 1 ? c.noun : c.nounPlural}`;
 }
 
@@ -102,17 +121,18 @@ export interface LibraryItem extends FileItem {
  * by the local offset for the ones that do not - exactly the behaviour that
  * shipped before the flag existed, and no worse.
  */
-export function takenIsWallClockOf(item: LibraryItem, kind: LibraryKind): boolean {
+export function takenIsWallClockOf(item: LibraryItem, kind: LibraryFeedKind): boolean {
   const flag = item.taken_is_wall_clock;
   // Coerced rather than returned as-is: the contract says a JSON boolean, and
   // a server that regressed to SQLite's 1/0 should still be read for what it
   // means instead of leaking a number into a boolean prop.
-  return flag === undefined || flag === null ? kind === 'photos' : !!flag;
+  if (flag !== undefined && flag !== null) return !!flag;
+  return kind === 'photos' || (kind === 'media' && !isVideoItem(item));
 }
 
 export interface LibraryPage {
   ok: boolean;
-  kind?: LibraryKind;
+  kind?: LibraryFeedKind;
   months: { key: string; label: string; files: LibraryItem[] }[];
   next_cursor: string | null;
   /** First page only. */
@@ -123,15 +143,32 @@ export interface LibraryPage {
   can_hide?: boolean;
 }
 
+/** Album's Archive: `exclude` is the timeline, `only` the Archive tab, `include` both. */
+export type LibraryArchived = 'include' | 'exclude' | 'only';
+/** Album's timeline chips. */
+export type LibraryFilter = 'favourites' | 'live' | 'screenshots';
+
 export interface LibraryView {
   workspaceId: string;
-  kind: LibraryKind;
+  kind: LibraryFeedKind;
   sort: LibrarySort;
   q: string;
+  /** Unset leaves the server default (archived photos stay in Files' own feeds). */
+  archived?: LibraryArchived;
+  filter?: LibraryFilter;
+  /** Set: the feed is this album's items (GET /api/albums/:id/items), same page shape. */
+  albumId?: string;
 }
 
+/**
+ * [root, workspaceId, kind, sort, q], plus one trailing object only when an
+ * Album option is set - so the Files feeds keep the key they always had, and
+ * index 2 stays the kind (useLibrary's placeholder rule reads it).
+ */
 export function libraryQueryKey(view: LibraryView) {
-  return [LIBRARY_QUERY_ROOT, view.workspaceId, view.kind, view.sort, view.q] as const;
+  const base = [LIBRARY_QUERY_ROOT, view.workspaceId, view.kind, view.sort, view.q] as const;
+  if (!view.archived && !view.filter && !view.albumId) return base;
+  return [...base, { archived: view.archived ?? null, filter: view.filter ?? null, albumId: view.albumId ?? null }] as const;
 }
 
 /**
@@ -147,6 +184,19 @@ export function libraryRequestPath(
   cursor: string | null,
   tzOffset: number = viewerTzOffset(),
 ): string {
+  if (view.albumId) {
+    // The album route's own listing: kind (photos and videos), search and
+    // filters are the album's, so only paging, sort and the zone go along.
+    const params = new URLSearchParams({
+      workspace_id: view.workspaceId,
+      limit: String(LIBRARY_PAGE_SIZE),
+      sort: view.sort,
+      tz_offset: String(tzOffset),
+    });
+    if (view.archived) params.set('archived', view.archived);
+    if (cursor) params.set('cursor', cursor);
+    return `/api/albums/${encodeURIComponent(view.albumId)}/items?${params}`;
+  }
   const params = new URLSearchParams({
     workspace_id: view.workspaceId,
     kind: view.kind,
@@ -157,6 +207,8 @@ export function libraryRequestPath(
     tz_offset: String(tzOffset),
   });
   if (view.q) params.set('q', view.q);
+  if (view.archived) params.set('archived', view.archived);
+  if (view.filter) params.set('filter', view.filter);
   if (cursor) params.set('cursor', cursor);
   return `/api/library?${params}`;
 }
@@ -164,6 +216,8 @@ export function libraryRequestPath(
 export interface MonthGroup {
   key: string;
   label: string;
+  /** A short badge before the label, such as a trip stop's number on its map. */
+  marker?: string;
   /** The month's full total from the server - right even while only part of the month is loaded. */
   count: number;
   files: LibraryItem[];
@@ -178,6 +232,8 @@ export interface Library {
   hasMore: boolean;
   canLock: boolean;
   canHide: boolean;
+  /** Every month of the whole feed (YYYY-MM -> items), from the first page - loaded or not. Album's year rail reads it. */
+  counts: Record<string, number>;
 }
 
 export function mergeLibraryPages(pages: LibraryPage[]): Library {
@@ -205,6 +261,7 @@ export function mergeLibraryPages(pages: LibraryPage[]): Library {
     hasMore: !!lastPage && lastPage.next_cursor != null,
     canLock: first?.can_lock ?? false,
     canHide: first?.can_hide ?? false,
+    counts,
   };
 }
 

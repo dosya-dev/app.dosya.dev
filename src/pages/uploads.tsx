@@ -151,6 +151,7 @@ export default function UploadsPage() {
               prop: React types do not carry it, and setAttribute works the same
               in every engine that supports folder picking. */}
           <input ref={folderInputRef} type="file" multiple hidden onChange={onFileChange} data-testid="upload-folder-input" />
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the drop zone's click is a mouse shortcut; Select files and Select folder inside are the keyboard controls */}
           <div
             className={`border-2 border-dashed rounded-xl bg-card p-12 text-center cursor-pointer transition-colors ${dragging ? 'border-green-500 bg-green-50/50 dark:bg-green-950/20' : 'border-border hover:border-muted-foreground/30'}`}
             onClick={() => fileInputRef.current?.click()}
@@ -226,7 +227,9 @@ export default function UploadsPage() {
                   .map((n) => (
                     <button
                       key={n}
-                      className={`w-8 h-8 rounded-lg border text-xs font-medium transition-colors ${concurrency === n ? 'border-green-500 bg-green-50 dark:bg-green-950/30' : 'hover:bg-muted/50'}`}
+                      type="button"
+                      aria-pressed={concurrency === n}
+                      className={`w-8 h-8 rounded-lg border text-xs font-medium transition-colors ${concurrency === n ? 'border-(--brand-text) bg-green-50 dark:bg-green-950/30' : 'hover:bg-muted/50'}`}
                       onClick={() => onConcurrencyChange(n)}
                     >{n}</button>
                   ))}
@@ -304,6 +307,7 @@ export function QueueStats({ queue }: { queue: UploadItem[] }) {
   return (
     <div className="pb-3 mb-1 border-b">
       <Progress
+        label={t('common.label.uploads')}
         value={summary.overallPct}
         className="**:data-[slot=progress-indicator]:bg-green-500 **:data-[slot=progress-indicator]:duration-300"
       />
@@ -325,14 +329,17 @@ function QueueTree({ queue }: { queue: UploadItem[] }) {
   const toggle = (f: UploadFolderNode<UploadItem>) =>
     setToggled((prev) => new Map(prev).set(f.path, !isOpen(f)));
 
+  // A flat list with levels, not a tree: the rows hold buttons (open,
+  // retry, view file), which a treeitem cannot, and Tab already reaches
+  // every one of them. Each folder's toggle carries aria-expanded.
   return (
-    <div role="tree" aria-label={t('upload.accessibility.uploadQueue')}>
+    <div role="list" aria-label={t('upload.accessibility.uploadQueue')}>
       {visibleRows(tree, isOpen).map(({ node, depth }) =>
         node.kind === 'folder' ? (
           <QueueFolderRow key={`d:${node.path}`} folder={node} depth={depth} open={isOpen(node)} onToggle={() => toggle(node)} />
         ) : (
           // A file sits under its folder's name, past where the chevron would be.
-          <div key={node.item.id} role="treeitem" style={{ paddingInlineStart: depth > 0 ? depth * INDENT + 22 : 0 }}>
+          <div key={node.item.id} role="listitem" aria-level={depth + 1} style={{ paddingInlineStart: depth > 0 ? depth * INDENT + 22 : 0 }}>
             <QueueRow item={node.item} />
           </div>
         ),
@@ -363,13 +370,12 @@ function QueueFolderRow({ folder, depth, open, onToggle }: {
   );
   return (
     <div
-      role="treeitem"
-      aria-expanded={open}
-      aria-label={folder.name}
+      role="listitem"
+      aria-level={depth + 1}
       className="flex items-center gap-2 py-2.5 border-b last:border-b-0"
       style={{ paddingInlineStart: depth * INDENT }}
     >
-      <button type="button" onClick={onToggle} className="flex items-center gap-2 flex-1 min-w-0 text-start">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 flex-1 min-w-0 text-start">
         <ChevronRight className={`size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ${open ? 'rotate-90' : 'rtl:rotate-180'}`} />
         <img src={folderIconSrc(folder.fileCount)} alt="" className="size-5 shrink-0" />
         <span className="flex-1 min-w-0">
@@ -381,6 +387,7 @@ function QueueFolderRow({ folder, depth, open, onToggle }: {
           </span>
           {!finished && (
             <Progress
+              label={folder.name}
               value={pct}
               className="mt-1.5 h-1 **:data-[slot=progress-indicator]:bg-(--bar-color) **:data-[slot=progress-indicator]:duration-300"
               style={{ '--bar-color': folder.errorCount > 0 && folder.activeCount === 0 ? '#ef4444' : '#22c55e' } as React.CSSProperties}
@@ -394,7 +401,7 @@ function QueueFolderRow({ folder, depth, open, onToggle }: {
         </Button>
       )}
       {finished && (
-        <div className="w-5 h-5 shrink-0 rounded-full bg-green-100 dark:bg-green-950 flex items-center justify-center"><Check className="size-3 text-green-600" /></div>
+        <div className="w-5 h-5 shrink-0 rounded-full bg-green-100 dark:bg-green-950 flex items-center justify-center"><Check className="size-3 text-(--brand-text)" /></div>
       )}
     </div>
   );
@@ -441,11 +448,11 @@ export const QueueRow = memo(function QueueRow({ item }: { item: UploadItem }) {
           })()}
           {item.status === 'complete' && (
             <span className="flex items-center gap-2 shrink-0">
-              <button onClick={openFile} className="text-[11px] font-medium text-green-600 hover:text-green-700 hover:underline">
+              <button type="button" onClick={openFile} className="text-[11px] font-medium text-(--brand-text) hover:underline">
                 {t('common.action.viewFile')}
               </button>
               <span className="text-[11px] text-muted-foreground/40">·</span>
-              <button onClick={openFolder} className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline">
+              <button type="button" onClick={openFolder} className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline">
                 {t('upload.action.goToLocation')}
               </button>
             </span>
@@ -459,6 +466,7 @@ export const QueueRow = memo(function QueueRow({ item }: { item: UploadItem }) {
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-muted-foreground">{humanSize(item.fileSize)}</span>
           <Progress
+            label={item.fileName}
             value={item.status === 'error' ? 0 : item.progress}
             className="flex-1 **:data-[slot=progress-indicator]:bg-(--bar-color) **:data-[slot=progress-indicator]:duration-300"
             style={{ '--bar-color': item.status === 'error' ? '#ef4444' : '#22c55e' } as React.CSSProperties}
@@ -466,15 +474,15 @@ export const QueueRow = memo(function QueueRow({ item }: { item: UploadItem }) {
           {item.status === 'uploading' && item.speedBps != null && item.speedBps > 0 && (
             <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">{t('common.label.bpsS', { bps: humanSize(item.speedBps) })}</span>
           )}
-          <span className={`text-[11px] font-medium min-w-7 text-end tabular-nums ${item.status === 'error' ? 'text-destructive' : item.status === 'complete' ? 'text-green-600' : 'text-muted-foreground'}`}>
+          <span className={`text-[11px] font-medium min-w-7 text-end tabular-nums ${item.status === 'error' ? 'text-destructive' : item.status === 'complete' ? 'text-(--brand-text)' : 'text-muted-foreground'}`}>
             {item.status === 'complete' ? t('common.label.done') : item.status === 'error' ? t('common.status.error') : item.status === 'uploading' ? `${item.progress}%` : '-'}
           </span>
         </div>
       </div>
       <div className="shrink-0">
-        {item.status === 'complete' && <div className="w-5 h-5 rounded-full bg-green-100 dark:bg-green-950 flex items-center justify-center"><Check className="size-3 text-green-600" /></div>}
+        {item.status === 'complete' && <div className="w-5 h-5 rounded-full bg-green-100 dark:bg-green-950 flex items-center justify-center"><Check className="size-3 text-(--brand-text)" /></div>}
         {item.status === 'error' && <div className="w-5 h-5 rounded-full bg-red-100 dark:bg-red-950 flex items-center justify-center"><AlertCircle className="size-3 text-red-500" /></div>}
-        {item.status === 'uploading' && <Loader2 className="size-5 text-green-600 animate-spin" />}
+        {item.status === 'uploading' && <Loader2 className="size-5 text-(--brand-text) animate-spin" />}
         {(item.status === 'queued' || item.status === 'interrupted' || item.status === 'canceled') && <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center"><div className="w-2 h-2 rounded-full bg-muted-foreground/30" /></div>}
       </div>
     </div>

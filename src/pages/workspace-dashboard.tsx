@@ -86,9 +86,7 @@ export default function WorkspaceDashboardPage() {
           <h1 className="text-xl font-bold tracking-tight">{t('common.heading.workspaceDashboard')}</h1>
           <p className="text-sm text-muted-foreground mt-1">{t('workspaces.description.yourStorageAcrossEveryWorkspaceYouOwn')}</p>
         </div>
-        <Link to="/billing">
-          <Button className="gap-2"><Plus className="size-4" /> {t('workspaces.action.getMoreStorage')}</Button>
-        </Link>
+        <Button className="gap-2" render={<Link to="/billing" />} nativeButton={false} role={undefined}><Plus className="size-4" /> {t('workspaces.action.getMoreStorage')}</Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
@@ -152,6 +150,7 @@ export default function WorkspaceDashboardPage() {
                       </div>
                       <div className="w-28 shrink-0">
                         <Progress
+                          label={ws.name}
                           value={Math.min(ws.share_pct, 100)}
                           className="**:data-[slot=progress-track]:bg-border **:data-[slot=progress-indicator]:bg-(--bar-color)"
                           style={{ '--bar-color': WS_SEGMENT_COLORS[i % WS_SEGMENT_COLORS.length] } as React.CSSProperties}
@@ -188,7 +187,7 @@ export default function WorkspaceDashboardPage() {
                       <div className="min-w-0 flex-1">
                         <span className="block text-xs truncate">{src.label}</span>
                         {timeline ? (
-                          <span className={timeline.tone === 'ending' ? 'block text-[11px] font-medium text-amber-600' : 'block text-[11px] text-muted-foreground'}>
+                          <span className={timeline.tone === 'ending' ? 'block text-[11px] font-medium text-warning' : 'block text-[11px] text-muted-foreground'}>
                             {licenseProviderLabel(provider)} · {timeline.text}
                           </span>
                         ) : null}

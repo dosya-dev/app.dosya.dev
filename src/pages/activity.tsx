@@ -1,5 +1,5 @@
 import { DATE_TIME_NUMERIC, formatDateWith } from '@/lib/format-locale';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiErrorMessage, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -203,13 +203,13 @@ export default function ActivityPage() {
           {/* Pagination */}
           {pagination && pagination.total_pages > 1 && (
             <div className="flex items-center justify-center gap-2 mt-6 pb-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button variant="outline" size="sm" aria-label={t('common.tooltip.previousPage')} disabled={page <= 1} onClick={() => setPage(page - 1)}>
                 <ChevronLeft className="size-4 rtl:-scale-x-100" />
               </Button>
               <span className="text-xs text-muted-foreground">
                 {t('common.label.pagePageOfPaginationtotalPages', { page, pageCount: pagination.total_pages })}
               </span>
-              <Button variant="outline" size="sm" disabled={page >= pagination.total_pages} onClick={() => setPage(page + 1)}>
+              <Button variant="outline" size="sm" aria-label={t('common.tooltip.nextPage')} disabled={page >= pagination.total_pages} onClick={() => setPage(page + 1)}>
                 <ChevronRight className="size-4 rtl:-scale-x-100" />
               </Button>
             </div>
@@ -285,7 +285,7 @@ function ActivityRow({ activity: a }: { activity: Activity }) {
             <span className="text-[11px] text-muted-foreground">{timeAgo(a.created_at)}</span>
 
             {failed && (
-              <Badge variant="outline" className="text-[9px] h-4 text-red-600 border-red-300">
+              <Badge variant="outline" className="text-[9px] h-4 text-destructive border-red-300">
                 {a.outcome}
               </Badge>
             )}
@@ -389,6 +389,10 @@ function FilterDropdown({ label, placeholder, options, selected, onChange }: {
     onChange(next);
   };
 
+  // The trigger shows the selection; the label above names the filter.
+  const labelId = useId();
+  const triggerId = useId();
+
   const displayText = selected.size === 0
     ? placeholder
     : selected.size === 1
@@ -397,9 +401,11 @@ function FilterDropdown({ label, placeholder, options, selected, onChange }: {
 
   return (
     <div>
-      <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{label}</label>
+      <label id={labelId} className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{label}</label>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
+          id={triggerId}
+          aria-labelledby={`${labelId} ${triggerId}`}
           className={`h-9 min-w-36 max-w-52 px-3 border rounded-lg text-xs flex items-center gap-2 hover:bg-muted/50 ${open ? 'bg-muted' : 'bg-background'} ${selected.size > 0 ? 'text-foreground font-medium' : 'text-muted-foreground'}`}
         >
           <span className="truncate flex-1 text-start">{displayText}</span>

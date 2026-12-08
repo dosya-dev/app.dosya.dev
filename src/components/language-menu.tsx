@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { LOCALES, LOCALE_LABELS, localeDir, type Locale } from '@/i18n/locales';
-import { useLocale } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
+import { Menu, openedByKeyboard, type MenuInitialFocus } from '@/components/ui/menu';
 
 /**
  * Language menu: the button shows the active language's code, the panel lists
@@ -16,7 +17,11 @@ export function LanguageMenu({
 }: { align?: 'start' | 'end'; variant?: 'compact' | 'field' } = {}) {
   const field = variant === 'field';
   const [open, setOpen] = useState(false);
+  // From the keyboard, focus lands on the current language; from the
+  // pointer, on the panel, so the arrows and typeahead still work.
+  const [initialFocus, setInitialFocus] = useState<MenuInitialFocus>('menu');
   const { locale, setLocale } = useLocale();
+  const t = useT();
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -50,7 +55,18 @@ export function LanguageMenu({
     <div ref={wrapRef} className={field ? 'relative inline-block max-w-full' : 'relative'}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={(e) => {
+          setInitialFocus(openedByKeyboard(e) ? 'checked' : 'menu');
+          setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          // The menu-button pattern: Down or Up opens the menu from the button.
+          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            setInitialFocus('checked');
+            setOpen(true);
+          }
+        }}
         className={
           field
             ? 'flex min-w-56 max-w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted transition-colors'
@@ -74,8 +90,10 @@ export function LanguageMenu({
       </button>
 
       {open && (
-        <div
-          role="menu"
+        <Menu
+          onClose={() => setOpen(false)}
+          initialFocus={initialFocus}
+          aria-label={t('appearance.label.language')}
           className={`absolute top-full z-50 mt-1 max-h-[min(70vh,30rem)] overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg ${
             align === 'end' ? 'end-0' : 'start-0'
           } ${field ? 'w-full' : 'w-52'}`}
@@ -88,19 +106,20 @@ export function LanguageMenu({
                 type="button"
                 role="menuitemradio"
                 aria-checked={active}
+                tabIndex={-1}
                 onClick={() => pick(id)}
-                className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm transition-colors hover:bg-muted ${
+                className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted ${
                   active ? 'font-medium' : ''
                 }`}
               >
                 {/* The name in its own language and script. Sized to its text, so an rtl
                     name lines up at the inline start with the others. */}
                 <span className="lang-name min-w-0 truncate" lang={id} dir={localeDir(id)}>{LOCALE_LABELS[id]}</span>
-                {active && <Check className="ms-auto size-3.5 shrink-0 text-primary" />}
+                {active && <Check className="ms-auto size-3.5 shrink-0 text-primary-text" />}
               </button>
             );
           })}
-        </div>
+        </Menu>
       )}
     </div>
   );

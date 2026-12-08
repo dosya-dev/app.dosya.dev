@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
  */
 export function SelectCheckbox(props: ComponentProps<typeof Checkbox>) {
   return (
-    <span className="contents" onClick={(e) => e.stopPropagation()}>
+    <span role="presentation" className="contents" onClick={(e) => e.stopPropagation()}>
       <Checkbox {...props} />
     </span>
   );

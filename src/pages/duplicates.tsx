@@ -86,6 +86,7 @@ export default function DuplicatesPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
+      <h1 className="sr-only">{t('common.heading.duplicates')}</h1>
       {/* Header: totals + scanning chip + actions */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="text-sm text-muted-foreground">

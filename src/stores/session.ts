@@ -24,6 +24,8 @@ export interface SessionUser {
   ui_theme?: string;
   ui_mode?: string;
   tour_completed?: boolean;
+  /** Whether "Where did you hear about dosya?" is answered. Older API builds omit it. */
+  heard_from_answered?: boolean;
   /** The effective (lapse-aware) plan, for the profile menu's chip. Older API builds omit it. */
   plan?: { id: string; name: string } | null;
   /** Family plan role (API 0401). Older API builds omit it. */
@@ -32,6 +34,12 @@ export interface SessionUser {
   features?: { support_chat: boolean; feedback?: boolean; office_online?: boolean };
   /** False for an Apple or Google sign-in account that never set a password. */
   has_password?: boolean;
+  /**
+   * The workspace "Auto-logout after inactivity" this session is bound by, in
+   * minutes (the smallest across workspaces where the user is not the owner),
+   * or null when none applies. Older API builds omit it.
+   */
+  idle_timeout_minutes?: number | null;
 }
 
 export interface SessionWorkspace {
@@ -43,6 +51,12 @@ export interface SessionWorkspace {
   icon_image_url: string | null;
   owner_id: string;
   role_id: string;
+  /** Album switched on for this workspace (admin switch). Older API builds omit it. */
+  album_enabled?: 0 | 1;
+  /** Music switched on for this workspace (admin switch). Older API builds omit it. */
+  music_enabled?: 0 | 1;
+  /** Non-zero for an end-to-end encrypted workspace, where Album never runs. */
+  e2ee_mode?: number;
   // `total` is this workspace's own ceiling (its admin cap when one is set,
   // the owner's entitlement when not) and `free` is what will actually fit -
   // never `total - used`, which cannot see the sibling workspaces draining

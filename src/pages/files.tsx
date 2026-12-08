@@ -1,22 +1,21 @@
 import { formatNumber, localDigits } from '@/lib/format-locale';
-import { useT, useLocale } from '@/lib/i18n';
+import { useT, useLocale, useDir } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import type { MessageKey } from '@/i18n/keys';
 import { readViewerIntent } from '@/components/comments/deep-link';
-import { useState, useEffect, useCallback, useMemo, useRef, memo, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, memo, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
 import { useDocumentTitle } from '@/lib/page-title';
 import { useLoadingBar } from '@/lib/loading-bar';
 import { folderNavParams, filterNavParams, groupNavParams } from '@/lib/files-params';
-import { enqueue } from '@/lib/upload-runner';
 import { uploadFromDrop } from '@/lib/upload-drop';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useFilesListing, fetchFilesListing } from '@/hooks/use-files-listing';
 import { useLibrary } from '@/hooks/use-library';
 import { LibraryView, KIND_ICON, type TileSize } from '@/components/library/library-view';
-import { collapseLiveTwins, twinsUnderStills, isLiveStill, isLiveTwin, liveTwinIds, liveTwinOf, twinDeleteEndpoint } from '@/lib/live-photos';
+import { collapseLiveTwins, twinsUnderStills, isLiveStill, isLiveTwin, liveTwinIds, liveTwinOf } from '@/lib/live-photos';
 import { LiveBadge } from '@/components/live-badge';
 import {
   kindForFilter, sortOptionsFor, plural, KIND_COPY, LIBRARY_QUERY_ROOT,
@@ -42,9 +41,9 @@ import {
   Upload, FolderPlus, Search, ChevronRight, Home,
   Download, Share2, Trash2, MoreHorizontal,
   FolderOpen, Grid3X3, List, Loader2,
-  Lock, Pencil, Copy, Move, Eye, EyeOff, History,
+  Lock, Pencil, Copy, Move, Eye, EyeOff,
   MessageSquare, Star, SlidersHorizontal, RotateCcw, RefreshCw, Info,
-  ArrowUp, ArrowDown, AlertCircle, SquarePen, ZoomIn, ZoomOut,
+  ArrowUp, ArrowDown, AlertCircle, ZoomIn, ZoomOut,
   FileCode, FileText, FileType,
 } from 'lucide-react';
 import {
@@ -57,7 +56,12 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { ContextMenu } from '@/components/context-menu';
+import { ContextMenu, type ContextMenuPosition } from '@/components/context-menu';
+import {
+  fileMenuItems, renameItem, copyFile, moveItem, trashFile, loadGroups, uploadNewVersion,
+  RenameDialog, DeleteItemDialog, AddToGroupDialog, type FileDeleteTarget,
+} from '@/components/file-actions';
+import { menuPoint, pointUnder, isMenuKey } from '@/lib/menu-point';
 import { FileInfoDialog, type InfoTarget } from '@/components/file-info-dialog';
 import { FileDetailPanel } from '@/components/file-detail-panel';
 import { ShareModal, type ShareTarget } from '@/components/share-modal';
@@ -71,12 +75,12 @@ import { HideModal } from '@/components/hide-modal';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { OriginBadge } from '@/components/origin-badge';
-import { humanSize, extOf, fileIconSrc, folderIconSrc, colorFor, isOfficeFile, hiddenTitle } from '@/lib/helpers';
+import { humanSize, extOf, fileIconSrc, folderIconSrc, colorFor, hiddenTitle } from '@/lib/helpers';
 import { serializeSort, parseSort, toggleSort, DEFAULT_SORT, type SortSpec } from '@/lib/list-sort';
 import { ALL_COLUMNS, DEFAULT_VISIBLE, TABLE_COLUMNS_KEY, loadSavedColumns, libraryColumnsFor, DateCell, type ColumnKey, type ColumnDef } from '@/lib/file-columns';
 import { useDateFormat } from '@/lib/date-format';
 import { toast } from '@/lib/toast';
-import { validateFolderPath, validateFileName, validateFolderName } from '@/lib/validation-policy.generated';
+import { validateFolderPath } from '@/lib/validation-policy.generated';
 import { translateExternal } from '@/lib/external-text';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
 import { useMoveDrag, type MoveDropTarget } from '@/hooks/use-move-drag';
@@ -87,13 +91,33 @@ import { NewFileDialog } from '@/components/new-file-dialog';
 import { nameTaken, type NewFileKind } from '@/lib/blank-files';
 import { createBlankFile, folderHasName } from '@/lib/new-file';
 import { newInOffice, officeSwitchOn, type OfficeApp } from '@/lib/office-launch';
-import { canEditText, textEditorHref, type TextEditorState } from '@/lib/text-edit';
+import { textEditorHref, type TextEditorState } from '@/lib/text-edit';
 
 // ── Types ──────────────────────────────────────────────────
 // Listing row shapes live in lib/file-types so this page and the file viewer
 // cannot drift apart - see the note there.
 
 type ViewMode = 'grid' | 'list';
+
+/** One folder or file of the listing, in on-screen order, for the keyboard model below. */
+type NavItem =
+  | { key: string; kind: 'folder'; id: string; name: string; folder: FolderItem }
+  | { key: string; kind: 'file'; id: string; name: string; file: FileItem };
+
+/** What a row or card needs for its open control (ItemOpen). */
+type ItemOpenProps = {
+  navKey: string;
+  name: string;
+  tabbable: boolean;
+  onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
+  onFocus: () => void;
+};
+
+/**
+ * Hover-only controls inside a row or card also show while the item has
+ * keyboard focus, and when focused themselves.
+ */
+const REVEAL_ON_FOCUS = 'group-has-[:focus-visible]:opacity-100 focus-visible:opacity-100';
 
 // Holds message KEYS; the sort menu translates them at render.
 const SORT_OPTIONS: { value: string; labelKey: MessageKey }[] = [
@@ -164,6 +188,7 @@ function canShareSelection(fileCount: number, folderCount: number): boolean {
 export default function FilesPage() {
   const t = useT();
   const { locale } = useLocale();
+  const dir = useDir();
   // "file" / "folder" as a lowercase noun for sentences that slot it in
   // ("Delete file?", "The folder has been renamed.").
   const nounOf = (type: string | undefined) =>
@@ -343,10 +368,9 @@ export default function FilesPage() {
   // Add to group (files and folders)
   const [addToGroupTarget, setAddToGroupTarget] = useState<{ id: string; name: string; type: 'file' | 'folder' } | null>(null);
   const [availableGroups, setAvailableGroups] = useState<{ id: string; name: string; color: string }[]>([]);
-  const [addingToGroup, setAddingToGroup] = useState<string | null>(null);
 
   // Context menu
-  const [ctxPos, setCtxPos] = useState<{ x: number; y: number } | null>(null);
+  const [ctxPos, setCtxPos] = useState<ContextMenuPosition | null>(null);
   const [ctxTarget, setCtxTarget] = useState<{ type: 'file' | 'folder' | 'blank'; item?: FileItem | FolderItem } | null>(null);
 
   // Modals
@@ -356,7 +380,7 @@ export default function FilesPage() {
   /** The "New" menu's blank-file name dialog; null while closed. */
   const [newFileKind, setNewFileKind] = useState<NewFileKind | null>(null);
   /** `permanent`/`fileCount` are only set for the Deleted view's row-level purge, which reuses this same dialog. */
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; type: 'file' | 'folder'; permanent?: boolean; fileCount?: number; twin?: { id: string; name: string } | null; withTwin?: boolean } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FileDeleteTarget | null>(null);
   /** True while the single-item delete confirm's request is in flight. Keeps
    * the confirm button (and the rest of the dialog) locked so a second click
    * can't send a follow-up DELETE that lands on the now-trashed item and
@@ -769,15 +793,9 @@ export default function FilesPage() {
     } catch { toast.error(t('common.error.somethingWentWrong'), t('files.error.couldNotUpdateFavourites')); }
   };
 
-  // Version uploads go through the shared upload runner rather than a bare
-  // fetch: it sends session cookies, splits files over the multipart
-  // threshold, reports progress in the upload dock, and can be canceled or
-  // resumed. A single unauthenticated PUT did none of that and a large
-  // version silently stalled until the browser timed it out.
   const handleVersionUpload = (fileId: string, file: File) => {
     if (!wsId) return;
-    enqueue([file], { workspace_id: wsId, folder_id: null, file_id: fileId });
-    toast.info(t('files.feedback.uploadingVersion'), t('files.feedback.filenameIsUploadingTrackItInTheUploadDock', { fileName: file.name }));
+    uploadNewVersion(wsId, fileId, file, t);
   };
 
   // Trigger hidden file input when version upload target is set
@@ -944,18 +962,7 @@ export default function FilesPage() {
         if (outcome.complete) toast.success(t('common.feedback.deleted'), t('common.feedback.deletetargetnameWasDeleted', { deleteTargetName: deleteTarget.name }));
         else toast.info(t('files.label.stillEmptying'), t('files.description.purgeprogresstolocalestringFilePurgeprogressPluralOneOtherSRemovedSoFar', { purgeProgressToLocaleString: formatNumber(outcome.filesAffected), purgeProgress: outcome.filesAffected }));
       } else {
-        await api(ep, { method: 'DELETE' });
-        // The twin gets its OWN try: by the time it runs the still is already
-        // gone, so letting it throw into the outer catch left the dialog open
-        // over a row that no longer exists and the listing unrefreshed. A twin
-        // that refuses to follow is a leftover video, not a failed delete.
-        const twinEp = twinDeleteEndpoint(deleteTarget);
-        let twinFailed = false;
-        if (twinEp) {
-          try { await api(twinEp, { method: 'DELETE' }); } catch { twinFailed = true; }
-        }
-        if (twinFailed) toast.info(t('common.feedback.deleted'), t('files.error.photoDeletedButItsVideoCouldNotBeDeleted'));
-                else toast.success(t('common.feedback.deleted'), deleteTarget.permanent ? t('files.feedback.deletetargetnameWasPermanentlyDeleted', { folderName: deleteTarget.name }) : t('common.feedback.deletetargetnameWasDeleted', { deleteTargetName: deleteTarget.name }));
+        await trashFile(deleteTarget, t);
       }
       // The deleted row can be part of the current bulk selection even though
       // this is the single-item delete path - clear explicitly so a stale id
@@ -1037,22 +1044,7 @@ export default function FilesPage() {
 
   const handleRename = async () => {
     if (!renameTarget || !renameName.trim()) return;
-    // Files cap at 255, folders at 100, and both must be a single path segment.
-    // Checked here so a name with a slash in it fails instantly with the reason
-    // rather than round-tripping into a generic "could not be renamed" - the
-    // dialog stays open holding the attempted name, which is what makes the
-    // message actionable.
-    const nameError = renameTarget.type === 'file'
-      ? validateFileName(renameName)
-      : validateFolderName(renameName);
-    if (nameError) { toast.error(t('common.error.renameFailed'), translateExternal(nameError, 'toast')); return; }
-    try {
-      const ep = renameTarget.type === 'file' ? `/api/files/${renameTarget.id}/rename` : `/api/folders/${renameTarget.id}/rename`;
-      await api(ep, { method: 'PUT', body: JSON.stringify({ name: renameName.trim() }) });
-      toast.success(t('common.feedback.renamed'), t('files.feedback.theRenametargettypeHasBeenRenamed', { renameTargetType: renameTarget.type === 'file' ? t('common.label.fileTitleCase').toLocaleLowerCase(locale) : t('common.label.folder').toLocaleLowerCase(locale) })); setRenameTarget(null); loadFiles();
-    } catch (err) {
-      toast.error(t('common.error.renameFailed'), apiErrorMessage(err, t('files.error.theRenametargettypeCouldNotBeRenamed', { renameTargetType: renameTarget.type === 'file' ? t('common.label.fileTitleCase').toLocaleLowerCase(locale) : t('common.label.folder').toLocaleLowerCase(locale) })));
-    }
+    if (await renameItem(renameTarget, renameName, t, locale)) { setRenameTarget(null); loadFiles(); }
   };
 
   const handleDownload = (fileId: string) => { window.open(`${API_BASE}/api/files/${fileId}/download`, '_blank'); };
@@ -1072,43 +1064,14 @@ export default function FilesPage() {
   };
 
   const handleCopy = async (fileId: string) => {
-    try {
-      await api(`/api/files/${fileId}/copy`, { method: 'POST', body: JSON.stringify({ folder_id: currentFolderId }) });
-      // A Live Photo copies as a pair, the same rule move follows: the copy of
-      // the still would otherwise land beside a video it no longer claims, and
-      // the pair would look broken in the destination. Its own try, because
-      // the still's copy has already happened and cannot be taken back.
-      const still = files.find((f) => f.id === fileId);
-      if (still && isLiveStill(still)) {
-        try {
-          await api(`/api/files/${still.live_video_id}/copy`, { method: 'POST', body: JSON.stringify({ folder_id: currentFolderId }) });
-        } catch {
-          toast.info(t('common.feedback.copied'), t('files.error.thePhotoWasCopiedButItsVideoCouldNotBe'));
-          loadFiles();
-          return;
-        }
-      }
-      toast.success(t('common.feedback.copied'), t('files.feedback.aCopyHasBeenAddedToThisFolder')); loadFiles();
-    } catch { toast.error(t('common.error.copyFailed'), t('files.error.theFileCouldNotBeCopied')); }
+    if (await copyFile(fileId, currentFolderId, files, t)) loadFiles();
   };
 
   const handleMove = async (folderId: string | null) => {
     if (!moveOpen) return;
-    try {
-      const ep = moveOpen.type === 'file' ? `/api/files/${moveOpen.id}/move` : `/api/folders/${moveOpen.id}/move`;
-      const body = moveOpen.type === 'file' ? { folder_id: folderId } : { parent_id: folderId };
-      await api(ep, { method: 'PUT', body: JSON.stringify(body) });
-      if (moveOpen.type === 'file') {
-        const moved = files.find((f) => f.id === moveOpen.id);
-        if (moved && isLiveStill(moved)) {
-          await api(`/api/files/${moved.live_video_id}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) });
-        }
-      }
-      toast.success(t('files.feedback.moved'), t('files.feedback.theFileHasBeenMoved'));
-      // The moved row leaves the current folder - clear explicitly so a stale
-      // id for it can't linger in the bulk selection.
-      setMoveOpen(null); clearSelection(); loadFiles();
-    } catch { toast.error(t('common.error.moveFailed'), t('files.error.theFileCouldNotBeMoved')); }
+    // The moved row leaves the current folder - clear explicitly so a stale
+    // id for it can't linger in the bulk selection.
+    if (await moveItem(moveOpen, folderId, files, t)) { setMoveOpen(null); clearSelection(); loadFiles(); }
   };
 
   const openShare = (fileId: string, fileName: string) => {
@@ -1189,13 +1152,8 @@ export default function FilesPage() {
   };
 
   const openAddToGroup = async (id: string, name: string, type: 'file' | 'folder') => {
-    try {
-      const data = await api<{ ok: boolean; groups?: { id: string; name: string; color: string }[] }>(`/api/groups?workspace_id=${wsId}`);
-      if (data.ok && data.groups && data.groups.length > 0) {
-        setAvailableGroups(data.groups);
-        setAddToGroupTarget({ id, name, type });
-      } else toast.info(t('files.feedback.noGroups'), t('files.feedback.noGroupsYetCreateOneInTheSidebar'));
-    } catch { toast.error(t('common.error.somethingWentWrong'), t('files.error.couldNotLoadYourGroups')); }
+    const groups = await loadGroups(wsId, t);
+    if (groups) { setAvailableGroups(groups); setAddToGroupTarget({ id, name, type }); }
   };
 
   const toggleSelect = (id: string) => {
@@ -1564,6 +1522,229 @@ export default function FilesPage() {
     });
   };
 
+  // ── Keyboard: one Tab stop for the whole listing ───────────
+  //
+  // Ported from the desktop Files page. Every row and card has an open
+  // control (ItemOpen below): Enter opens, Space selects, the arrows move,
+  // Shift+arrows extend the selection, Shift+F10 or the menu key opens the
+  // item's menu, Delete and F2 act on it. Only one of them is in the Tab
+  // order at a time (roving tabindex), so Tab moves past the listing in one
+  // step instead of through every row.
+
+  const listingRef = useRef<HTMLDivElement>(null);
+  /** The listing in on-screen order: folders first, then the files of the view on screen. */
+  const navItems = useMemo<NavItem[]>(() => [
+    ...folders.map((f) => ({ key: `d:${f.id}`, kind: 'folder' as const, id: f.id, name: f.name, folder: f })),
+    ...(viewMode === 'list' ? listFiles : gridFiles).map((f) => ({ key: `f:${f.id}`, kind: 'file' as const, id: f.id, name: f.name, file: f })),
+  ], [folders, listFiles, gridFiles, viewMode]);
+  const navIndex = useMemo(() => new Map(navItems.map((it, i) => [it.key, i])), [navItems]);
+  /** The item that holds the listing's Tab stop. */
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const tabStopKey = focusKey !== null && navIndex.has(focusKey) ? focusKey : navItems[0]?.key ?? null;
+  /** Where a Shift+arrow range starts. */
+  const selectAnchor = useRef<string | null>(null);
+  /** After opening a folder from the keyboard: focus its first item once its own listing is on screen. */
+  const pendingFocus = useRef<{ folder: string | null } | null>(null);
+
+  const navElement = (key: string): HTMLElement | null => {
+    for (const el of listingRef.current?.querySelectorAll<HTMLElement>('[data-nav-key]') ?? []) {
+      if (el.getAttribute('data-nav-key') === key) return el;
+    }
+    return null;
+  };
+  const focusNavElement = (el: HTMLElement) => {
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'nearest' });
+  };
+  const moveFocusTo = (index: number) => {
+    const item = navItems[index];
+    if (!item) return;
+    setFocusKey(item.key);
+    const el = navElement(item.key);
+    if (el) focusNavElement(el);
+  };
+
+  // The previous folder's rows stay on screen (keepPreviousData) until the
+  // new listing lands, so wait for the real one before taking focus.
+  useLayoutEffect(() => {
+    const want = pendingFocus.current;
+    if (!want || loading || listing.isPlaceholder || currentFolderId !== want.folder) return;
+    pendingFocus.current = null;
+    const first = navItems[0];
+    if (!first) return;
+    const el = navElement(first.key);
+    if (el) { setFocusKey(first.key); focusNavElement(el); }
+  });
+
+  /**
+   * The item a navigation key moves to, or null for a key that is not one.
+   * The list moves by row. The grid moves by what is on screen: Up/Down go
+   * to the nearest card in the row above or below (the folder and file
+   * grids have their own column counts), Left/Right follow the reading
+   * direction.
+   */
+  const navTarget = (key: string, index: number, from: HTMLElement): number | null => {
+    const last = navItems.length - 1;
+    if (key === 'Home') return 0;
+    if (key === 'End') return last;
+    if (viewMode === 'list') {
+      if (key === 'ArrowDown') return Math.min(last, index + 1);
+      if (key === 'ArrowUp') return Math.max(0, index - 1);
+      return null;
+    }
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const forward = (key === 'ArrowRight') !== (dir === 'rtl');
+      return Math.max(0, Math.min(last, index + (forward ? 1 : -1)));
+    }
+    if (key !== 'ArrowDown' && key !== 'ArrowUp') return null;
+    const down = key === 'ArrowDown';
+    const here = from.getBoundingClientRect();
+    if (here.width > 0 || here.height > 0) {
+      const midY = here.top + here.height / 2;
+      const midX = here.left + here.width / 2;
+      let best: { i: number; dy: number; dx: number } | null = null;
+      for (const el of listingRef.current?.querySelectorAll<HTMLElement>('[data-nav-key]') ?? []) {
+        const i = navIndex.get(el.getAttribute('data-nav-key') ?? '');
+        if (i === undefined || i === index) continue;
+        const r = el.getBoundingClientRect();
+        if (down ? r.top <= midY : r.bottom >= midY) continue;
+        const dy = Math.abs(r.top - here.top);
+        const dx = Math.abs(r.left + r.width / 2 - midX);
+        if (!best || dy < best.dy - 1 || (Math.abs(dy - best.dy) <= 1 && dx < best.dx)) best = { i, dy, dx };
+      }
+      // Nothing that way: the edge of the grid stays put.
+      return best ? best.i : index;
+    }
+    // No layout to measure: step by the grid's column count.
+    const grid = from.closest('[data-nav-grid]');
+    const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length) : 1;
+    return Math.max(0, Math.min(last, index + (down ? cols : -cols)));
+  };
+
+  /** Shift+arrow: the selection becomes the run from the anchor to `to`. */
+  const selectRange = (fromKey: string, to: number) => {
+    const from = navIndex.get(fromKey) ?? to;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    const fileIds = new Set<string>();
+    const folderIds = new Set<string>();
+    for (let i = lo; i <= hi; i++) {
+      const it = navItems[i];
+      if (it.kind === 'folder') folderIds.add(it.id);
+      else if (it.file.lock_mode !== 'full_lock' || unlockedFiles.has(it.id)) fileIds.add(it.id);
+    }
+    setSelected(fileIds);
+    setSelectedFolders(folderIds);
+  };
+
+  const openItem = (item: NavItem) => {
+    if (item.kind === 'folder') {
+      // Focus would fall to the page when this row goes; give it to the
+      // first item of the folder being opened instead.
+      pendingFocus.current = { folder: item.id };
+      navigateToFolder(item.id);
+    } else {
+      openFileWithLockCheck(item.file, 'view');
+    }
+  };
+
+  /** Delete on a focused item: the selection it belongs to, else the item itself. False when not allowed. */
+  const deleteFromKeyboard = (item: NavItem): boolean => {
+    const inSelection = item.kind === 'file' ? selected.has(item.id) : selectedFolders.has(item.id);
+    if (inSelection && totalSelected > 1) {
+      if (!isDeletedView && !can('delete_any_file') && !can('delete_own_files')) return false;
+      setBulkDeleteConfirm({ permanent: isDeletedView });
+      return true;
+    }
+    if (item.kind === 'folder') {
+      const f = item.folder;
+      if (isDeletedView) {
+        // Only a trash root can be purged (a descendant 400s), as the row menu says.
+        if (!f.is_trash_root || !canDeleteFolder(f)) return false;
+        setDeleteTarget({ id: f.id, name: f.name, type: 'folder', permanent: true, fileCount: f.file_count });
+        return true;
+      }
+      if (!can('delete_any_file') && !can('delete_own_files')) return false;
+      setDeleteTarget({ id: f.id, name: f.name, type: 'folder' });
+      return true;
+    }
+    if (!canDeleteFile(item.file)) return false;
+    setDeleteTarget(fileDeleteTarget(item.file));
+    return true;
+  };
+
+  const renameFromKeyboard = (item: NavItem): boolean => {
+    if (isDeletedView || !can(item.kind === 'folder' ? 'rename_folders' : 'rename_files')) return false;
+    setRenameTarget({ id: item.id, name: item.name, type: item.kind });
+    setRenameName(item.name);
+    return true;
+  };
+
+  const onItemKey = (e: ReactKeyboardEvent<HTMLElement>, item: NavItem) => {
+    const index = navIndex.get(item.key);
+    if (index === undefined) return;
+    const k = e.key;
+    if (k === 'Enter') { e.preventDefault(); openItem(item); return; }
+    if (k === ' ') {
+      // Always handled: a Space the button kept would click it, and a click opens.
+      e.preventDefault();
+      if (item.kind === 'folder') toggleSelectFolder(item.id); else toggleSelect(item.id);
+      selectAnchor.current = item.key;
+      return;
+    }
+    if (isMenuKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      setCtxPos({ ...pointUnder(e.currentTarget, dir), keyboard: true });
+      setCtxTarget(item.kind === 'folder' ? { type: 'folder', item: item.folder } : { type: 'file', item: item.file });
+      return;
+    }
+    // Handled here, so the page's own Delete/F2 (which act on the selection
+    // or the detail panel's file) must not run a second time.
+    if (k === 'Delete' || k === 'Backspace') { if (deleteFromKeyboard(item)) { e.preventDefault(); e.stopPropagation(); } return; }
+    if (k === 'F2') { if (renameFromKeyboard(item)) { e.preventDefault(); e.stopPropagation(); } return; }
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = navTarget(k, index, e.currentTarget);
+    if (to === null) return;
+    e.preventDefault();
+    if (e.shiftKey) selectRange(selectAnchor.current ?? item.key, to);
+    else selectAnchor.current = navItems[to]?.key ?? null;
+    moveFocusTo(to);
+  };
+
+  /** Props for one item's open control. */
+  const itemOpenProps = (item: NavItem): ItemOpenProps => ({
+    navKey: item.key,
+    name: item.name,
+    tabbable: item.key === tabStopKey,
+    onKeyDown: (e) => onItemKey(e, item),
+    onFocus: () => setFocusKey((cur) => (cur === item.key ? cur : item.key)),
+  });
+  const folderNav = (f: FolderItem): NavItem => ({ key: `d:${f.id}`, kind: 'folder', id: f.id, name: f.name, folder: f });
+  const fileNav = (f: FileItem): NavItem => ({ key: `f:${f.id}`, kind: 'file', id: f.id, name: f.name, file: f });
+
+  /** A folder's "more" menu: the same in a list row and on a grid card. */
+  const folderDropdown = (f: FolderItem): ReactNode => (isDeletedView ? (
+    f.is_trash_root && canDeleteFolder(f) && (
+      <FileDropdown
+        name={f.name}
+        onRestore={() => handleRestoreFolder(f)}
+        restoreDisabled={restoringIds.has(f.id)}
+        onDelete={() => setDeleteTarget({ id: f.id, name: f.name, type: 'folder', permanent: true, fileCount: f.file_count })}
+        deleteLabel={t('files.action.deletePermanently')}
+      />
+    )
+  ) : (
+    <FileDropdown
+      name={f.name}
+      onDownload={() => handleDownloadFolder(f.id)}
+      onRename={() => { setRenameTarget({ id: f.id, name: f.name, type: 'folder' }); setRenameName(f.name); }}
+      onMove={() => openMoveModal(f.id, 'folder')}
+      onDelete={() => setDeleteTarget({ id: f.id, name: f.name, type: 'folder' })}
+      onAddToGroup={() => openAddToGroup(f.id, f.name, 'folder')}
+    />
+  ));
+
   // ── Keyboard shortcuts ────────────────────────────────────
 
   useEffect(() => {
@@ -1598,9 +1779,11 @@ export default function FilesPage() {
 
   // ── Context menu ───────────────────────────────────────────
 
+  // At the cursor for a right click; under the item for the keyboard (the
+  // menu key, Shift+F10), which raises the event with no pointer position.
   const onContextMenu = (e: ReactMouseEvent, type: 'file' | 'folder' | 'blank', item?: FileItem | FolderItem) => {
     e.preventDefault(); e.stopPropagation();
-    setCtxPos({ x: e.clientX, y: e.clientY });
+    setCtxPos(menuPoint(e, dir));
     setCtxTarget({ type, item });
   };
 
@@ -1621,34 +1804,25 @@ export default function FilesPage() {
         { label: t('files.action.deletePermanently'), icon: <Trash2 />, onClick: () => setDeleteTarget(fileDeleteTarget(f, true)), danger: true },
       ];
     }
-    // Every `hidden` below mirrors the permission the matching endpoint
-    // actually checks. This menu used to offer all of it to every role, so a
-    // viewer got Rename, Move, Lock, Hide and Delete and found out what their
-    // role was from a row of 403 toasts. Lock and Hide use the listing's own
-    // can_lock / can_hide, which /api/files has always returned and which no
-    // client had ever read.
-    return [
-      { label: t('common.view'), icon: <Eye />, onClick: () => openFileWithLockCheck(f, 'view') },
-      { label: t('common.label.openInEditor'), icon: <SquarePen />, hidden: !isOfficeFile(f.name), onClick: () => window.open(`/editor/${f.id}`, '_blank') },
-      { label: t('common.label.openInEditor'), icon: <SquarePen />, hidden: !canEditText(f), onClick: () => openTextEditor(f.id) },
-      { label: t('common.action.download'), icon: <Download />, hidden: !can('download_files'), onClick: () => handleDownload(f.id) },
-      { label: t('common.action.share'), icon: <Share2 />, hidden: !can('create_share_links'), onClick: () => openShare(f.id, f.name) },
-      { label: t('files.label.comments'), icon: <MessageSquare />, onClick: () => navigate(`/comments?file_id=${f.id}&workspace_id=${wsId}&name=${encodeURIComponent(f.name)}`) },
-      { label: favourites.has(f.id) ? t('files.label.removeFavourite') : t('files.label.addToFavourites'), icon: <Star />, onClick: () => toggleFavourite(f.id) },
-      { label: t('files.action.getInfo'), icon: <Info />, onClick: () => setInfoTarget({ type: 'file', item: f }) },
-      { label: '', separator: true, onClick: () => {}, icon: null },
-      { label: t('common.action.rename'), icon: <Pencil />, hidden: !can('rename_files'), onClick: () => { setRenameTarget({ id: f.id, name: f.name, type: 'file' }); setRenameName(f.name); } },
-      { label: t('files.action.copy.duplicatefiles'), icon: <Copy />, hidden: !can('upload_files'), onClick: () => handleCopy(f.id) },
-      { label: t('files.label.moveTo'), icon: <Move />, hidden: !can('upload_files'), onClick: () => openMoveModal(f.id, 'file') },
-      { label: '', separator: true, onClick: () => {}, icon: null },
-      { label: t('files.action.addToGroup'), icon: <FolderPlus />, onClick: () => openAddToGroup(f.id, f.name, 'file') },
-      { label: t('files.label.uploadNewVersion'), icon: <Upload />, hidden: !can('upload_files'), onClick: () => setVersionUploadTarget(f.id) },
-      { label: t('files.label.versionHistory'), icon: <History />, onClick: () => openFileWithLockCheck(f, 'view') },
-      { label: f.lock_mode !== 'none' ? t('common.label.unlock') : t('files.label.lock'), icon: <Lock />, hidden: !canLock, onClick: () => setLockTarget({ id: f.id, name: f.name, type: 'file', size_bytes: f.size_bytes, extension: f.extension, lock_mode: f.lock_mode }) },
-      { label: f.is_hidden ? t('files.label.unhide') : t('files.label.hide'), icon: f.is_hidden ? <Eye /> : <EyeOff />, hidden: !canHide, onClick: () => setHideTarget({ id: f.id, name: f.name, type: 'file' }) },
-      { label: '', separator: true, onClick: () => {}, icon: null },
-      { label: t('common.delete'), icon: <Trash2 />, hidden: !canDeleteFile(f), onClick: () => setDeleteTarget(fileDeleteTarget(f)), danger: true },
-    ];
+    return fileMenuItems(f, {
+      t, can, canLock, canHide, canDelete: canDeleteFile(f), isFavourite: favourites.has(f.id),
+      onView: () => openFileWithLockCheck(f, 'view'),
+      onOpenTextEditor: () => openTextEditor(f.id),
+      onDownload: () => handleDownload(f.id),
+      onShare: () => openShare(f.id, f.name),
+      onComments: () => navigate(`/comments?file_id=${f.id}&workspace_id=${wsId}&name=${encodeURIComponent(f.name)}`),
+      onToggleFavourite: () => toggleFavourite(f.id),
+      onInfo: () => setInfoTarget({ type: 'file', item: f }),
+      onRename: () => { setRenameTarget({ id: f.id, name: f.name, type: 'file' }); setRenameName(f.name); },
+      onCopy: () => handleCopy(f.id),
+      onMove: () => openMoveModal(f.id, 'file'),
+      onAddToGroup: () => openAddToGroup(f.id, f.name, 'file'),
+      onUploadVersion: () => setVersionUploadTarget(f.id),
+      onVersionHistory: () => openFileWithLockCheck(f, 'view'),
+      onLock: () => setLockTarget({ id: f.id, name: f.name, type: 'file', size_bytes: f.size_bytes, extension: f.extension, lock_mode: f.lock_mode }),
+      onHide: () => setHideTarget({ id: f.id, name: f.name, type: 'file' }),
+      onDelete: () => setDeleteTarget(fileDeleteTarget(f)),
+    });
   };
 
   const folderCtxItems = (f: FolderItem) => {
@@ -1792,7 +1966,7 @@ export default function FilesPage() {
           aria-hidden={!dragging}
           className="group/drop invisible absolute inset-0 z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 opacity-0 transition-[opacity,visibility] duration-150 ease-(--ease-out-strong) pointer-events-none data-dragging:visible data-dragging:opacity-100"
         >
-          <div className="flex scale-[0.97] flex-col items-center gap-2 text-primary transition-transform duration-150 ease-(--ease-out-strong) group-data-dragging/drop:scale-100 motion-reduce:scale-100 motion-reduce:transition-none">
+          <div className="flex scale-[0.97] flex-col items-center gap-2 text-primary-text transition-transform duration-150 ease-(--ease-out-strong) group-data-dragging/drop:scale-100 motion-reduce:scale-100 motion-reduce:transition-none">
             <Upload className="size-10" />
             <p className="text-sm font-semibold">{t('files.label.dropFilesOrFoldersToUpload')}</p>
             <p className="text-xs opacity-70">{uploadFolderId ? t('files.label.toBreadcrumbsatname', { valueName: breadcrumbs.at(-1)?.name ?? t('common.label.folder').toLocaleLowerCase(locale) }) : t('files.label.toRootFolder')}</p>
@@ -1814,7 +1988,7 @@ export default function FilesPage() {
           <div className="flex items-center gap-1 text-sm flex-1 min-w-0">
             {/* Every crumb is also a drop target for drag-to-move; the root is
                 named "Home" in the confirm, as the location line names it. */}
-            <button onClick={() => navigateToFolder(null)} {...moveDrag.dropTargetProps({ id: null, name: t('common.label.home') })} className={`rounded-sm text-muted-foreground hover:text-foreground ${moveDrag.isOver(null) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`}><Home className="size-4" /></button>
+            <button onClick={() => navigateToFolder(null)} aria-label={t('common.label.home')} title={t('common.label.home')} {...moveDrag.dropTargetProps({ id: null, name: t('common.label.home') })} className={`rounded-sm text-muted-foreground hover:text-foreground ${moveDrag.isOver(null) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`}><Home className="size-4" /></button>
             {breadcrumbs.map((b) => (
               <span key={b.id} className="flex items-center gap-1">
                 <ChevronRight className="size-3 text-muted-foreground rtl:-scale-x-100" />
@@ -1850,20 +2024,20 @@ export default function FilesPage() {
              one size, and gets the column picker below instead. */
           <>
             <div className="flex border rounded-md overflow-hidden">
-              <button title={t('files.action.grid')} aria-pressed={libraryLayout === 'grid'} onClick={() => changeLibraryLayout('grid')} className={`p-1.5 ${libraryLayout === 'grid' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><Grid3X3 className="size-3.5" /></button>
-              <button title={t('files.action.list')} aria-pressed={libraryLayout === 'list'} onClick={() => changeLibraryLayout('list')} className={`p-1.5 ${libraryLayout === 'list' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><List className="size-3.5" /></button>
+              <button title={t('files.action.grid')} aria-label={t('files.action.grid')} aria-pressed={libraryLayout === 'grid'} onClick={() => changeLibraryLayout('grid')} className={`p-1.5 ${libraryLayout === 'grid' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><Grid3X3 className="size-3.5" /></button>
+              <button title={t('files.action.list')} aria-label={t('files.action.list')} aria-pressed={libraryLayout === 'list'} onClick={() => changeLibraryLayout('list')} className={`p-1.5 ${libraryLayout === 'list' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><List className="size-3.5" /></button>
             </div>
             {libraryLayout === 'grid' && (
               <div className="flex border rounded-md overflow-hidden">
-                <button title={t('files.action.smallTiles')} aria-pressed={tileSize === 'small'} onClick={() => changeTileSize('small')} className={`p-1.5 ${tileSize === 'small' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><ZoomOut className="size-3.5" /></button>
-                <button title={t('files.action.largeTiles')} aria-pressed={tileSize === 'large'} onClick={() => changeTileSize('large')} className={`p-1.5 ${tileSize === 'large' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><ZoomIn className="size-3.5" /></button>
+                <button title={t('files.action.smallTiles')} aria-label={t('files.action.smallTiles')} aria-pressed={tileSize === 'small'} onClick={() => changeTileSize('small')} className={`p-1.5 ${tileSize === 'small' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><ZoomOut className="size-3.5" /></button>
+                <button title={t('files.action.largeTiles')} aria-label={t('files.action.largeTiles')} aria-pressed={tileSize === 'large'} onClick={() => changeTileSize('large')} className={`p-1.5 ${tileSize === 'large' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><ZoomIn className="size-3.5" /></button>
               </div>
             )}
           </>
         ) : (
           <div className="flex border rounded-md overflow-hidden">
-            <button onClick={() => changeView('grid')} className={`p-1.5 ${viewMode === 'grid' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><Grid3X3 className="size-3.5" /></button>
-            <button onClick={() => changeView('list')} className={`p-1.5 ${viewMode === 'list' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><List className="size-3.5" /></button>
+            <button aria-label={t('files.action.grid')} title={t('files.action.grid')} aria-pressed={viewMode === 'grid'} onClick={() => changeView('grid')} className={`p-1.5 ${viewMode === 'grid' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><Grid3X3 className="size-3.5" /></button>
+            <button aria-label={t('files.action.list')} title={t('files.action.list')} aria-pressed={viewMode === 'list'} onClick={() => changeView('list')} className={`p-1.5 ${viewMode === 'list' ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50'}`}><List className="size-3.5" /></button>
           </div>
         )}
         {/* One picker, two tables: the folder listing's list view and the
@@ -1977,7 +2151,7 @@ export default function FilesPage() {
       {/* Content + Detail Panel */}
       <div className="flex-1 flex min-h-0">
         {/* File list */}
-        <div className="flex-1 overflow-y-auto p-5" onClick={() => setSelectedFile(null)}>
+        <div role="presentation" className="flex-1 overflow-y-auto p-5" onClick={() => setSelectedFile(null)}>
           {/* Cloud import progress - collapses to nothing (empty:hidden) when no job is active */}
           <div className="mb-4 empty:hidden"><ImportProgressCard /></div>
           {isLibraryView ? (
@@ -2069,13 +2243,15 @@ export default function FilesPage() {
             /* animate-content-in: bridges the cut from skeleton blocks to real
                rows with a 120ms opacity fade. Opacity only - this is data the
                user is about to read, so nothing slides and nothing staggers. */
-            <div className="animate-content-in">
+            <div ref={listingRef} className="animate-content-in">
               {folders.length > 0 && viewMode === 'grid' && (
                 <div className="mb-5">
                   <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('common.label.folders')}</p>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                  <div data-nav-grid="" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                     {folders.map((f) => (
                       <FolderCard key={f.id} folder={f}
+                        open={itemOpenProps(folderNav(f))}
+                        menu={folderDropdown(f)}
                         selected={selectedFolders.has(f.id)}
                         anySelected={totalSelected > 0}
                         onClick={(e) => { if (e.ctrlKey || e.metaKey) { e.stopPropagation(); toggleSelectFolder(f.id); } else navigateToFolder(f.id); }}
@@ -2092,9 +2268,10 @@ export default function FilesPage() {
               {files.length > 0 && viewMode === 'grid' && (
                 <div>
                   <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('common.label.files')}</p>
-                  <div className={`grid grid-cols-2 md:grid-cols-3 ${selectedFile ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3`}>
+                  <div data-nav-grid="" className={`grid grid-cols-2 md:grid-cols-3 ${selectedFile ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3`}>
                     {gridFiles.map((f) => (
                       <FileCard key={f.id} file={f} view="grid"
+                        open={itemOpenProps(fileNav(f))}
                         domId={`file-${f.id}`}
                         selected={selected.has(f.id)}
                         anySelected={selected.size > 0}
@@ -2122,30 +2299,43 @@ export default function FilesPage() {
                 </div>
               )}
               {viewMode === 'list' && (files.length > 0 || folders.length > 0) && (
-                <div>
+                // A table to assistive tech (rows of cells under sortable
+                // column headers), the desktop app's aria-rowindex pattern.
+                <div role="table" aria-label={breadcrumbs.at(-1)?.name ?? t('common.label.files')} aria-rowcount={folders.length + listFiles.length + 1}>
                   {/* Table header - click a column to sort by it, click again to flip */}
-                  <div className="flex items-center gap-3 px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b mb-0.5">
-                    <div className="w-7 shrink-0" />
+                  <div role="row" aria-rowindex={1} className="flex items-center gap-3 px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider border-b mb-0.5">
+                    <div role="columnheader" className="w-7 shrink-0" />
                     {activeColumns.map((col) => (
-                      <button
+                      <div
                         key={col.key}
-                        onClick={() => { if (col.key === 'taken' && isLibraryView) return; changeSort(toggleSort(sort, col.key)); }}
-                        title={t('common.action.sortByLabeltolowercase', { labelToLowerCase: col.label.toLocaleLowerCase(locale) })}
-                        className={`flex items-center gap-1 text-start uppercase tracking-wider hover:text-foreground transition-colors ${col.key === 'name' ? 'flex-1 min-w-40' : col.width} ${sort.key === col.key ? 'text-foreground' : ''}`}
+                        role="columnheader"
+                        aria-sort={sort.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className={`flex ${col.key === 'name' ? 'flex-1 min-w-40' : col.width}`}
                       >
-                        <span className="truncate">{col.label}</span>
-                        {sort.key === col.key && (sort.dir === 'asc'
-                          ? <ArrowUp className="size-2.5 shrink-0" />
-                          : <ArrowDown className="size-2.5 shrink-0" />)}
-                      </button>
+                        <button
+                          onClick={() => { if (col.key === 'taken' && isLibraryView) return; changeSort(toggleSort(sort, col.key)); }}
+                          title={t('common.action.sortByLabeltolowercase', { labelToLowerCase: col.label.toLocaleLowerCase(locale) })}
+                          className={`flex min-w-0 items-center gap-1 text-start uppercase tracking-wider hover:text-foreground transition-colors ${sort.key === col.key ? 'text-foreground' : ''}`}
+                        >
+                          <span className="truncate">{col.label}</span>
+                          {sort.key === col.key && (sort.dir === 'asc'
+                            ? <ArrowUp className="size-2.5 shrink-0" />
+                            : <ArrowDown className="size-2.5 shrink-0" />)}
+                        </button>
+                      </div>
                     ))}
-                    <div className="w-8 shrink-0" />
+                    <div role="columnheader" className="w-8 shrink-0"><span className="sr-only">{t('common.accessibility.moreActions')}</span></div>
                   </div>
                   {/* Folder rows - pinned above files, same columns */}
-                  {folders.map((f) => (
+                  {folders.map((f, fi) => (
+                      // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+                      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                       <div
                         key={f.id}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group ${moveDrag.isOver(f.id) ? 'ring-2 ring-inset ring-primary bg-primary/10' : selectedFolders.has(f.id) ? 'bg-primary/10' : ''}`}
+                        role="row"
+                        aria-rowindex={fi + 2}
+                        // relative: the row is the box its open control (ItemOpen) covers.
+                        className={`relative flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group ${moveDrag.isOver(f.id) ? 'ring-2 ring-inset ring-primary bg-primary/10' : selectedFolders.has(f.id) ? 'bg-primary/10' : ''}`}
                         onClick={(e) => { if (e.ctrlKey || e.metaKey) { e.stopPropagation(); toggleSelectFolder(f.id); } else navigateToFolder(f.id); }}
                         onContextMenu={(e) => onContextMenu(e, 'folder', f)}
                         onMouseEnter={() => scheduleFolderPrefetch(f.id)}
@@ -2153,19 +2343,24 @@ export default function FilesPage() {
                         {...folderDragProps(f)}
                         {...moveDrag.dropTargetProps({ id: f.id, name: f.name })}
                       >
-                        <SelectCheckbox
-                          checked={selectedFolders.has(f.id)}
-                          onCheckedChange={() => toggleSelectFolder(f.id)}
-                          className={`size-4 shrink-0 transition-all ${selectedFolders.has(f.id) ? '' : 'opacity-0 group-hover:opacity-100'} ${totalSelected > 0 ? 'opacity-100!' : ''}`}
-                        />
-                        <span className="relative shrink-0">
-                          <img src={folderIconSrc(f.file_count, !!f.is_synced)} alt="" className="w-7 h-7 object-contain" />
-                          <OriginBadge origin={f.origin} />
-                        </span>
+                        <div role="cell" className="flex items-center gap-3 shrink-0">
+                          <SelectCheckbox
+                            checked={selectedFolders.has(f.id)}
+                            onCheckedChange={() => toggleSelectFolder(f.id)}
+                            tabIndex={-1}
+                            aria-label={t('common.accessibility.selectName', { name: f.name })}
+                            className={`relative z-[2] size-4 shrink-0 transition-all ${selectedFolders.has(f.id) ? '' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`} ${totalSelected > 0 ? 'opacity-100!' : ''}`}
+                          />
+                          <span className="relative shrink-0">
+                            <img src={folderIconSrc(f.file_count, !!f.is_synced)} alt="" className="w-7 h-7 object-contain" />
+                            <OriginBadge origin={f.origin} />
+                          </span>
+                        </div>
                         {activeColumns.map((col) => {
                           if (col.key === 'name') {
                             return (
-                              <div key="name" className="flex-1 min-w-40 flex items-center gap-2">
+                              <div key="name" role="cell" className="flex-1 min-w-40 flex items-center gap-2">
+                                <ItemOpen {...itemOpenProps(folderNav(f))} />
                                 <span className="text-sm font-medium truncate" dir="auto">{f.name}</span>
                                 <span className="text-xs text-muted-foreground shrink-0">{t('common.label.filecountFiles', { fileCount: f.file_count })}</span>
                                 {f.lock_mode !== 'none' && <Lock className="size-3 text-muted-foreground shrink-0" />}
@@ -2177,66 +2372,63 @@ export default function FilesPage() {
                               </div>
                             );
                           }
-                          return <div key={col.key} className={`text-xs text-muted-foreground truncate ${col.width}`}>{col.renderFolder ? col.renderFolder(f) : '-'}</div>;
+                          return <div key={col.key} role="cell" className={`text-xs text-muted-foreground truncate ${col.width}`}>{col.renderFolder ? col.renderFolder(f) : '-'}</div>;
                         })}
-                        <div className="w-8 shrink-0">
-                          {isDeletedView ? (
-                            f.is_trash_root && canDeleteFolder(f) && (
-                              <FileDropdown
-                                onRestore={() => handleRestoreFolder(f)}
-                                restoreDisabled={restoringIds.has(f.id)}
-                                onDelete={() => setDeleteTarget({ id: f.id, name: f.name, type: 'folder', permanent: true, fileCount: f.file_count })}
-                                deleteLabel={t('files.action.deletePermanently')}
-                              />
-                            )
-                          ) : (
-                            <FileDropdown
-                              onDownload={() => handleDownloadFolder(f.id)}
-                              onRename={() => { setRenameTarget({ id: f.id, name: f.name, type: 'folder' }); setRenameName(f.name); }}
-                              onMove={() => openMoveModal(f.id, 'folder')}
-                              onDelete={() => setDeleteTarget({ id: f.id, name: f.name, type: 'folder' })}
-                              onAddToGroup={() => openAddToGroup(f.id, f.name, 'folder')}
-                            />
-                          )}
+                        <div role="cell" className="relative z-[2] w-8 shrink-0">
+                          {folderDropdown(f)}
                         </div>
                       </div>
                   ))}
                   {/* Table rows */}
-                  {listFiles.map((f) => {
+                  {listFiles.map((f, li) => {
                     const isActive = selectedFile?.id === f.id || highlightId === f.id;
                     const isSel = selected.has(f.id);
                     return (
+                      // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+                      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                       <div
                         key={f.id}
                         id={`file-${f.id}`}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group ${isLiveTwin(f) ? 'ps-9 ' : ''}${highlightId === f.id ? 'animate-upload-flash ' : ''}${isActive ? 'bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900' : isSel ? 'bg-primary/10' : ''}`}
+                        role="row"
+                        aria-rowindex={folders.length + li + 2}
+                        // The row the detail panel shows, said in words as well as green.
+                        aria-current={selectedFile?.id === f.id ? 'true' : undefined}
+                        className={`relative flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted/50 cursor-pointer group ${isLiveTwin(f) ? 'ps-9 ' : ''}${highlightId === f.id ? 'animate-upload-flash ' : ''}${isActive ? 'bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900' : isSel ? 'bg-primary/10' : ''}`}
                         onClick={(e) => { e.stopPropagation(); if (e.ctrlKey || e.metaKey) toggleSelect(f.id); else openFileWithLockCheck(f, 'detail'); }}
                         onContextMenu={(e) => onContextMenu(e, 'file', f)}
                         {...fileDragProps(f)}
                       >
-                        <SelectCheckbox
-                          checked={isSel}
-                          onCheckedChange={() => toggleSelect(f.id)}
-                          className={`size-4 shrink-0 transition-all ${isSel ? '' : 'opacity-0 group-hover:opacity-100'} ${selected.size > 0 ? 'opacity-100!' : ''}`}
-                        />
-                        <RowThumbnail fileId={f.id} fileName={f.name} />
+                        <div role="cell" className="flex items-center gap-3 shrink-0">
+                          <SelectCheckbox
+                            checked={isSel}
+                            onCheckedChange={() => toggleSelect(f.id)}
+                            tabIndex={-1}
+                            aria-label={t('common.accessibility.selectName', { name: f.name })}
+                            className={`relative z-[2] size-4 shrink-0 transition-all ${isSel ? '' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`} ${selected.size > 0 ? 'opacity-100!' : ''}`}
+                          />
+                          <RowThumbnail fileId={f.id} fileName={f.name} />
+                        </div>
                         {activeColumns.map((col) => {
                           if (col.key === 'name') {
                             return (
-                              <div key="name" className="flex-1 min-w-40 flex items-center gap-2">
-                                <button className="text-sm font-medium truncate hover:underline text-start" dir="auto" onClick={(e) => { e.stopPropagation(); openFileWithLockCheck(f, 'view'); }}>{f.name}</button>
+                              <div key="name" role="cell" className="flex-1 min-w-40 flex items-center gap-2">
+                                <ItemOpen {...itemOpenProps(fileNav(f))} />
+                                {/* Above the row's open control, so a click on the name
+                                    still opens the viewer; Enter on the row does the same. */}
+                                <button tabIndex={-1} className="relative z-[2] text-sm font-medium truncate hover:underline text-start" dir="auto" onClick={(e) => { e.stopPropagation(); openFileWithLockCheck(f, 'view'); }}>{f.name}</button>
                                 {isLiveStill(f) && <LiveBadge size="pill" />}
                                 {isLiveTwin(f) && <span className="text-[10px] text-muted-foreground">{t('common.label.livePhotoVideo')}</span>}
-                                {favourites.has(f.id) && <Star className="size-3 text-orange-400 fill-orange-400 shrink-0" />}
+                                {favourites.has(f.id) && <Star className="size-3 text-warning fill-orange-400 shrink-0" />}
                               </div>
                             );
                           }
-                          return <div key={col.key} className={`text-xs text-muted-foreground truncate ${col.width}`}>{col.render(f)}</div>;
+                          return <div key={col.key} role="cell" className={`text-xs text-muted-foreground truncate ${col.width}`}>{col.render(f)}</div>;
                         })}
-                        <div className="w-8 shrink-0">
+                        <div role="cell" className="relative z-[2] w-8 shrink-0">
                           {isDeletedView ? (
                             canDeleteFile(f) && (
                               <FileDropdown
+                                name={f.name}
                                 onRestore={() => handleRestoreFile(f)}
                                 restoreDisabled={restoringIds.has(f.id)}
                                 onDelete={() => setDeleteTarget(fileDeleteTarget(f, true))}
@@ -2245,6 +2437,7 @@ export default function FilesPage() {
                             )
                           ) : (
                             <FileDropdown
+                              name={f.name}
                               onDownload={() => handleDownload(f.id)}
                               onShare={() => openShare(f.id, f.name)}
                               onRename={() => { setRenameTarget({ id: f.id, name: f.name, type: 'file' }); setRenameName(f.name); }}
@@ -2291,6 +2484,7 @@ export default function FilesPage() {
       {/* Right-click context menu */}
       <ContextMenu
         position={ctxPos}
+        label={ctxTarget?.item ? t('common.accessibility.actionsForName', { name: ctxTarget.item.name }) : undefined}
         onClose={() => { setCtxPos(null); setCtxTarget(null); }}
         items={
           ctxTarget?.type === 'file' ? fileCtxItems(ctxTarget.item as FileItem) :
@@ -2315,50 +2509,15 @@ export default function FilesPage() {
       </Dialog>
 
       {/* Delete dialog - also drives the Deleted view's row-level "Delete
-          permanently" for files and folders (deleteTarget.permanent), since
-          it's the same single-item confirm flow with different copy and a
-          destructive footer. Locked (Cancel/confirm disabled, close button
-          hidden, backdrop/Escape no-op) while `deleting` is true, so a
-          second click during the request can't send a follow-up DELETE that
-          lands on the now-trashed item and silently purges it. */}
-      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
-        <DialogContent className="sm:max-w-sm" showCloseButton={!deleting}>
-          <DialogHeader><DialogTitle>{deleteTarget?.permanent ? t('files.heading.deletePermanently') : t('files.heading.deleteDeletetargettype', { deleteTargetType: nounOf(deleteTarget?.type) })}</DialogTitle></DialogHeader>
-          <p className={`text-sm ${deleteTarget?.permanent ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {deleteTarget?.permanent ? (
-              richText(t('files.error.permanentlyDeleteDeletetargetnameHasfilesThisCannotBeUndone', {
-                hasFiles: deleteTarget?.type === 'folder' && !!deleteTarget?.fileCount ? 'true' : 'other',
-                fileCount: deleteTarget?.fileCount ?? 0,
-              }), { deleteTargetName: <span className="font-semibold text-foreground break-all"><bdi>{deleteTarget?.name}</bdi></span> })
-            ) : (
-              richText(t('files.description.areYouSureYouWantToDeleteName'), { name: <span className="font-semibold text-foreground break-all"><bdi>{deleteTarget?.name}</bdi></span> })
-            )}
-          </p>
-          {!deleteTarget?.permanent && (
-            <p className="text-xs text-muted-foreground">{t('files.description.itMovesToTheTrashAndKeepsUsingStorageUntilItS')}</p>
-          )}
-          {deleteTarget?.type === 'file' && deleteTarget.twin && (
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={deleteTarget.withTwin !== false} onChange={(e) => setDeleteTarget({ ...deleteTarget, withTwin: e.target.checked })} />
-              <span>{t('files.label.alsoDelete')} <bdi>{deleteTarget.twin.name}</bdi></span>
-            </label>
-          )}
-          {/* A big folder is emptied over several passes; say what has gone so
-              far rather than leaving a spinner with nothing behind it. */}
-          {purgeProgress !== null && purgeProgress > 0 && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {t('files.description.purgeprogresstolocalestringFilePurgeprogressPluralOneOtherSRemovedSoFar', { purgeProgressToLocaleString: formatNumber(purgeProgress), purgeProgress })}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>{t('common.cancel')}</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <Loader2 className="size-4 animate-spin me-1.5" />}
-              {deleteTarget?.permanent ? t('files.action.deletePermanently') : t('common.delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          permanently" for files and folders (deleteTarget.permanent). */}
+      <DeleteItemDialog
+        target={deleteTarget}
+        deleting={deleting}
+        purgeProgress={purgeProgress}
+        onChange={setDeleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
 
       {/* Bulk delete dialog - covers both the normal bulk Delete and the
           Deleted view's irreversible "Delete permanently". Counts are read
@@ -2416,31 +2575,7 @@ export default function FilesPage() {
       />
 
       {/* Rename dialog */}
-      <Dialog open={!!renameTarget} onOpenChange={() => setRenameTarget(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>{t('files.heading.rename')}</DialogTitle></DialogHeader>
-          {/* autoFocus alone put the caret at the end of the existing name, so
-              renaming meant selecting or deleting the old one by hand first.
-              Selecting the basename (not the extension) means typing replaces
-              the name and keeps ".pdf" - the usual file-manager behaviour. */}
-          <Input
-            value={renameName}
-            autoFocus
-            ref={(el: HTMLInputElement | null) => {
-              if (!el || el.dataset.selected === renameName) return;
-              el.dataset.selected = renameName;
-              const dot = renameName.lastIndexOf('.');
-              el.setSelectionRange(0, dot > 0 ? dot : renameName.length);
-            }}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRenameName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleRename()}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameTarget(null)}>{t('common.cancel')}</Button>
-            <Button onClick={handleRename}>{t('common.action.rename')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RenameDialog open={!!renameTarget} name={renameName} onNameChange={setRenameName} onClose={() => setRenameTarget(null)} onSubmit={handleRename} />
 
       {/* Move dialog */}
       {moveOpen && (
@@ -2522,49 +2657,7 @@ export default function FilesPage() {
       />
 
       {/* Add to group dialog */}
-      <Dialog open={!!addToGroupTarget} onOpenChange={() => setAddToGroupTarget(null)}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
-            <DialogTitle>{t('files.heading.addToGroup')}</DialogTitle>
-          </DialogHeader>
-          <p className="text-xs text-muted-foreground mb-2">
-            {richText(t('files.label.selectAGroupForAddtogrouptargetname'), { addToGroupTargetName: <span className="font-semibold text-foreground break-all"><bdi>{addToGroupTarget?.name}</bdi></span> })}
-          </p>
-          <div className="max-h-48 overflow-y-auto border rounded-lg">
-            {availableGroups.map((g) => (
-              <button
-                key={g.id}
-                disabled={addingToGroup === g.id}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-xs border-b last:border-b-0 hover:bg-muted/50 text-start disabled:opacity-50"
-                onClick={async () => {
-                  if (!addToGroupTarget) return;
-                  setAddingToGroup(g.id);
-                  try {
-                    // Adding goes through POST /api/groups/:id with a body -
-                    // the /files/:id and /folders/:id subroutes are DELETE-only.
-                    const body = addToGroupTarget.type === 'file'
-                      ? { file_id: addToGroupTarget.id }
-                      : { folder_id: addToGroupTarget.id };
-                    await api(`/api/groups/${g.id}`, { method: 'POST', body: JSON.stringify(body) });
-                    toast.success(t('files.action.addedToGroup'), t('files.action.theAddtogrouptargettypeWasAddedToGname', { addToGroupTargetType: nounOf(addToGroupTarget.type), gName: g.name }));
-                    setAddToGroupTarget(null);
-                    // Refresh the FilesSidebar's group list (item counts)
-                    window.dispatchEvent(new Event('dosya:groups-changed'));
-                  } catch { toast.error(t('common.error.somethingWentWrong'), t('files.error.theAddtogrouptargettypeCouldNotBeAddedToTheGroup', { addToGroupTargetType: nounOf(addToGroupTarget.type) })); }
-                  setAddingToGroup(null);
-                }}
-              >
-                <div className="size-3 rounded-full shrink-0" style={{ background: g.color || '#a0a0a0' }} />
-                <span className="flex-1 truncate" dir="auto">{g.name}</span>
-                {addingToGroup === g.id && <Loader2 className="size-3 animate-spin shrink-0" />}
-              </button>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddToGroupTarget(null)}>{t('common.cancel')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AddToGroupDialog target={addToGroupTarget} groups={availableGroups} onClose={() => setAddToGroupTarget(null)} />
 
       {/* Unlock password dialog */}
       <Dialog open={!!unlockPrompt} onOpenChange={() => closeUnlockPrompt()}>
@@ -2652,12 +2745,43 @@ export default function FilesPage() {
   );
 }
 
+// ── Item open control ──────────────────────────────────────
+
+/**
+ * A row's or card's open control: a transparent button over the whole item,
+ * beside (not around) its checkbox and buttons, the desktop Files page's
+ * pattern. It is the item's one keyboard stop (roving: only the listing's
+ * current item is tabbable) and carries the item's name.
+ */
+function ItemOpen({ navKey, name, tabbable, onKeyDown, onFocus }: ItemOpenProps) {
+  return (
+    <button
+      type="button"
+      data-open=""
+      data-nav-key={navKey}
+      aria-label={name}
+      tabIndex={tabbable ? 0 : -1}
+      // pointer-events-none: a pointer still lands on what is under it (the
+      // name, a date's full-time tooltip) and the click reaches the item's own
+      // handler. This control is for the keyboard and assistive tech, whose
+      // activation is a click that bubbles to the same handler.
+      className="pointer-events-none absolute inset-0 z-[1] rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onKeyDown={onKeyDown}
+      onFocus={onFocus}
+    />
+  );
+}
+
 // ── Folder Card ────────────────────────────────────────────
 
 /** The drag/drop props useMoveDrag hands out, as a card accepts them. */
 type DragHandlers = Pick<React.HTMLAttributes<HTMLElement>, 'draggable' | 'onDragStart' | 'onDragEnd' | 'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'>;
 
-function FolderCard({ folder, selected, anySelected, onClick, onSelect, onContextMenu, onPrefetch, onPrefetchCancel, dragProps, dropActive }: {
+function FolderCard({ open, menu, folder, selected, anySelected, onClick, onSelect, onContextMenu, onPrefetch, onPrefetchCancel, dragProps, dropActive }: {
+  /** The card's open control (keyboard: Enter opens, Space selects, Shift+F10 the menu). */
+  open: ItemOpenProps;
+  /** The "more" menu, the same one the folder's list row has. */
+  menu?: ReactNode;
   folder: FolderItem; selected?: boolean; anySelected?: boolean;
   onClick: (e: ReactMouseEvent) => void; onSelect: () => void; onContextMenu: (e: ReactMouseEvent) => void;
   onPrefetch: () => void; onPrefetchCancel: () => void;
@@ -2669,11 +2793,15 @@ function FolderCard({ folder, selected, anySelected, onClick, onSelect, onContex
 
   return (
     <Card {...dragProps} className={`gap-0 py-0 p-3 hover:shadow-md hover:-translate-y-px transition-all cursor-pointer group relative ${dropActive ? 'ring-2 ring-primary bg-primary/10' : selected ? 'ring-2 ring-primary' : ''}`} onClick={onClick} onContextMenu={onContextMenu} onMouseEnter={onPrefetch} onMouseLeave={onPrefetchCancel}>
+      <ItemOpen {...open} />
       <SelectCheckbox
         checked={!!selected}
         onCheckedChange={() => onSelect()}
-        className={`absolute top-2 inset-e-2 z-20 size-4 transition-all ${selected ? '' : 'opacity-0 group-hover:opacity-100'} ${anySelected ? 'opacity-100!' : ''}`}
+        tabIndex={-1}
+        aria-label={t('common.accessibility.selectName', { name: folder.name })}
+        className={`absolute top-2 inset-e-2 z-20 size-4 transition-all ${selected ? '' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`} ${anySelected ? 'opacity-100!' : ''}`}
       />
+      {menu && <div className="absolute bottom-2 inset-e-2 z-20">{menu}</div>}
       <div className="flex items-center gap-2 mb-2">
         <span className="relative">
           <img src={iconSrc} alt="" className="size-6" />
@@ -2698,7 +2826,9 @@ function FolderCard({ folder, selected, anySelected, onClick, onSelect, onContex
 
 // ── File Card ──────────────────────────────────────────────
 
-function FileCard({ file, view, selected, anySelected, active, highlight, domId, isFavourite, trashed, onClick, onSelect, onNameClick, onContextMenu, onDownload, onShare, onRename, onDelete, onCopy, onMove, onFavourite, onComments, onRestore, restoreDisabled, dragProps }: {
+function FileCard({ open, file, view, selected, anySelected, active, highlight, domId, isFavourite, trashed, onClick, onSelect, onNameClick, onContextMenu, onDownload, onShare, onRename, onDelete, onCopy, onMove, onFavourite, onComments, onRestore, restoreDisabled, dragProps }: {
+  /** The card's open control (keyboard: Enter opens, Space selects, Shift+F10 the menu). */
+  open?: ItemOpenProps;
   file: FileItem; view: ViewMode; selected: boolean; anySelected?: boolean; active?: boolean; highlight?: boolean; domId?: string; isFavourite?: boolean;
   /** Trash view - the card offers only Restore/Delete permanently (see the
    * dropdown below); Download/Share/Rename/Copy/Move/favourite are hidden. */
@@ -2714,14 +2844,19 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
 
   if (view === 'list') {
     return (
-      <div id={domId} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 cursor-pointer group ${isLiveTwin(file) ? 'ps-9 ' : ''}${highlight ? 'animate-upload-flash ' : ''}${active ? 'bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900' : selected ? 'bg-primary/10' : ''}`} onClick={onClick} onContextMenu={onContextMenu} {...dragProps}>
+      // The real control is the open button stretched over it; the click and keys here are pointer and bubbling shortcuts.
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      <div id={domId} className={`relative flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 cursor-pointer group ${isLiveTwin(file) ? 'ps-9 ' : ''}${highlight ? 'animate-upload-flash ' : ''}${active ? 'bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900' : selected ? 'bg-primary/10' : ''}`} onClick={onClick} onContextMenu={onContextMenu} {...dragProps}>
+        {open && <ItemOpen {...open} />}
         <SelectCheckbox
           checked={selected}
           onCheckedChange={() => onSelect()}
-          className={`size-4 shrink-0 transition-all ${selected ? '' : 'opacity-0 group-hover:opacity-100'} ${anySelected ? 'opacity-100!' : ''}`}
+          tabIndex={open ? -1 : undefined}
+          aria-label={t('common.accessibility.selectName', { name: file.name })}
+          className={`relative z-[2] size-4 shrink-0 transition-all ${selected ? '' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`} ${anySelected ? 'opacity-100!' : ''}`}
         />
         <img src={fileIconSrc(file.name)} alt={ext} className="w-7 h-7 shrink-0" />
-        <button className="text-sm font-medium flex-1 truncate text-start hover:underline" dir="auto" onClick={(e) => { e.stopPropagation(); onNameClick(); }}>{file.name}</button>
+        <button tabIndex={open ? -1 : undefined} className="relative z-[2] text-sm font-medium flex-1 truncate text-start hover:underline" dir="auto" onClick={(e) => { e.stopPropagation(); onNameClick(); }}>{file.name}</button>
         {isLiveStill(file) && <LiveBadge size="pill" />}
         {isLiveTwin(file) && <span className="text-[10px] text-muted-foreground">{t('common.label.livePhotoVideo')}</span>}
         {file.current_version > 1 && <Badge variant="secondary" className="text-[9px]">{t('files.status.vFilecurrentVersion', { version: file.current_version })}</Badge>}
@@ -2729,22 +2864,23 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
         <span className="text-xs text-muted-foreground">{humanSize(file.size_bytes)}</span>
         <span className="text-xs text-muted-foreground"><DateCell ts={file.updated_at} /></span>
         {file.share_count > 0 && <Badge variant="secondary" className="text-[9px]"><Share2 className="size-2.5 me-1" />{localDigits(file.share_count)}</Badge>}
-        {isFavourite && <Star className="size-3 text-orange-400 fill-orange-400 shrink-0" />}
+        {isFavourite && <Star className="size-3 text-warning fill-orange-400 shrink-0" />}
         {trashed ? (
           // No onRestore = the row may not be acted on (see canDeleteFile); the
           // permanent delete shares that gate, so the whole menu goes.
-          onRestore && <FileDropdown onRestore={onRestore} restoreDisabled={restoreDisabled} onDelete={onDelete} deleteLabel={t('files.action.deletePermanently')} />
+          onRestore && <span className="relative z-[2]"><FileDropdown name={file.name} onRestore={onRestore} restoreDisabled={restoreDisabled} onDelete={onDelete} deleteLabel={t('files.action.deletePermanently')} /></span>
         ) : (
-          <FileDropdown onDownload={onDownload} onShare={onShare} onRename={onRename} onDelete={onDelete} onCopy={onCopy} onMove={onMove} />
+          <span className="relative z-[2]"><FileDropdown name={file.name} onDownload={onDownload} onShare={onShare} onRename={onRename} onDelete={onDelete} onCopy={onCopy} onMove={onMove} /></span>
         )}
       </div>
     );
   }
 
   return (
-    <Card id={domId} {...dragProps} className={`gap-0 py-0 p-0 overflow-hidden rounded-xl aspect-3/2 transition-all cursor-pointer group relative hover:-translate-y-px hover:shadow-lg ${highlight ? 'animate-upload-flash ' : ''}${active ? 'ring-2 ring-green-500' : selected ? 'ring-2 ring-primary' : 'ring-1 ring-black/5 dark:ring-white/10'}`} onClick={onClick} onContextMenu={onContextMenu}>
+    <Card id={domId} {...dragProps} className={`gap-0 py-0 p-0 overflow-hidden rounded-xl aspect-3/2 transition-all cursor-pointer group relative hover:-translate-y-px hover:shadow-lg ${highlight ? 'animate-upload-flash ' : ''}${active ? 'ring-2 ring-(--brand-text)' : selected ? 'ring-2 ring-primary' : 'ring-1 ring-black/5 dark:ring-white/10'}`} onClick={onClick} onContextMenu={onContextMenu}>
       {/* Full-bleed image */}
       <FileThumbnail fileId={file.id} fileName={file.name} ext={ext} />
+      {open && <ItemOpen {...open} />}
 
       {/* Legibility scrims: top for the pills, bottom for filename + actions */}
       <div className="absolute inset-x-0 top-0 h-14 bg-linear-to-b from-black/55 to-transparent pointer-events-none" />
@@ -2756,7 +2892,9 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
         <SelectCheckbox
           checked={selected}
           onCheckedChange={() => onSelect()}
-          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-all data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected ? '' : 'opacity-0 group-hover:opacity-100'} ${anySelected ? 'opacity-100!' : ''}`}
+          tabIndex={open ? -1 : undefined}
+          aria-label={t('common.accessibility.selectName', { name: file.name })}
+          className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-all data-[state=checked]:bg-primary data-[state=checked]:border-primary ${selected ? '' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`} ${anySelected ? 'opacity-100!' : ''}`}
         />
       )}
 
@@ -2782,16 +2920,21 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
           <>
             {/* Favourite (single star - the app's favourite flag) */}
             <button
+              tabIndex={open ? -1 : undefined}
               className="flex items-center justify-center size-8 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-colors"
               title={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
+              aria-label={isFavourite ? t('common.action.removeFromFavourites') : t('common.label.addToFavourites')}
+              aria-pressed={!!isFavourite}
               onClick={(e) => { e.stopPropagation(); onFavourite?.(); }}
             >
               <Star className={`size-4 ${isFavourite ? 'text-orange-400 fill-orange-400' : 'text-white'}`} />
             </button>
             {file.comment_count > 0 && (
               <button
+                tabIndex={open ? -1 : undefined}
                 className="relative flex items-center justify-center size-8 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-colors"
                 title={t('files.action.filecommentCountPluralOneCommentOtherCommentsOpen', { fileComment_count: file.comment_count })}
+                aria-label={t('files.action.filecommentCountPluralOneCommentOtherCommentsOpen', { fileComment_count: file.comment_count })}
                 onClick={(e) => { e.stopPropagation(); onComments?.(); }}
               >
                 <MessageSquare className="size-4 text-white" />
@@ -2800,8 +2943,10 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
             )}
             {/* Share */}
             <button
+              tabIndex={open ? -1 : undefined}
               className="flex items-center justify-center size-8 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-sm transition-colors"
               title={file.share_count > 0 ? t('files.action.sharedFileshareCountManage', { shareCount: file.share_count }) : t('common.action.share')}
+              aria-label={file.share_count > 0 ? t('files.action.sharedFileshareCountManage', { shareCount: file.share_count }) : t('common.action.share')}
               onClick={(e) => { e.stopPropagation(); onShare?.(); }}
             >
               <Share2 className={`size-4 ${file.share_count > 0 ? 'text-green-400' : 'text-white'}`} />
@@ -2809,11 +2954,11 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
           </>
         )}
         {/* Settings / more */}
-        <div onClick={(e) => e.stopPropagation()}>
+        <div role="presentation" onClick={(e) => e.stopPropagation()}>
           {trashed ? (
-            <FileDropdown overlay onRestore={onRestore} restoreDisabled={restoreDisabled} onDelete={onDelete} deleteLabel={t('files.action.deletePermanently')} />
+            <FileDropdown overlay name={file.name} onRestore={onRestore} restoreDisabled={restoreDisabled} onDelete={onDelete} deleteLabel={t('files.action.deletePermanently')} />
           ) : (
-            <FileDropdown overlay onDownload={onDownload} onShare={onShare} onRename={onRename} onDelete={onDelete} onCopy={onCopy} onMove={onMove} />
+            <FileDropdown overlay name={file.name} onDownload={onDownload} onShare={onShare} onRename={onRename} onDelete={onDelete} onCopy={onCopy} onMove={onMove} />
           )}
         </div>
       </div>
@@ -2824,7 +2969,7 @@ function FileCard({ file, view, selected, anySelected, active, highlight, domId,
           <Tooltip>
             <TooltipTrigger
               render={
-                <button className="font-mono text-sm font-semibold text-white truncate text-start hover:underline drop-shadow min-w-0" dir="auto" onClick={(e) => { e.stopPropagation(); onNameClick(); }}>{file.name}</button>
+                <button tabIndex={open ? -1 : undefined} className="font-mono text-sm font-semibold text-white truncate text-start hover:underline drop-shadow min-w-0" dir="auto" onClick={(e) => { e.stopPropagation(); onNameClick(); }}>{file.name}</button>
               }
             />
             <TooltipContent side="top" align="start" className="font-mono break-all max-w-xs"><bdi>{file.name}</bdi></TooltipContent>
@@ -2887,7 +3032,9 @@ const FileThumbnail = memo(function FileThumbnail({ fileId, fileName, ext }: { f
 
 // ── Dropdown menu (three dots) ─────────────────────────────
 
-function FileDropdown({ onDownload, onShare, onRename, onDelete, onCopy, onMove, onAddToGroup, onRestore, restoreDisabled, deleteLabel, overlay }: {
+function FileDropdown({ name, onDownload, onShare, onRename, onDelete, onCopy, onMove, onAddToGroup, onRestore, restoreDisabled, deleteLabel, overlay }: {
+  /** The item's name, for the trigger's label ("Actions for report.pdf"). */
+  name: string;
   onDownload?: () => void; onShare?: () => void; onRename?: () => void; onDelete: () => void; onCopy?: () => void; onMove?: () => void; onAddToGroup?: () => void;
   /** Trashed rows (file or folder) pass this instead of onRename/onMove/etc - see deleteLabel for the matching "Delete permanently" copy. */
   onRestore?: () => void; restoreDisabled?: boolean; deleteLabel?: string; overlay?: boolean;
@@ -2895,10 +3042,19 @@ function FileDropdown({ onDownload, onShare, onRename, onDelete, onCopy, onMove,
   const t = useT();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger>
-        {overlay
-          ? <button className="flex items-center justify-center size-7 rounded-full bg-white/10 hover:bg-white/25 backdrop-blur-sm transition-colors" title={t('files.action.more')} onClick={(e) => e.stopPropagation()}><MoreHorizontal className="size-4 text-white" /></button>
-          : <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-muted" onClick={(e) => e.stopPropagation()}><MoreHorizontal className="size-3.5" /></button>}
+      {/* One button: the trigger renders as it (a button nested in the
+          trigger's own button was two Tab stops and an unnamed outer one).
+          Out of the Tab order like the rest of the item's controls: the
+          item's open control is its one stop, and Shift+F10 there opens
+          the same actions. */}
+      <DropdownMenuTrigger
+        render={<button type="button" tabIndex={-1} aria-label={t('common.accessibility.actionsForName', { name })} title={t('files.action.more')} />}
+        onClick={(e) => e.stopPropagation()}
+        className={overlay
+          ? 'flex items-center justify-center size-7 rounded-full bg-white/10 hover:bg-white/25 backdrop-blur-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring'
+          : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS} data-[popup-open]:opacity-100 p-1 rounded hover:bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      >
+        <MoreHorizontal className={overlay ? 'size-4 text-white' : 'size-3.5'} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {onRestore && <DropdownMenuItem disabled={restoreDisabled} onClick={onRestore}><RotateCcw className="size-3 me-2" /> {t('common.action.restore')}</DropdownMenuItem>}

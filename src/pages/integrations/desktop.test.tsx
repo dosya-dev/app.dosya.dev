@@ -57,6 +57,8 @@ async function render({ ua, manifest = MANIFEST as unknown }: { ua: string; mani
 }
 
 const hrefs = () => [...container!.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
+/** The host a link points at (relative links resolve against the app), compared exactly rather than by substring. */
+const hostOf = (href: string) => new URL(href, 'https://app.dosya.dev').hostname;
 
 const MAC_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15';
@@ -73,7 +75,7 @@ describe('DesktopSetup leads with the build you can run', () => {
     expect(text).toContain('Apple Silicon and Intel');
     expect(text).toContain('drag');
     expect(hrefs().some((h) => h.includes('platform=mac'))).toBe(true);
-    expect(hrefs().some((h) => h.includes('apps.apple.com'))).toBe(true);
+    expect(hrefs().some((h) => hostOf(h) === 'apps.apple.com')).toBe(true);
   });
 
   /**
@@ -135,7 +137,7 @@ describe('DesktopSetup leads with the build you can run', () => {
     // Not a bare `snap install dosya`: it finds nothing while on candidate.
     expect(text).toContain('sudo snap install dosya --candidate');
     expect(hrefs().some((h) => h.includes('format=deb'))).toBe(true);
-    expect(hrefs().some((h) => h.includes('snapcraft.io'))).toBe(true);
+    expect(hrefs().some((h) => hostOf(h) === 'snapcraft.io')).toBe(true);
   });
 
   /**

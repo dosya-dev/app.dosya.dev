@@ -79,9 +79,7 @@ export default function DashboardPage() {
           <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void refetch()}>
             <RefreshCw className="size-3 me-1" /> {t('common.action.tryAgain')}
           </Button>
-          <Link to="/support">
-            <Button variant="ghost" size="sm" className="h-8 text-xs">{t('common.action.contactSupport')}</Button>
-          </Link>
+          <Button variant="ghost" size="sm" className="h-8 text-xs" render={<Link to="/support" />} nativeButton={false} role={undefined}>{t('common.action.contactSupport')}</Button>
         </div>
       </div>
     );
@@ -117,17 +115,15 @@ export default function DashboardPage() {
           <h1 className="text-xl font-bold tracking-tight">{greeting()}, {data.user_name.split(' ')[0]}</h1>
           <p className="text-sm text-muted-foreground mt-1">{todayStr()}</p>
         </div>
-        <Link to="/uploads">
-          <Button className="gap-2">
+        <Button className="gap-2" render={<Link to="/uploads" />} nativeButton={false} role={undefined}>
             <Upload className="size-4" />
             {t('common.action.uploadFiles')}
           </Button>
-        </Link>
       </div>
 
       {/* Stats row */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <StatCard label={t('common.label.totalFiles')} value={formatNumber(s.total_files)} sub={richText(t('dashboard.label.sfilesThisWeekThisWeek'), { count: <span className="text-green-600 font-semibold">{s.files_this_week}</span> })} />
+        <StatCard label={t('common.label.totalFiles')} value={formatNumber(s.total_files)} sub={richText(t('dashboard.label.sfilesThisWeekThisWeek'), { count: <span className="text-(--brand-text) font-semibold">{s.files_this_week}</span> })} />
         <StatCard label={t('common.label.sharedExternally')} value={formatNumber(s.shared_externally)} sub={t('common.label.activeShareLinks')} />
         <StatCard label={t('common.label.fileRequests')} value="-" sub={t('common.label.activeRequests')} />
         <StatCard label={t('common.label.storageUsed')} value={humanSizeShort(s.total_bytes)} sub={s.storage_cap_bytes ? t('dashboard.label.ofSstorageCapBytes', { storageCapBytes: humanSizeShort(s.storage_cap_bytes) }) : t('dashboard.label.unlimitedPlan')} />
@@ -136,7 +132,7 @@ export default function DashboardPage() {
               app the router resolved it to the dashboard itself, so the button
               appeared to do nothing. /billing?upgrade=1 opens the plan chooser. */}
           {s.plan === 'free' ? (
-            <Link to="/billing?upgrade=1"><Button size="sm" className="mt-2 h-6 text-[11px]">{t('dashboard.action.upgradeNow')}</Button></Link>
+            <Button size="sm" className="mt-2 h-6 text-[11px]" render={<Link to="/billing?upgrade=1" />} nativeButton={false} role={undefined}>{t('dashboard.action.upgradeNow')}</Button>
           ) : (
             <Link to="/billing" className="text-[11px] text-muted-foreground hover:text-foreground">{t('dashboard.action.manageBilling')}</Link>
           )}
@@ -175,6 +171,7 @@ export default function DashboardPage() {
                         <div className="w-2 h-2 rounded-full shrink-0" style={{ background: b.color }} />
                         <span className="text-xs text-muted-foreground flex-1">{b.name}</span>
                         <Progress
+                          label={b.name}
                           value={Math.round((b.bytes / max) * 100)}
                           className="flex-[2] **:data-[slot=progress-track]:bg-border **:data-[slot=progress-indicator]:bg-(--bar-color)"
                           style={{ '--bar-color': b.color } as React.CSSProperties}

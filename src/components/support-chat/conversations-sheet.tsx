@@ -16,6 +16,8 @@ export function ConversationsSheet({ onClose }: { onClose: () => void }) {
   useEffect(() => { void loadHistory(); }, [loadHistory]);
 
   return (
+    // Escape (and Enter in the find bars) work from any control inside; the keys are the controls'.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       role="region"
       aria-label={t('support-chat.action.conversations')}

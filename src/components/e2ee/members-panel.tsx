@@ -95,6 +95,7 @@ export function MembersPanel({
                         disabled={busy}
                         onClick={() => setRevokeTarget(m)}
                         title={t('vault.action.revokeAccess')}
+                        aria-label={t('vault.action.revokeAccess')}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>

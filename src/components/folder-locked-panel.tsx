@@ -14,7 +14,7 @@
  * itself every time the query retries is a trap with no way out. Inline, the
  * field is simply there, and "Go back" is a real escape.
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Lock, Loader2, ArrowLeft } from 'lucide-react';
 import { api, ApiError, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,7 @@ export function FolderLockedPanel({ folderId, folderName, onUnlocked, onBack }: 
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const errorId = useId();
 
     const submit = async () => {
         if (!password.trim() || submitting) return;
@@ -75,7 +76,7 @@ export function FolderLockedPanel({ folderId, folderName, onUnlocked, onBack }: 
             </p>
 
             {error && (
-                <p dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 mb-3 max-w-72">
+                <p id={errorId} role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 mb-3 max-w-72">
                     {error}
                 </p>
             )}
@@ -83,6 +84,10 @@ export function FolderLockedPanel({ folderId, folderName, onUnlocked, onBack }: 
             <div className="flex items-center gap-2 w-full max-w-72">
                 <Input
                     type="password"
+                    aria-label={t('files.placeholder.folderPassword')}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorId : undefined}
+                    autoComplete="off"
                     value={password}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && submit()}

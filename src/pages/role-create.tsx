@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api, apiErrorMessage } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -76,6 +76,8 @@ const PERM_INFO: PermInfo[] = [
   { key: 'hide_files', labelKey: 'common.label.hideFilesFolders', hintKey: 'role-create.description.hideFilesOrFoldersFromOtherMembers', categoryKey: 'common.label.fileManagement' },
   { key: 'access_dashboard', labelKey: 'common.label.accessDashboard', hintKey: 'role-create.description.viewTheWorkspaceDashboardWithStatsAndRecentFiles', categoryKey: 'common.label.pageAccess' },
   { key: 'access_files', labelKey: 'common.label.accessFiles', hintKey: 'role-create.description.browseAndManageFilesAndFolders', categoryKey: 'common.label.pageAccess' },
+  { key: 'access_album', labelKey: 'common.label.accessAlbum', hintKey: 'role-create.description.openTheAlbumSectionWithPhotosAlbumsAndTheArchive', categoryKey: 'common.label.pageAccess' },
+  { key: 'access_music', labelKey: 'common.label.accessMusic', hintKey: 'role-create.description.openTheMusicSectionWithPlaylistsAndAlbums', categoryKey: 'common.label.pageAccess' },
   { key: 'access_upload', labelKey: 'common.label.accessUpload', hintKey: 'role-create.description.openTheUploadPage', categoryKey: 'common.label.pageAccess' },
   { key: 'access_shared', labelKey: 'common.label.accessShared', hintKey: 'role-create.description.viewTheSharedLinksPage', categoryKey: 'common.label.pageAccess' },
   { key: 'access_team', labelKey: 'common.label.accessTeam', hintKey: 'role-create.description.viewTheTeamPage', categoryKey: 'common.label.pageAccess' },
@@ -117,6 +119,7 @@ export default function RoleCreatePage() {
   const roleId = editId || viewId;
 
   const [roleName, setRoleName] = useState('');
+  const fid = useId();
   const [permState, setPermState] = useState<Record<string, boolean>>(() => {
     const s: Record<string, boolean> = {};
     PERM_INFO.forEach((p) => { s[p.key] = false; });
@@ -315,9 +318,11 @@ export default function RoleCreatePage() {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t('role-create.label.roleIdentity')}</p>
             </div>
             <div className="px-5 py-4">
-              <label className="text-sm font-medium block mb-1">{t('role-create.label.roleName')}</label>
-              <p className="text-xs text-muted-foreground mb-2">{t('role-create.description.visibleToWorkspaceAdminsWhenAssigningRoles')}</p>
+              <label htmlFor={`${fid}-name`} className="text-sm font-medium block mb-1">{t('role-create.label.roleName')}</label>
+              <p id={`${fid}-name-hint`} className="text-xs text-muted-foreground mb-2">{t('role-create.description.visibleToWorkspaceAdminsWhenAssigningRoles')}</p>
               <Input
+                id={`${fid}-name`}
+                aria-describedby={`${fid}-name-hint`}
                 value={roleName}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleName(e.target.value)}
                 placeholder={t('role-create.placeholder.eGExternalReviewer')}
@@ -357,7 +362,7 @@ export default function RoleCreatePage() {
                       {isViewMode ? (
                         <div className="flex items-center gap-1.5 shrink-0">
                           {permState[p.key] ? (
-                            <><Check className="size-4 text-green-500" /><span className="text-xs font-medium text-green-600">{t('role-create.label.enabled')}</span></>
+                            <><Check className="size-4 text-(--brand-text)" /><span className="text-xs font-medium text-(--brand-text)">{t('role-create.label.enabled')}</span></>
                           ) : (
                             <><X className="size-4 text-muted-foreground/40" /><span className="text-xs text-muted-foreground">{t('role-create.label.disabled')}</span></>
                           )}
@@ -390,11 +395,13 @@ export default function RoleCreatePage() {
             </div>
             <div className="px-5 py-4 space-y-4">
               <div>
-                <label className="text-sm font-medium block mb-1">{t('common.label.allowedIpRanges')}</label>
-                <p className="text-xs text-muted-foreground mb-2">
+                <label htmlFor={`${fid}-ips`} className="text-sm font-medium block mb-1">{t('common.label.allowedIpRanges')}</label>
+                <p id={`${fid}-ips-hint`} className="text-xs text-muted-foreground mb-2">
                   {t('role-create.description.optionalCommaSeparatedMembersUsingThisRoleWillBeRefusedFromAny')}
                 </p>
                 <Textarea
+                  id={`${fid}-ips`}
+                  aria-describedby={`${fid}-ips-hint`}
                   placeholder={t('common.placeholder.20301130242001Db832')}
                   value={roleAllowedIps}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRoleAllowedIps(e.target.value)}
@@ -422,7 +429,7 @@ export default function RoleCreatePage() {
                       onValueChange={(v) => setRoleTz(v as string)}
                       items={timezoneOptions().map((tz) => ({ value: tz, label: tz }))}
                     >
-                      <SelectTrigger className="w-full h-8 text-xs" disabled={isViewMode}><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={t('common.label.timeZone')} className="w-full h-8 text-xs" disabled={isViewMode}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {timezoneOptions().map((tz) => <SelectItem key={tz} value={tz}>{tz}</SelectItem>)}
                       </SelectContent>
@@ -436,9 +443,9 @@ export default function RoleCreatePage() {
                       ))}
                     </div>
                     <div className="flex items-center gap-2">
-                      <Input type="time" value={roleFrom} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleFrom(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
+                      <Input type="time" aria-label={t('map.label.from')} value={roleFrom} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleFrom(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
                       <span className="text-[11px] text-muted-foreground">{t('common.label.to')}</span>
-                      <Input type="time" value={roleTo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleTo(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
+                      <Input type="time" aria-label={t('map.label.to')} value={roleTo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleTo(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
                     </div>
                   </div>
                 )}
@@ -460,8 +467,9 @@ export default function RoleCreatePage() {
               </p>
               <div className="grid grid-cols-2 gap-3 max-w-md">
                 <div>
-                  <label className="text-xs font-medium block mb-1">{t('role-create.label.requestsPerMinute')}</label>
+                  <label htmlFor={`${fid}-rpm`} className="text-xs font-medium block mb-1">{t('role-create.label.requestsPerMinute')}</label>
                   <Input
+                    id={`${fid}-rpm`}
                     type="number" min="1" step="1" placeholder={t('role-create.placeholder.requestsPerMinute')}
                     value={roleRequestsPerMinute}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleRequestsPerMinute(e.target.value)}
@@ -469,8 +477,9 @@ export default function RoleCreatePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">{t('role-create.label.egressPerDayGb')}</label>
+                  <label htmlFor={`${fid}-egress`} className="text-xs font-medium block mb-1">{t('role-create.label.egressPerDayGb')}</label>
                   <Input
+                    id={`${fid}-egress`}
                     type="number" min="1" step="any" placeholder={t('role-create.placeholder.gbPerDay')}
                     value={roleEgressGbPerDay}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleEgressGbPerDay(e.target.value)}
@@ -478,8 +487,9 @@ export default function RoleCreatePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">{t('common.label.maxFileSizeMb')}</label>
+                  <label htmlFor={`${fid}-max-size`} className="text-xs font-medium block mb-1">{t('common.label.maxFileSizeMb')}</label>
                   <Input
+                    id={`${fid}-max-size`}
                     type="number" min="1" step="any" placeholder="MB"
                     value={roleMaxFileSizeMb}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleMaxFileSizeMb(e.target.value)}
@@ -487,8 +497,9 @@ export default function RoleCreatePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">{t('sync.label.maxConcurrentTransfers')}</label>
+                  <label htmlFor={`${fid}-transfers`} className="text-xs font-medium block mb-1">{t('sync.label.maxConcurrentTransfers')}</label>
                   <Input
+                    id={`${fid}-transfers`}
                     type="number" min="1" step="1" placeholder={t('role-create.placeholder.count')}
                     value={roleMaxConcurrentTransfers}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleMaxConcurrentTransfers(e.target.value)}
@@ -502,7 +513,7 @@ export default function RoleCreatePage() {
           {/* Actions */}
           {!isViewMode && (
             <div className="flex items-center gap-3 mb-8">
-              <Link to="/settings"><Button variant="outline">{t('common.cancel')}</Button></Link>
+              <Button variant="outline" render={<Link to="/settings" />} nativeButton={false} role={undefined}>{t('common.cancel')}</Button>
               <Button onClick={handleSave} disabled={saving}>
                 {saving && <Loader2 className="size-4 animate-spin me-1.5" />}
                 {editId ? t('common.action.saveChanges') : t('role-create.action.createRole')}
@@ -510,7 +521,7 @@ export default function RoleCreatePage() {
             </div>
           )}
 
-          {error && <p dir="auto" ref={errorRef} className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-4 py-3 mb-6">{error}</p>}
+          {error && <p role="alert" dir="auto" ref={errorRef} className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-4 py-3 mb-6">{error}</p>}
 
           {/* Existing roles */}
           <Card className="gap-0 py-0 mb-8">
@@ -544,18 +555,15 @@ export default function RoleCreatePage() {
                     <div className="flex gap-1 shrink-0">
                       {r.is_custom && !isMine ? (
                         <>
-                          <Link to={`/role-create?edit=${r.id}`}>
-                            <Button variant="outline" size="sm" className="h-7 text-xs gap-1"><Pencil className="size-3" /> {t('common.edit')}</Button>
-                          </Link>
+                          <Button variant="outline" size="sm" className="h-7 text-xs gap-1" render={<Link to={`/role-create?edit=${r.id}`} />} nativeButton={false} role={undefined}><Pencil className="size-3" /> {t('common.edit')}</Button>
                           <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                            aria-label={t('common.delete')}
                             onClick={() => setDeleteConfirm({ id: r.id, name: r.name })}>
                             <Trash2 className="size-3" />
                           </Button>
                         </>
                       ) : (
-                        <Link to={`/role-create?view=${r.id}`}>
-                          <Button variant="outline" size="sm" className="h-7 text-xs gap-1"><Eye className="size-3" /> {t('common.view')}</Button>
-                        </Link>
+                        <Button variant="outline" size="sm" className="h-7 text-xs gap-1" render={<Link to={`/role-create?view=${r.id}`} />} nativeButton={false} role={undefined}><Eye className="size-3" /> {t('common.view')}</Button>
                       )}
                     </div>
                   </div>

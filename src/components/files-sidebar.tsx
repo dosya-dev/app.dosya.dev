@@ -14,7 +14,7 @@ import {
 import {
   Files, FileText, Video, Image, Share2, Trash2, EyeOff,
   FileInput, Star, FolderOpen, ChevronLeft, ChevronRight, Plus, X,
-  Loader2, MapPin, ScanFace,
+  Loader2, MapPin, ScanFace, Images, Music,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { SwatchPicker } from '@/components/brand/swatch-picker';
@@ -23,6 +23,8 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { usePersonasVisible } from '@/hooks/use-personas-access';
+import { useAlbumEnabled } from '@/hooks/use-album-enabled';
+import { useMusicEnabled } from '@/hooks/use-music-enabled';
 
 interface FavFile { file_id: string; file_name: string }
 interface GroupFolder { folder_id: string; folder_name: string }
@@ -67,17 +69,23 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
   // Personas runs on each member's own devices, free on every plan: the row
   // shows for every role that may see files (the /personas route's gate).
   const showPersonas = usePersonasVisible(isResolved && can('access_files'));
+  // Album: the workspace switch on, not end-to-end encrypted, access_album.
+  const showAlbum = useAlbumEnabled();
+  // Music: the workspace switch on, not end-to-end encrypted, access_music.
+  const showMusic = useMusicEnabled();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
   const currentFilter = (searchParams.get('filter') || 'all') as Filter;
-  // This sidebar renders on /files, /file-requests, /map and /personas. The filter rows
+  // This sidebar renders on /files, /file-requests, /map, /personas and /album. The filter rows
   // are views of /files, so they only light while standing there - otherwise
   // "All" (the ?filter= default) claims to be where you are from every page.
   const onFilesPage = location.pathname === '/files';
   const onRequestsPage = location.pathname.startsWith('/file-requests');
   const onMapPage = location.pathname === '/map';
   const onPersonasPage = location.pathname === '/personas' || location.pathname.startsWith('/personas/');
+  const onAlbumPage = location.pathname === '/album' || location.pathname.startsWith('/album/');
+  const onMusicPage = location.pathname === '/music' || location.pathname.startsWith('/music/');
 
   const ROW_ACTIVE = 'bg-muted font-semibold text-foreground';
   const ROW_IDLE = 'text-muted-foreground hover:bg-muted/50 hover:text-foreground';
@@ -225,6 +233,28 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                   {!collapsed && <span className="truncate flex-1 text-start">{t('common.label.personas')}</span>}
                 </button>
               )}
+              {/* Album: right after Personas (its own section with top tabs). */}
+              {item.value === 'images' && showAlbum && (
+                <button
+                  onClick={() => navigate('/album')}
+                  className={`w-full flex items-center rounded-md text-xs transition-colors ${collapsed ? 'justify-center py-2' : 'gap-2.5 px-2.5 py-1.5'} ${onAlbumPage ? ROW_ACTIVE : ROW_IDLE}`}
+                  title={collapsed ? t('album.label.album') : undefined}
+                >
+                  <span className={collapsed ? '[&>svg]:size-4.5' : ''}><Images className="size-4" /></span>
+                  {!collapsed && <span className="truncate flex-1 text-start">{t('album.label.album')}</span>}
+                </button>
+              )}
+              {/* Music: right after Album (its own section with top tabs). */}
+              {item.value === 'images' && showMusic && (
+                <button
+                  onClick={() => navigate('/music')}
+                  className={`w-full flex items-center rounded-md text-xs transition-colors ${collapsed ? 'justify-center py-2' : 'gap-2.5 px-2.5 py-1.5'} ${onMusicPage ? ROW_ACTIVE : ROW_IDLE}`}
+                  title={collapsed ? t('music.label.music') : undefined}
+                >
+                  <span className={collapsed ? '[&>svg]:size-4.5' : ''}><Music className="size-4" /></span>
+                  {!collapsed && <span className="truncate flex-1 text-start">{t('music.label.music')}</span>}
+                </button>
+              )}
             </Fragment>
           ))}
 
@@ -279,8 +309,9 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                       </button>
                       <button
                         onClick={() => handleRemoveFavourite(f.file_id)}
-                        className="opacity-0 group-hover/fav:opacity-100 shrink-0 px-1"
+                        className="opacity-0 group-hover/fav:opacity-100 group-focus-within/fav:opacity-100 focus-visible:opacity-100 shrink-0 px-1"
                         title={t('common.label.removeFavourite')}
+                        aria-label={t('common.label.removeFavourite')}
                       >
                         <X className="size-3 text-muted-foreground hover:text-destructive" />
                       </button>
@@ -297,8 +328,9 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex-1">{t('common.heading.groups')}</span>
                 <button
                   onClick={() => setGroupModalOpen(true)}
-                  className="size-4 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground"
+                  className="relative size-4 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground after:absolute after:-inset-1"
                   title={t('common.action.newGroup')}
+                  aria-label={t('common.action.newGroup')}
                 >
                   <Plus className="size-3" />
                 </button>
@@ -334,9 +366,10 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                             <span className="text-[9px] text-muted-foreground/60">{localDigits(itemCount)}</span>
                           </button>
                           <button
-                            className="opacity-0 group-hover/grp:opacity-100 shrink-0 px-1"
+                            className="opacity-0 group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 focus-visible:opacity-100 shrink-0 px-1"
                             onClick={() => setDeleteGroupTarget(g)}
                             title={t('common.action.deleteGroup')}
+                            aria-label={t('common.action.deleteGroup')}
                           >
                             <X className="size-3 text-muted-foreground hover:text-destructive" />
                           </button>

@@ -143,7 +143,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
                     className={`w-full flex items-center gap-2 px-3 py-2 text-xs border-b last:border-b-0 text-start ${m.is_you ? 'opacity-50 cursor-not-allowed' : 'hover:bg-muted/50'} ${selectedTargets.has(m.user_id) ? 'bg-blue-50 dark:bg-blue-950/30' : ''}`}
                     onClick={() => { if (!m.is_you) toggleTarget(m.user_id); }}
                   >
-                    {selectedTargets.has(m.user_id) && <Check className="size-3 text-blue-600 shrink-0" />}
+                    {selectedTargets.has(m.user_id) && <Check className="size-3 text-blue-600 dark:text-blue-400 shrink-0" />}
                     <span className="flex-1 truncate">{m.name}{m.is_you && ` ${t('files.action.you')}`}</span>
                     <span className="text-muted-foreground truncate">{m.email}</span>
                   </button>
@@ -165,7 +165,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
                     className={`w-full flex items-center gap-2 px-3 py-2 text-xs border-b last:border-b-0 text-start ${isMine ? 'opacity-50 cursor-not-allowed' : 'hover:bg-muted/50'} ${selectedTargets.has(r.id) ? 'bg-violet-50 dark:bg-violet-950/30' : ''}`}
                     onClick={() => { if (!isMine) toggleTarget(r.id); }}
                   >
-                    {selectedTargets.has(r.id) && <Check className="size-3 text-violet-600 shrink-0" />}
+                    {selectedTargets.has(r.id) && <Check className="size-3 text-violet-600 dark:text-violet-400 shrink-0" />}
                     <span className="flex-1 truncate">{r.name}{isMine && ` ${t('files.action.yourRole')}`}</span>
                   </button>
                   );

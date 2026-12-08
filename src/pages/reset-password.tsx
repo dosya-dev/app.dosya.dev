@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useId, useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -47,18 +47,23 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  // The field a local check failed on (marked invalid and pointed at the
+  // message); null for errors from the server, which belong to the form.
+  const [errorField, setErrorField] = useState<'new' | 'confirm' | null>(null);
+  const errorId = useId();
   const [loading, setLoading] = useState(false);
   const turnstileRef = useRef<TurnstileHandle>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (newPw !== confirm) { setError(t('reset-password.error.passwordsDoNotMatch')); return; }
+    setErrorField(null);
+    if (newPw !== confirm) { setError(t('reset-password.error.passwordsDoNotMatch')); setErrorField('confirm'); return; }
     // All four clauses, not just length - the API applies the same function, so
     // a password rejected here would have been rejected there with this exact
     // sentence.
     const passwordError = validatePassword(newPw);
-    if (passwordError) { setError(translateExternal(passwordError, 'error')); return; }
+    if (passwordError) { setError(translateExternal(passwordError, 'error')); setErrorField('new'); return; }
     setLoading(true);
     try {
       const challengeToken = await resolveTurnstileToken(turnstileRef.current);
@@ -112,13 +117,13 @@ export default function ResetPasswordPage() {
                 </div>
               ) : (
                 <>
-                  {error && <div dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
+                  {error && <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
                   <form onSubmit={submit} className="space-y-4">
                     <div className="space-y-2">
                       <label htmlFor="new-password" className="text-sm font-medium">{t('common.label.newPassword')}</label>
                       <div className="relative">
-                        <Input id="new-password" type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} required autoFocus className="h-10 pe-10" />
-                        <button type="button" tabIndex={-1} onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? t('common.accessibility.hidePassword') : t('common.accessibility.showPassword')} className="absolute inset-y-0 inset-e-0 flex items-center justify-center w-10 text-muted-foreground hover:text-foreground transition-colors">
+                        <Input id="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'new' ? true : undefined} aria-describedby={errorField === 'new' ? errorId : undefined} placeholder="••••••••" value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} required autoFocus className="h-10 pe-10" />
+                        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={t('common.accessibility.showPassword')} aria-pressed={showPassword} aria-controls="new-password confirm-password" className="absolute inset-y-0 inset-e-0 flex items-center justify-center w-10 rounded-e-lg text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring">
                           {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>
                       </div>
@@ -126,7 +131,7 @@ export default function ResetPasswordPage() {
                     </div>
                     <div className="space-y-2">
                       <label htmlFor="confirm-password" className="text-sm font-medium">{t('forgot-password.label.confirmPassword')}</label>
-                      <Input id="confirm-password" type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className="h-10" onKeyDown={(e) => e.key === 'Enter' && submit(e)} />
+                      <Input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'confirm' ? true : undefined} aria-describedby={errorField === 'confirm' ? errorId : undefined} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className="h-10" onKeyDown={(e) => e.key === 'Enter' && submit(e)} />
                     </div>
                     <TurnstileWidget action="reset-password" ref={turnstileRef} />
                     <Button type="submit" className="w-full h-10" disabled={loading}>

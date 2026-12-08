@@ -292,7 +292,7 @@ export function ArchiveViewer({ file, version }: { file: FileItem; version?: num
               control here is the bordered wrapper. Same pair ui/input.tsx
               uses, so a focused filter looks like every other focused field
               in the app rather than like nothing at all. */}
-          <label className="flex items-center gap-2 h-[30px] px-2.5 border rounded-lg bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+          <label className="flex items-center gap-2 h-[30px] px-2.5 border rounded-lg bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring">
             <Search className="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
             <input
               type="search" value={filter} onChange={(e) => setFilter(e.target.value)}
@@ -414,19 +414,22 @@ function Row({ node, path, depth, filter, openDirs, onToggle, selected, onSelect
     ));
     return (
       <>
-        {/* A div with role="button", not a <button>: the row carries its own
-            Save control, and a button inside a button is invalid markup that
-            browsers split unpredictably. Enter and Space toggle like a button. */}
+        {/* The row's toggle is a real button covering the row, and its Save
+            control sits beside it (not inside it: a button inside a button is
+            invalid markup that browsers split unpredictably, and a
+            role="button" around a button hid the Save from assistive tech). */}
         <div
-          role="button"
-          tabIndex={0}
-          data-testid={`archive-dir-${path}`}
-          onClick={() => onToggle(path)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(path); } }}
-          aria-expanded={open}
-          className="group flex items-center gap-2 h-[30px] w-full px-2 rounded-md hover:bg-muted text-start cursor-pointer"
+          className="group relative flex items-center gap-2 h-[30px] w-full px-2 rounded-md hover:bg-muted text-start cursor-pointer"
           style={{ paddingInlineStart: `${8 + depth * 22}px` }}
         >
+          <button
+            type="button"
+            data-testid={`archive-dir-${path}`}
+            onClick={() => onToggle(path)}
+            aria-expanded={open}
+            aria-label={node.name}
+            className="absolute inset-0 rounded-[inherit] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
           {open ? <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
                 : <ChevronRight className="size-3.5 text-muted-foreground shrink-0 rtl:-scale-x-100" />}
           <Folder className="size-[15px] text-muted-foreground shrink-0" aria-hidden="true" />
@@ -439,7 +442,7 @@ function Row({ node, path, depth, filter, openDirs, onToggle, selected, onSelect
             title={tr('common.tooltip.saveFolderToDosya')}
             disabled={saving}
             onClick={(e) => { e.stopPropagation(); onSaveDir(node); }}
-            className="inline-flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-background shrink-0 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+            className="relative inline-flex items-center justify-center size-6 rounded-md text-muted-foreground hover:text-foreground hover:bg-background shrink-0 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
           >
             <Save className="size-3.5" aria-hidden="true" />
           </button>
@@ -467,6 +470,8 @@ function Row({ node, path, depth, filter, openDirs, onToggle, selected, onSelect
       // announced as disabled; the click handler is the no-op that actually
       // enforces it.
       aria-disabled={!openable}
+      // The entry shown on the right, said in words as well as by the highlight.
+      aria-current={isSelected ? 'true' : undefined}
       title={openable ? node.name : reason}
       onClick={() => { if (openable) onSelect(node); }}
       className={`flex items-center gap-2 h-[30px] w-full px-2 rounded-md text-start ${
@@ -581,8 +586,12 @@ function EntryPreview({ file, node, version, onSave }: {
   if (isImage(node.name)) {
     body = <img data-testid="archive-preview-image" src={url} alt={node.name} className="max-w-full max-h-full object-contain rounded-md" />;
   } else if (isVideo(node.name)) {
+    // A file previewed from an archive: there is no caption track to offer.
+    // eslint-disable-next-line jsx-a11y/media-has-caption
     body = <video key={url} src={url} controls className="max-w-full max-h-full rounded-md" />;
   } else if (isAudio(node.name)) {
+    // A file previewed from an archive: there is no caption track to offer.
+    // eslint-disable-next-line jsx-a11y/media-has-caption
     body = <audio key={url} src={url} controls className="w-96" />;
   } else if (textReadable && tooLargeForText) {
     // Do not fetch an entry only to throw it away: the server bills egress on

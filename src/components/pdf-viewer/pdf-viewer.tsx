@@ -323,6 +323,8 @@ function PdfFindBar({ find, onClose, merged }: { find: PdfFind; onClose: () => v
   };
 
   return (
+    // Escape (and Enter in the find bars) work from any control inside; the keys are the controls'.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       role="search"
       // In merged-header mode there is no toolbar row of our own, so the bar
@@ -335,7 +337,7 @@ function PdfFindBar({ find, onClose, merged }: { find: PdfFind; onClose: () => v
         value={find.query}
         onChange={(e) => find.setQuery(e.target.value)}
         placeholder={t('common.placeholder.find')}
-        className="w-40 bg-transparent text-sm outline-none px-1"
+        className="w-40 bg-transparent text-sm outline-none px-1 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={t('common.accessibility.findInDocument')}
       />
       <span className="text-[11px] text-muted-foreground tabular-nums min-w-12 text-center">

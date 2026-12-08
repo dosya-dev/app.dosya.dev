@@ -170,7 +170,7 @@ export function LockModalBody({ target, onClose, onDone }: { target: LockTarget;
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className={`flex size-[34px] shrink-0 items-center justify-center rounded-lg ${isFolder ? 'bg-primary/12 text-primary' : 'bg-muted text-muted-foreground'}`}>
+        <span className={`flex size-[34px] shrink-0 items-center justify-center rounded-lg ${isFolder ? 'bg-primary/12 text-primary-text' : 'bg-muted text-muted-foreground'}`}>
           <TargetIcon className="size-[17px]" />
         </span>
         <div className="min-w-0">
@@ -218,7 +218,7 @@ export function LockModalBody({ target, onClose, onDone }: { target: LockTarget;
                   <RadioGroupItem value={m.value} className="mt-0.5" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-sm font-medium leading-5">
-                      <Icon className={`size-[15px] ${on ? 'text-primary' : 'text-muted-foreground'}`} />
+                      <Icon className={`size-[15px] ${on ? 'text-primary-text' : 'text-muted-foreground'}`} />
                       {m.label}
                     </div>
                     <p className="text-xs text-muted-foreground mt-px max-w-[46ch]">{describeLockMode(target.type, m.value)}</p>

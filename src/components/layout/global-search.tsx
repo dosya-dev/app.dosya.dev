@@ -301,7 +301,8 @@ export function GlobalSearch() {
       ref={wrapRef}
       onBlur={(e) => { if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) close(); }}
     >
-      <div className="flex items-center gap-2 border rounded-lg px-3 h-8 bg-card">
+      {/* The input's own ring is off (it sits flush in this box), so the box shows focus. */}
+      <div className="flex items-center gap-2 border rounded-lg px-3 h-8 bg-card transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring">
         <Search className="size-3.5 text-muted-foreground shrink-0" />
         <Input
           ref={inputRef}
@@ -324,7 +325,8 @@ export function GlobalSearch() {
       </div>
 
       {showDropdown && (
-        <div onMouseDown={(e) => e.preventDefault()} className="absolute top-[calc(100%+6px)] inset-s-0 inset-e-0 bg-popover text-popover-foreground border rounded-xl shadow-xl z-[600] max-h-[460px] overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-100">
+        // Keeps focus in the input while a row is clicked; not a control itself.
+        <div role="presentation" onMouseDown={(e) => e.preventDefault()} className="absolute top-[calc(100%+6px)] inset-s-0 inset-e-0 bg-popover text-popover-foreground border rounded-xl shadow-xl z-[600] max-h-[460px] overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-100">
           <ul id="global-search-list" role="listbox" className="py-1.5">
             {rows.map((row, i) => {
               const g = groupOf(row);
@@ -336,13 +338,17 @@ export function GlobalSearch() {
                     <p data-search-group={g} className="flex justify-between text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3.5 pt-2 pb-1">
                       <span>{GROUP_TITLE[g] ? t(GROUP_TITLE[g]) : ''}</span>
                       {g === 'files' && (
-                        <Link to={`/search?q=${encodeURIComponent(q)}`} onClick={close} className="normal-case tracking-normal font-medium text-primary no-underline">{t('common.action.seeAll')}</Link>
+                        <Link to={`/search?q=${encodeURIComponent(q)}`} onClick={close} className="normal-case tracking-normal font-medium text-primary-text no-underline">{t('common.action.seeAll')}</Link>
                       )}
                       {g === 'help' && (
-                        <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="normal-case tracking-normal font-medium text-primary no-underline">{t('common.action.seeAll')}</a>
+                        <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="normal-case tracking-normal font-medium text-primary-text no-underline">{t('common.action.seeAll')}</a>
                       )}
                     </p>
                   )}
+                  {/* An option of the combobox's listbox: focus stays in the input
+                      (aria-activedescendant) and the keys live there, so the option
+                      itself is neither focusable nor keyed. */}
+                  {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus */}
                   <div
                     id={optionId(i)}
                     role="option"
@@ -363,7 +369,7 @@ export function GlobalSearch() {
           {showEmpty && (
             <div className="py-5 text-center text-xs text-muted-foreground">
               <p>{t('common.label.noResultsForQ', { queryParam: q })}</p>
-              <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary no-underline">
+              <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary-text no-underline">
                 {t('common.action.searchTheHelpCenterForQ', { q })} <ArrowUpRight className="size-3 rtl:-scale-x-100" />
               </a>
             </div>

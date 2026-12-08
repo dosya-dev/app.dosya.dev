@@ -218,12 +218,13 @@ export function AddPasskeyModal({ open, onOpenChange, proof, onAdded, initialCer
             {proof === 'password' ? (
               <>
                 <p className="text-xs text-muted-foreground">{t('profile.description.enterYourPasswordToAddAPasskey')}</p>
-                <Input type="password" placeholder={t('profile.placeholder.currentPassword')} value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && confirmProof()} />
+                <Input aria-label={t('profile.placeholder.currentPassword')} autoComplete="current-password" type="password" placeholder={t('profile.placeholder.currentPassword')} value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && confirmProof()} />
               </>
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">{t('profile.description.weSentA6DigitCodeToYourEmailEnterItToAddAPasskey')}</p>
                 <Input
+                  aria-label={t('common.placeholder.6DigitCode')}
                   value={code}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder={t('common.placeholder.6DigitCode')} inputMode="numeric" autoComplete="one-time-code"

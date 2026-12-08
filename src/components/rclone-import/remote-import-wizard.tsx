@@ -75,7 +75,7 @@ function Stepper({ step, onBack }: { step: 0 | 1 | 2; onBack: () => void }) {
               {state === 'done' ? <Check className="size-3" /> : i + 1}
             </span>
             {i === 0 && step > 0 ? (
-              <button type="button" onClick={onBack} className="hidden rounded font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:inline">{label}</button>
+              <button type="button" onClick={onBack} className="hidden rounded font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring sm:inline">{label}</button>
             ) : (
               <span className={cn('hidden sm:inline', state === 'todo' ? 'text-muted-foreground' : 'font-medium')}>{label}</span>
             )}
@@ -212,7 +212,7 @@ export function RemoteImportWizard({ backends, workspaceId, canStart, onStarted 
                   aria-pressed={filter === f.id}
                   onClick={() => setFilter(f.id)}
                   className={cn(
-                    'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                    'rounded-full border px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring',
                     filter === f.id ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
@@ -231,7 +231,7 @@ export function RemoteImportWizard({ backends, workspaceId, canStart, onStarted 
                   <button
                     type="button"
                     onClick={() => choose(b)}
-                    className="group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors hover:border-foreground/25 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors hover:border-foreground/25 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
                   >
                     <ServiceMark backend={b} />
                     <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{b.label}</span>
@@ -296,7 +296,7 @@ export function RemoteImportWizard({ backends, workspaceId, canStart, onStarted 
                   <div className="flex items-center justify-between gap-2 border-b bg-card px-3 py-2">
                     <span dir="ltr" className="truncate font-mono text-[12px]">{path || '/'}</span>
                     {path && (
-                      <button type="button" className="shrink-0 text-[12px] font-medium text-primary hover:underline" onClick={() => void runProbe(parentPath(path))}>
+                      <button type="button" className="shrink-0 text-[12px] font-medium text-primary-text hover:underline" onClick={() => void runProbe(parentPath(path))}>
                         {t('profile.action.rcloneUpOneLevel')}
                       </button>
                     )}
@@ -324,7 +324,7 @@ export function RemoteImportWizard({ backends, workspaceId, canStart, onStarted 
                         <li key={e.name}>
                           {e.kind === 'dir' ? (
                             <button type="button" className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-muted" onClick={() => void runProbe(joinPath(path, e.name))}>
-                              <Folder aria-hidden className="size-4 shrink-0 text-primary" /><span className="truncate">{e.name}</span>
+                              <Folder aria-hidden className="size-4 shrink-0 text-primary-text" /><span className="truncate">{e.name}</span>
                               <ChevronRight aria-hidden className="ms-auto size-3.5 shrink-0 text-muted-foreground rtl:rotate-180" />
                             </button>
                           ) : (
@@ -337,7 +337,7 @@ export function RemoteImportWizard({ backends, workspaceId, canStart, onStarted 
                       ))}
                     </ul>
                     <p className="flex items-center gap-1.5 border-t px-3 py-2 text-[12px] text-muted-foreground">
-                      <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> {t('profile.description.rcloneConnectionWorks')}
+                      <Check aria-hidden className="size-3.5 shrink-0 text-primary-text" /> {t('profile.description.rcloneConnectionWorks')}
                     </p>
                   </>
                 )}

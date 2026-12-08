@@ -5,10 +5,13 @@ import { cancel, retry, resumeWithFile, retryAllFailed, canRetry } from '@/lib/u
 import type { UploadItem } from '@/lib/upload-types';
 import { API_BASE } from '@/api/client';
 import { ContextMenu } from '@/components/context-menu';
+import { menuPoint, pointUnder, isMenuKey } from '@/lib/menu-point';
 import { Progress } from '@/components/ui/progress';
 import { humanSize } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
-import { useT } from '@/lib/i18n';
+import { announce } from '@/lib/announce';
+import { createUploadBatchWatcher } from '@/lib/upload-batch';
+import { useDir, useT } from '@/lib/i18n';
 import type { T } from '@/i18n/translator';
 import {
   ChevronUp, ChevronDown, X, RotateCw, Upload, Check, AlertCircle, Loader2,
@@ -22,7 +25,8 @@ export default function UploadDock() {
   const clearFinished = useUploads((s) => s.clearFinished);
   const removeItem = useUploads((s) => s.removeItem);
   const [expanded, setExpanded] = useState(true);
-  const [ctx, setCtx] = useState<{ item: UploadItem; x: number; y: number } | null>(null);
+  const [ctx, setCtx] = useState<{ item: UploadItem; x: number; y: number; keyboard?: boolean } | null>(null);
+  const dir = useDir();
   const resumeIdRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The dock slides UP into view, so it has to leave through the same edge.
@@ -33,6 +37,13 @@ export default function UploadDock() {
   const lastItemsRef = useRef(items);
 
   useEffect(() => { if (items.length > 0) setMounted(true); }, [items.length]);
+
+  // The dock's bars and icons change silently; say how a batch ended, once.
+  const [watchBatch] = useState(createUploadBatchWatcher);
+  useEffect(() => {
+    const done = watchBatch(items);
+    if (done) announce(t('upload.accessibility.uploadedFailed', { uploaded: done.uploaded, failed: done.failed }));
+  }, [items, watchBatch, t]);
 
   const onPickResume = (id: string) => { resumeIdRef.current = id; fileInputRef.current?.click(); };
   const onResumeFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -89,9 +100,16 @@ export default function UploadDock() {
     return [{ label: t('common.remove'), icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => removeItem(item.id) }]; // canceled
   };
 
-  const openCtx = (item: UploadItem, e: React.MouseEvent) => {
+  // At the cursor for a right click; under the row for the keyboard (the
+  // menu key or Shift+F10 on any control in the row).
+  const openCtx = (item: UploadItem, e: React.MouseEvent<HTMLElement>) => {
     e.preventDefault();
-    setCtx({ item, x: e.clientX, y: e.clientY });
+    setCtx({ item, ...menuPoint(e, dir) });
+  };
+  const ctxKey = (item: UploadItem, e: React.KeyboardEvent<HTMLElement>) => {
+    if (!isMenuKey(e)) return;
+    e.preventDefault();
+    setCtx({ item, ...pointUnder(e.currentTarget, dir), keyboard: true });
   };
 
   // Auto-hide, one animation late (hooks stay above this). While the dock is
@@ -133,7 +151,7 @@ export default function UploadDock() {
             aria-expanded={expanded}
           >
             {summary.anyActive
-              ? <Loader2 className="size-4 text-green-600 animate-spin shrink-0" />
+              ? <Loader2 className="size-4 text-(--brand-text) animate-spin shrink-0" />
               : <Upload className="size-4 text-muted-foreground shrink-0" />}
             <span className="text-xs font-semibold truncate">{headline}</span>
           </button>
@@ -142,7 +160,7 @@ export default function UploadDock() {
           {summary.failed > 0 && (
             <button
               type="button"
-              className="text-[11px] font-medium text-foreground hover:underline shrink-0"
+              className="relative text-[11px] font-medium text-foreground hover:underline shrink-0 after:absolute after:-inset-x-1 after:-inset-y-1.5"
               onClick={() => retryAllFailed()}
             >
               {t('common.tooltip.retryAllFailed')}
@@ -151,7 +169,7 @@ export default function UploadDock() {
           {clearable && (
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground shrink-0"
+              className="relative text-[11px] text-muted-foreground hover:text-foreground shrink-0 after:absolute after:-inset-x-1 after:-inset-y-1.5"
               onClick={() => clearFinished()}
             >
               {t('common.action.clear')}
@@ -159,7 +177,7 @@ export default function UploadDock() {
           )}
           <button
             type="button"
-            className="text-muted-foreground hover:text-foreground shrink-0"
+            className="relative text-muted-foreground hover:text-foreground shrink-0 after:absolute after:-inset-1"
             onClick={() => setExpanded((v) => !v)}
             aria-label={expanded ? t('common.action.collapseUploadList') : t('common.action.expandUploadList')}
           >
@@ -173,6 +191,7 @@ export default function UploadDock() {
           <div className="px-3.5 pb-2.5">
             <Progress
               value={summary.overallPct}
+              label={headline}
               className="**:data-[slot=progress-indicator]:bg-green-500 **:data-[slot=progress-indicator]:duration-300"
             />
             <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
@@ -200,6 +219,7 @@ export default function UploadDock() {
                 onResume={() => onPickResume(it.id)}
                 onOpen={() => openInFiles(it)}
                 onContextMenu={(e) => openCtx(it, e)}
+                onMenuKey={(e) => ctxKey(it, e)}
               />
             ))}
           </div>
@@ -208,7 +228,7 @@ export default function UploadDock() {
 
       {/* Right-click menu (reuses the same component as the Files page) */}
       <ContextMenu
-        position={ctx ? { x: ctx.x, y: ctx.y } : null}
+        position={ctx ? { x: ctx.x, y: ctx.y, keyboard: ctx.keyboard } : null}
         onClose={() => setCtx(null)}
         items={ctx ? menuItems(ctx.item) : []}
       />
@@ -216,17 +236,21 @@ export default function UploadDock() {
   );
 }
 
-function DockRow({ item, onResume, onOpen, onContextMenu }: {
-  item: UploadItem; onResume: () => void; onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
+function DockRow({ item, onResume, onOpen, onContextMenu, onMenuKey }: {
+  item: UploadItem; onResume: () => void; onOpen: () => void; onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
+  onMenuKey: (e: React.KeyboardEvent<HTMLElement>) => void;
 }) {
   const t = useT();
   const active = item.status === 'uploading' || item.status === 'queued';
   const remaining = Math.max(0, item.fileSize - item.bytesUploaded);
   const openable = item.status === 'complete' && !!item.fileId;
   return (
+    // Right-click and Shift+F10 from the row's own buttons open its menu; the row is not a control.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       className="flex items-center gap-3 px-3.5 py-2 border-b last:border-b-0 hover:bg-muted/40"
       onContextMenu={onContextMenu}
+      onKeyDown={onMenuKey}
     >
       <StatusIcon status={item.status} />
       <div className="flex-1 min-w-0">
@@ -246,6 +270,7 @@ function DockRow({ item, onResume, onOpen, onContextMenu }: {
           <>
             <Progress
               value={item.progress}
+              label={item.fileName}
               className="my-1 **:data-[slot=progress-indicator]:bg-green-500"
             />
             <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
@@ -282,7 +307,13 @@ function RowActions({ item, onResume }: { item: UploadItem; onResume: () => void
   const t = useT();
   if (item.status === 'uploading' || item.status === 'queued') {
     return (
-      <button className="text-muted-foreground hover:text-destructive" title={t('common.cancel')} onClick={() => cancel(item.id)}>
+      <button
+        type="button"
+        className="relative text-muted-foreground hover:text-destructive after:absolute after:-inset-1"
+        title={t('common.cancel')}
+        aria-label={t('common.action.cancelUpload')}
+        onClick={() => cancel(item.id)}
+      >
         <X className="size-4" />
       </button>
     );
@@ -292,8 +323,10 @@ function RowActions({ item, onResume }: { item: UploadItem; onResume: () => void
     const retryable = canRetry(item.id);
     return (
       <button
-        className="text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+        type="button"
+        className="relative text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed after:absolute after:-inset-1"
         title={retryable ? t('common.retry') : t('common.action.addTheFileAgainToUploadItThisTabNo')}
+        aria-label={t('common.retry')}
         disabled={!retryable}
         onClick={() => retry(item.id)}
       >
@@ -303,7 +336,7 @@ function RowActions({ item, onResume }: { item: UploadItem; onResume: () => void
   }
   if (item.status === 'interrupted') {
     return (
-      <button className="text-[11px] font-medium text-green-600 hover:underline" title={t('common.action.reSelectTheFileToResume')} onClick={onResume}>
+      <button type="button" className="relative text-[11px] font-medium text-(--brand-text) hover:underline after:absolute after:-inset-x-1 after:-inset-y-1.5" title={t('common.action.reSelectTheFileToResume')} onClick={onResume}>
         {t('common.tooltip.resume')}
       </button>
     );
@@ -312,10 +345,10 @@ function RowActions({ item, onResume }: { item: UploadItem; onResume: () => void
 }
 
 function StatusIcon({ status }: { status: UploadItem['status'] }) {
-  if (status === 'complete') return <Check className="size-4 text-green-600 shrink-0" />;
+  if (status === 'complete') return <Check className="size-4 text-(--brand-text) shrink-0" />;
   if (status === 'error') return <AlertCircle className="size-4 text-destructive shrink-0" />;
-  if (status === 'uploading') return <Loader2 className="size-4 text-green-600 animate-spin shrink-0" />;
-  if (status === 'interrupted') return <AlertCircle className="size-4 text-amber-500 shrink-0" />;
+  if (status === 'uploading') return <Loader2 className="size-4 text-(--brand-text) animate-spin shrink-0" />;
+  if (status === 'interrupted') return <AlertCircle className="size-4 text-warning shrink-0" />;
   return <Upload className="size-4 text-muted-foreground shrink-0" />; // queued / canceled
 }
 

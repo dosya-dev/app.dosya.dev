@@ -92,7 +92,7 @@ export function VpnWebCard({ vpn, currency, onChanged, planIncludesVpn: included
           <Button variant="outline" onClick={() => { setError(null); setAsking(true); }}>{t('billing.vpn.action.cancelVpn')}</Button>
         )}
       </div>
-      {error && !asking && <p dir="auto" role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      {error && !asking && <p dir="auto" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
 
       {asking && (
         <Dialog open onOpenChange={(o) => { if (!o && !busy) setAsking(false); }}>
@@ -101,7 +101,7 @@ export function VpnWebCard({ vpn, currency, onChanged, planIncludesVpn: included
               <DialogTitle>{t('common.heading.areYouSure')}</DialogTitle>
               <DialogDescription>{t('billing.vpn.description.cancelConfirm', { date: ends })}</DialogDescription>
             </DialogHeader>
-            {error && <p dir="auto" role="alert" className="text-sm text-red-600">{error}</p>}
+            {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button variant="outline" onClick={() => setAsking(false)} disabled={busy}>{t('billing.vpn.action.keepVpn')}</Button>
               <Button variant="destructive" onClick={cancel} disabled={busy}>

@@ -66,11 +66,9 @@ export function IntegrationsSection({ accounts, providers, onChanged }: { accoun
                   <p className="text-xs text-muted-foreground">{t('profile.label.importFilesDirectlyFromYourPlabel', { pLabel: p.label })}</p>
                 </div>
               </div>
-              <a href={`${API_BASE}/api/cloud/connect/${p.id}`}>
-                <Button variant="outline" size="sm" className="text-xs gap-1">
-                  <Plus className="size-3" /> {t('profile.action.connectAccount')}
-                </Button>
-              </a>
+              <Button variant="outline" size="sm" className="text-xs gap-1" render={<a href={`${API_BASE}/api/cloud/connect/${p.id}`} />} nativeButton={false} role={undefined}>
+                <Plus className="size-3" /> {t('profile.action.connectAccount')}
+              </Button>
             </div>
           ))}
           {accounts.length === 0 ? (

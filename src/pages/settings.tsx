@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
+import { useState, useEffect, useCallback, useRef, useId, Fragment } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { api, apiErrorMessage, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -134,6 +134,8 @@ const PERM_GROUPS: { groupKey: MessageKey; perms: [string, MessageKey][] }[] = [
   ] },
   { groupKey: 'common.label.pageAccess', perms: [
     ['access_dashboard', 'common.label.accessDashboard'], ['access_files', 'common.label.accessFiles'],
+    ['access_album', 'common.label.accessAlbum'],
+    ['access_music', 'common.label.accessMusic'],
     ['access_upload', 'common.label.accessUpload'], ['access_shared', 'common.label.accessShared'],
     ['access_team', 'common.label.accessTeam'], ['access_settings', 'common.label.accessSettings'],
   ] },
@@ -302,13 +304,16 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
       <Card>
         <CardContent className="divide-y">
           <SettingRow label={t('common.label.workspaceName.workspaceName')} desc={t('settings.description.shownInTheSwitcherAndNotifications')}>
+            {(row) => (
             <div className="flex items-center gap-2">
-              <Input value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} className="h-8 text-xs w-48" />
+              <Input {...row.field} value={name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} className="h-8 text-xs w-48" />
               <SaveBtn loading={saving === 'name'} onClick={() => save({ name }, 'name')} disabled={!canName} disabledReason={NO_PERM(t('settings.label.theWorkspaceName'))} />
             </div>
+            )}
           </SettingRow>
 
           <SettingRow label={t('settings.label.workspaceIcon')} desc={t('settings.description.uploadAnImageOrUseInitialsWithAColor')}>
+            {(row) => (
             <div className="flex items-center gap-3">
               {/* Preview */}
               <div className={`size-10 rounded-lg flex items-center justify-center text-sm font-bold text-white shrink-0 overflow-hidden ${iconUrl ? 'bg-muted' : ''}`} style={iconUrl ? undefined : { background: iconColor }}>
@@ -323,12 +328,13 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { if (e.target.files?.[0]) uploadIcon(e.target.files[0]); e.target.value = ''; }} />
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Input value={initials} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setInitials(e.target.value.slice(0, 3).toUpperCase())} className="h-7 text-xs w-14" maxLength={3} placeholder={t('settings.placeholder.ab')} />
+                  <Input {...row.field} value={initials} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setInitials(e.target.value.slice(0, 3).toUpperCase())} className="h-7 text-xs w-14" maxLength={3} placeholder={t('settings.placeholder.ab')} />
                   <SwatchPicker value={iconColor} onChange={setIconColor} size="sm" disabled={!canIcon} label={t('common.label.workspaceColour')} />
                   <SaveBtn loading={saving === 'initials'} onClick={() => save({ icon_initials: initials, icon_color: iconColor }, 'initials')} disabled={!canIcon} disabledReason={NO_PERM(t('settings.tooltip.theWorkspaceIcon'))} />
                 </div>
               </div>
             </div>
+            )}
           </SettingRow>
 
           {/* Read-only on purpose: the location was chosen when the workspace
@@ -369,19 +375,21 @@ export function BrandingCard({ wsId }: { wsId: string }) {
     return () => { live = false; };
   }, [wsId]);
 
-  let action: React.ReactNode;
+  let action: (row: SettingRowIds) => React.ReactNode;
+  // "Configure" alone is ambiguous out of context, so the control is named by its own text plus the row title.
+  const named = (row: SettingRowIds) => ({ id: row.controlId, 'aria-labelledby': `${row.controlId} ${row.labelId}` });
   let desc = t('settings.description.yourLogoNameAndColourOnSharePagesAndEmail');
   if (state?.revoked) {
     desc = t('settings.description.brandingIsDisabledForThisWorkspaceContactSupport');
-    action = <Button variant="outline" size="sm" className="h-7 text-xs" disabled>{t('settings.action.configure')}</Button>;
+    action = (row) => <Button {...named(row)} variant="outline" size="sm" className="h-7 text-xs" disabled>{t('settings.action.configure')}</Button>;
   } else if (state && !state.enabled) {
     desc = t('settings.description.brandingIsAvailableOnStarterAndUp');
-    action = <Link to="/billing" className={BRANDING_LINK}>{t('common.action.seePlans')}</Link>;
+    action = (row) => <Link {...named(row)} to="/billing" className={BRANDING_LINK}>{t('common.action.seePlans')}</Link>;
   } else if (state && !state.canEdit) {
     desc = t('settings.error.yourRoleCannotChangeBranding');
-    action = <Button variant="outline" size="sm" className="h-7 text-xs" disabled>{t('settings.action.configure')}</Button>;
+    action = (row) => <Button {...named(row)} variant="outline" size="sm" className="h-7 text-xs" disabled>{t('settings.action.configure')}</Button>;
   } else {
-    action = <Link to="/settings/branding" className={BRANDING_LINK}>{t('settings.action.configure')}</Link>;
+    action = (row) => <Link {...named(row)} to="/settings/branding" className={BRANDING_LINK}>{t('settings.action.configure')}</Link>;
   }
 
   return <SettingRow label={t('common.label.branding')} desc={desc}>{action}</SettingRow>;
@@ -456,8 +464,9 @@ function HardLimitsSection({ data, wsId, onSaved }: { data: WsData; wsId: string
         <CardContent className="divide-y">
           {rows.map((row) => (
             <SettingRow key={row.field} label={row.label} desc={row.desc}>
+              {(ids) => (
               <div className="flex items-center gap-2">
-                <Input value={String((limits as Record<string, unknown>)[row.field] ?? '')}
+                <Input {...ids.field} value={String((limits as Record<string, unknown>)[row.field] ?? '')}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLimits((prev) => ({ ...prev, [row.field]: e.target.value }))}
                   className="h-8 text-xs w-24" type={row.unit ? 'number' : 'text'} placeholder={row.unit ? '0' : t('settings.placeholder.eGExeBat')} />
                 {row.unit && <span className="text-[11px] text-muted-foreground">{row.unit}</span>}
@@ -467,6 +476,7 @@ function HardLimitsSection({ data, wsId, onSaved }: { data: WsData; wsId: string
                   disabled={!can(LIMIT_PERMS[row.field])}
                   disabledReason={NO_PERM(row.label.toLocaleLowerCase(locale))} />
               </div>
+              )}
             </SettingRow>
           ))}
         </CardContent>
@@ -595,13 +605,19 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
         <CardContent className="divide-y">
           {toggleItems.map((item) => (
             <SettingRow key={item.field} label={item.label} desc={item.desc}>
+              {(row) => (
               <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean((toggles as Record<string, boolean>)[item.field])}
+                {...row.field}
                 className={`relative w-9 h-5 rounded-full transition-colors ${(toggles as Record<string, boolean>)[item.field] ? 'bg-green-600' : 'bg-muted'} ${!canManageSec ? 'opacity-50 cursor-not-allowed' : ''}`}
                 disabled={!canManageSec}
                 title={!canManageSec ? NO_PERM(t('settings.action.securitySettings')) : undefined}
                 onClick={() => { const nv = !(toggles as Record<string, boolean>)[item.field]; setToggles((p) => ({ ...p, [item.field]: nv })); saveSetting(item.field, nv ? 1 : 0); }}>
                 <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${(toggles as Record<string, boolean>)[item.field] ? 'inset-s-4.5' : 'inset-s-0.5'}`} />
               </button>
+              )}
             </SettingRow>
           ))}
         </CardContent>
@@ -611,44 +627,52 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
       <Card className="mb-4">
         <CardContent className="divide-y">
           <SettingRow label={t('settings.label.sessionTimeout')} desc={t('settings.description.autoLogoutAfterInactivity')}>
+            {(row) => (
             <div className="flex items-center gap-2">
               <Select value={sessionTimeout} onValueChange={(v) => setSessionTimeout(v as string)} items={optionItems(SESSION_TIMEOUT_OPTIONS)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger {...row.field} className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {SESSION_TIMEOUT_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
               <SaveBtn loading={saving === 'session_timeout'} onClick={() => saveSetting('session_timeout_minutes', sessionTimeout || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theSessionTimeout'))} />
             </div>
+                      )}
           </SettingRow>
           <SettingRow label={t('settings.label.shareLinkMaxExpiry')} desc={t('settings.description.capHowLongShareLinksCanLive')}>
+            {(row) => (
             <div className="flex items-center gap-2">
               <Select value={shareExpiry} onValueChange={(v) => setShareExpiry(v as string)} items={optionItems(SHARE_EXPIRY_OPTIONS)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger {...row.field} className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {SHARE_EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
               <SaveBtn loading={saving === 'share_max_expiry_days'} onClick={() => saveSetting('share_max_expiry_days', shareExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theShareLinkExpiryCap'))} />
             </div>
+                      )}
           </SettingRow>
           <SettingRow label={t('settings.label.defaultShareLinkExpiry')} desc={t('settings.description.whatNewShareLinksStartWithAnyoneSharingCanStillChange')}>
+            {(row) => (
             <div className="flex items-center gap-2">
               <Select value={shareDefaultExpiry} onValueChange={(v) => setShareDefaultExpiry(v as string)} items={optionItems(SHARE_DEFAULT_EXPIRY_OPTIONS)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger {...row.field} className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {SHARE_DEFAULT_EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
               <SaveBtn loading={saving === 'default_share_expiry_days'} onClick={() => saveSetting('default_share_expiry_days', shareDefaultExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theDefaultShareLinkExpiry'))} />
             </div>
+                      )}
           </SettingRow>
           <SettingRow label={t('settings.label.downloadRateLimit')} desc={t('settings.description.maxDownloadsPerUserPerHour')}>
+            {(row) => (
             <div className="flex items-center gap-2">
-              <Input value={downloadRate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDownloadRate(e.target.value)} type="number" className="h-8 text-xs w-24" placeholder="100" />
+              <Input {...row.field} value={downloadRate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDownloadRate(e.target.value)} type="number" className="h-8 text-xs w-24" placeholder="100" />
               <span className="text-[11px] text-muted-foreground">{t('settings.label.hour')}</span>
               <SaveBtn loading={saving === 'download_rate'} onClick={() => saveSetting('download_rate_limit', downloadRate || null)} />
             </div>
+                      )}
           </SettingRow>
         </CardContent>
       </Card>
@@ -661,12 +685,14 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
             const itemLabel = t(item.labelKey);
             return (
               <SettingRow key={item.field} label={itemLabel} desc={item.desc}>
+                {(row) => (
                 <div className="flex items-center gap-2">
                   <Badge variant="secondary" className="text-[10px]">{count === 0 ? t('settings.status.none') : t('settings.status.countEntries', { count })}</Badge>
                   <span title={!canManageSec ? NO_PERM(itemLabel.toLocaleLowerCase(locale)) : undefined} className={!canManageSec ? 'cursor-not-allowed' : ''}>
-                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => openListModal(item.field, item.labelKey, item.placeholder)} disabled={!canManageSec}>{t('common.action.manage')}</Button>
+                    <Button id={row.controlId} aria-labelledby={`${row.controlId} ${row.labelId}`} variant="outline" size="sm" className="h-7 text-xs" onClick={() => openListModal(item.field, item.labelKey, item.placeholder)} disabled={!canManageSec}>{t('common.action.manage')}</Button>
                   </span>
                 </div>
+                )}
               </SettingRow>
             );
           })}
@@ -678,10 +704,10 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>{listModal ? t(listModal.titleKey) : null}</DialogTitle></DialogHeader>
           <div className="flex gap-2">
-            <Input value={listInput} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setListInput(e.target.value)}
+            <Input aria-label={listModal ? t(listModal.titleKey) : undefined} value={listInput} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setListInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && addListItem()}
               placeholder={listModal?.placeholder} className="h-8 text-xs flex-1" />
-            <Button size="sm" className="h-8 text-xs" onClick={addListItem}><Plus className="size-3" /></Button>
+            <Button size="sm" className="h-8 text-xs" aria-label={t('sync.action.add')} onClick={addListItem}><Plus className="size-3" /></Button>
           </div>
           <div className="max-h-48 overflow-y-auto border rounded-lg">
             {listItems.length === 0 ? (
@@ -689,7 +715,7 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
             ) : listItems.map((item, i) => (
               <div key={i} className="flex items-center justify-between px-3 py-2 text-xs border-b last:border-b-0">
                 <span className="font-mono">{item}</span>
-                <button onClick={() => setListItems((prev) => prev.filter((_, j) => j !== i))}><X className="size-3 text-muted-foreground hover:text-destructive" /></button>
+                <button type="button" aria-label={t('common.accessibility.removeName', { name: item })} className="relative after:absolute after:-inset-1.5" onClick={() => setListItems((prev) => prev.filter((_, j) => j !== i))}><X className="size-3 text-muted-foreground hover:text-destructive" /></button>
               </div>
             ))}
           </div>
@@ -753,7 +779,7 @@ export function RolesSection({ data }: { data: WsData; wsId: string; onSaved: ()
                       {roles.map((r) => (
                         <TableCell key={r.id} className="text-center py-2 px-2">
                           {perms[r.id]?.[perm] ? (
-                            <div className="w-5 h-5 rounded bg-green-100 dark:bg-green-950 flex items-center justify-center mx-auto"><Check className="size-3 text-green-600" /></div>
+                            <div className="w-5 h-5 rounded bg-green-100 dark:bg-green-950 flex items-center justify-center mx-auto"><Check className="size-3 text-(--brand-text)" /></div>
                           ) : (
                             <div className="w-5 h-5 rounded bg-muted flex items-center justify-center mx-auto"><span className="text-muted-foreground text-[10px]">-</span></div>
                           )}
@@ -766,7 +792,7 @@ export function RolesSection({ data }: { data: WsData; wsId: string; onSaved: ()
             </TableBody>
           </Table>
           <div className="mt-3 pt-3 border-t">
-            <Link to="/role-create"><Button variant="outline" size="sm" className="text-xs gap-1.5"><Plus className="size-3" /> {t('settings.action.addRole')}</Button></Link>
+            <Button variant="outline" size="sm" className="text-xs gap-1.5" render={<Link to="/role-create" />} nativeButton={false} role={undefined}><Plus className="size-3" /> {t('settings.action.addRole')}</Button>
           </div>
         </CardContent>
       </Card>
@@ -856,7 +882,7 @@ function DangerSection({ data, wsId, isOwner, navigate, onSaved }: { data: WsDat
                 onClick={() => setTransferTarget(m.user_id)}>
                 <span className="flex-1 truncate font-medium">{m.name}</span>
                 <span className="text-muted-foreground truncate">{m.email}</span>
-                {transferTarget === m.user_id && <Check className="size-3 text-green-600 shrink-0" />}
+                {transferTarget === m.user_id && <Check className="size-3 text-(--brand-text) shrink-0" />}
               </button>
             ))}
             {members.filter((m) => m.role_id !== 'role_owner').length === 0 && (
@@ -894,8 +920,22 @@ function SectionHeader({ title, desc, danger }: { title: string; desc: string; d
   return <div className="mb-3"><h2 className={`text-base font-semibold ${danger ? 'text-destructive' : ''}`}>{title}</h2><p className="text-xs text-muted-foreground mt-0.5">{desc}</p></div>;
 }
 
-function SettingRow({ label, desc, children }: { label: string; desc: string; children: React.ReactNode }) {
-  return <div className="flex items-center justify-between py-4 gap-4"><div className="min-w-0"><p className="text-sm font-medium">{label}</p><p className="text-xs text-muted-foreground mt-0.5">{desc}</p></div><div className="shrink-0">{children}</div></div>;
+/** Ids a SettingRow hands its control, so the row's title names it and the line under it describes it. */
+interface SettingRowIds {
+  labelId: string;
+  controlId: string;
+  /** Spread onto the row's one control. */
+  field: { 'aria-labelledby': string; 'aria-describedby': string };
+}
+
+function SettingRow({ label, desc, children }: { label: string; desc: string; children: React.ReactNode | ((row: SettingRowIds) => React.ReactNode) }) {
+  const id = useId();
+  const row: SettingRowIds = {
+    labelId: `${id}-label`,
+    controlId: `${id}-control`,
+    field: { 'aria-labelledby': `${id}-label`, 'aria-describedby': `${id}-desc` },
+  };
+  return <div className="flex items-center justify-between py-4 gap-4"><div className="min-w-0"><p id={row.labelId} className="text-sm font-medium">{label}</p><p id={`${id}-desc`} className="text-xs text-muted-foreground mt-0.5">{desc}</p></div><div className="shrink-0">{typeof children === 'function' ? children(row) : children}</div></div>;
 }
 
 function SaveBtn({ loading, onClick, disabled, disabledReason }: { loading: boolean; onClick: () => void; disabled?: boolean; disabledReason?: string }) {

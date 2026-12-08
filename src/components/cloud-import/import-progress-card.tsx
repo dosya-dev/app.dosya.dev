@@ -116,7 +116,7 @@ export function ImportProgressCard({ provider }: { provider?: string } = {}) {
               would falsely read as "no progress" while files are actively
               being discovered.
             */}
-            <Progress value={pct} />
+            <Progress value={pct} label={describeJob(job)} />
           </div>
         );
       })}

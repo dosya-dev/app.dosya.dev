@@ -10,17 +10,25 @@ interface Props {
   /** Folder path for the row subtitle. Empty when the caller has no folder context. */
   folder: string;
   onPick: (index: number) => void;
+  /**
+   * Row text for callers whose queue is songs rather than files (the Music
+   * player): title, a per-row subtitle and the right-hand figure. Without it a
+   * row shows the file name, the folder and the size.
+   */
+  describe?: (item: FileItem, index: number) => { title: string; subtitle?: string | null; meta?: string | null };
 }
 
 /** The rows only - the player owns the tab header above them. */
-export function QueuePanel({ queue, activeIndex, playing, folder, onPick }: Props) {
+export function QueuePanel({ queue, activeIndex, playing, folder, onPick, describe }: Props) {
   return (
     <>
       {queue.map((t, i) => {
           const active = i === activeIndex;
+          const own = describe?.(t, i);
+          const subtitle = own ? own.subtitle : folder;
           return (
             <button
-              key={t.id}
+              key={`${t.id}-${i}`}
               data-track
               onClick={() => onPick(i)}
               aria-current={active ? 'true' : undefined}
@@ -47,11 +55,11 @@ export function QueuePanel({ queue, activeIndex, playing, folder, onPick }: Prop
 
               <span className="min-w-0">
                 <span className={`block truncate text-sm leading-snug ${active ? 'font-bold' : 'font-medium'}`}>
-                  {stripExt(t.name)}
+                  {own ? own.title : stripExt(t.name)}
                 </span>
-                {folder && (
+                {subtitle && (
                   <span data-subtitle className="block truncate text-xs text-muted-foreground">
-                    {folder}
+                    {subtitle}
                   </span>
                 )}
               </span>
@@ -59,7 +67,7 @@ export function QueuePanel({ queue, activeIndex, playing, folder, onPick }: Prop
               {/* Size, not duration: a duration would mean downloading and
                   decoding every file in the folder just to fill a column. */}
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {humanSize(t.size_bytes)}
+                {own ? own.meta : humanSize(t.size_bytes)}
               </span>
             </button>
           );

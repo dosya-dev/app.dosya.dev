@@ -99,7 +99,7 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
           <span className="font-medium"><bdi>{c.user_name}</bdi></span>
           <span className="text-muted-foreground">{timeAgo(c.created_at)}</span>
           {label && (
-            <button type="button" className="rounded-full bg-primary/10 px-1.5 font-mono text-[11px] text-primary hover:bg-primary/20" onClick={() => jump(c)}>
+            <button type="button" className="rounded-full bg-primary/10 px-1.5 font-mono text-[11px] text-primary-text hover:bg-primary/20" onClick={() => jump(c)}>
               {c.anchor_ms != null ? `▶ ${label}` : label}
             </button>
           )}

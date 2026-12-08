@@ -39,7 +39,7 @@ export function PersonasGrid({ engine, personas, reading = false, onChanged }: {
               <li key={p.id}>
                 <Link
                   to={personaHref(p.id)}
-                  className="group flex flex-col items-center gap-2 rounded-xl p-2 text-center hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="group flex flex-col items-center gap-2 rounded-xl p-2 text-center hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
                 >
                   <FaceAvatar fileId={p.cover_file_id} box={p.cover_box} name={p.name} className="size-24" />
                   <span className="w-full truncate text-sm font-medium" dir="auto">{p.name}</span>
@@ -83,7 +83,7 @@ function UnnamedCard({ engine, persona: p, onChanged }: { engine: Pick<PersonasE
   const [editing, setEditing] = useState(false);
   return (
     <li className="flex flex-col items-center gap-2 rounded-xl border bg-card p-3 text-center">
-      <Link to={personaHref(p.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <Link to={personaHref(p.id)} className="rounded-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring">
         <FaceAvatar fileId={p.cover_file_id} box={p.cover_box} name={null} className="size-18" />
       </Link>
       <span className="text-xs text-muted-foreground">{t('personas.label.photoCount', { count: p.photo_count })}</span>
@@ -100,7 +100,7 @@ function UnnamedCard({ engine, persona: p, onChanged }: { engine: Pick<PersonasE
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-muted"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary-text hover:bg-muted"
         >
           <Plus className="size-3.5" aria-hidden="true" />
           {t('personas.action.addAName')}

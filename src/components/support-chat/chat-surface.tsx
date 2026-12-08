@@ -179,7 +179,7 @@ export function ChatSurface({ variant }: { variant: 'panel' | 'page' }) {
           <span className="sr-only">{t('support-chat.action.conversations')}</span>
         </button>
         {(canEnd || variant === 'panel') && (
-        <div ref={menuRef} className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
+        <div ref={menuRef} role="presentation" className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
           <button
             type="button"
             className={iconBtn}

@@ -227,16 +227,14 @@ export default function ShareAnalyticsPage() {
           <StatusPill status={link.status} />
           {!dead && (
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={copyUrl}>
-              <CopyCheck copied={copied} className="size-3" checkClassName="text-green-600" />
+              <CopyCheck copied={copied} className="size-3" checkClassName="text-(--brand-text)" />
               {copied ? t('common.action.copied') : t('common.action.copyLink')}
             </Button>
           )}
           {dead ? (
-            <Link to="/files">
-              <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5">
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" render={<Link to="/files" />} nativeButton={false} role={undefined}>
                 <Share2 className="size-3" /> {t('share-analytics.action.createANewLink')}
               </Button>
-            </Link>
           ) : (
             <Button
               variant="outline" size="sm"
@@ -360,7 +358,7 @@ export default function ShareAnalyticsPage() {
                 </p>
                 {!dead && (
                   <Button variant="outline" size="sm" className="h-7 text-xs mt-3 gap-1.5" onClick={copyUrl}>
-                    <CopyCheck copied={copied} className="size-3" checkClassName="text-green-600" />
+                    <CopyCheck copied={copied} className="size-3" checkClassName="text-(--brand-text)" />
                     {t('common.action.copyLink')}
                   </Button>
                 )}
@@ -478,7 +476,7 @@ export default function ShareAnalyticsPage() {
                       {recipientInitials(r.email)}
                     </span>
                     <span className={`flex-1 min-w-0 truncate ${r.verified_at ? '' : 'text-muted-foreground'}`}>{r.email}</span>
-                    <span className={`text-[10px] inline-flex items-center gap-1 shrink-0 ${r.verified_at ? 'text-primary' : 'text-muted-foreground'}`}>
+                    <span className={`text-[10px] inline-flex items-center gap-1 shrink-0 ${r.verified_at ? 'text-primary-text' : 'text-muted-foreground'}`}>
                       {r.verified_at ? <><Check className="size-3" />{t('share-analytics.label.verified')}</> : t('share-analytics.label.notOpened')}
                     </span>
                   </li>
@@ -649,7 +647,7 @@ function GuardRail({ link, recipients }: { link: LinkMeta; recipients: Recipient
   if (link.access_mode === 'restricted') {
     return (
       <div className={`${base} bg-muted/40`}>
-        <Shield className="size-4 mt-0.5 text-primary shrink-0" />
+        <Shield className="size-4 mt-0.5 text-primary-text shrink-0" />
         <div className="min-w-[220px] flex-1">
           <p className="text-[13px] font-semibold">
             {tidy(t('share-analytics.description.thisLinkIsRestrictedToRecipientslengthInvitedAddressesLinkisPasswordProtectedSelectTrue', {
@@ -668,7 +666,7 @@ function GuardRail({ link, recipients }: { link: LinkMeta; recipients: Recipient
   if (link.is_password_protected) {
     return (
       <div className={`${base} bg-muted/40`}>
-        <Shield className="size-4 mt-0.5 text-primary shrink-0" />
+        <Shield className="size-4 mt-0.5 text-primary-text shrink-0" />
         <div className="min-w-[220px] flex-1">
           <p className="text-[13px] font-semibold">{t('share-analytics.description.thisLinkIsPublicButNeedsAPassword')}</p>
           <p className="text-xs text-muted-foreground mt-0.5 max-w-[62ch]">
@@ -681,7 +679,7 @@ function GuardRail({ link, recipients }: { link: LinkMeta; recipients: Recipient
 
   return (
     <div className={`${base} border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/40`}>
-      <ShieldAlert className="size-4 mt-0.5 text-amber-600 dark:text-amber-500 shrink-0" />
+      <ShieldAlert className="size-4 mt-0.5 text-warning dark:text-amber-500 shrink-0" />
       <div className="min-w-[220px] flex-1">
         <p className="text-[13px] font-semibold">{t('share-analytics.description.thisLinkIsPublicAndHasNoPassword')}</p>
         <p className="text-xs text-muted-foreground mt-0.5 max-w-[62ch]">
@@ -817,7 +815,7 @@ function ControlRow({ icon: Icon, label, children, warn, last }: {
       <dt className="flex items-center gap-2 text-muted-foreground shrink-0">
         <Icon className="size-3.5" />{label}
       </dt>
-      <dd className={`ms-auto font-medium text-end ${warn ? 'text-amber-600 dark:text-amber-500 font-semibold' : ''}`}>
+      <dd className={`ms-auto font-medium text-end ${warn ? 'text-warning dark:text-amber-500 font-semibold' : ''}`}>
         {children}
       </dd>
     </div>

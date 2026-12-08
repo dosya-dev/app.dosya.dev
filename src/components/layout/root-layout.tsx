@@ -6,6 +6,7 @@ import { Hairline } from '@/components/ui/hairline';
 import { SealLoader } from '@/components/ui/seal-loader';
 import { LoadingEscape } from '@/components/ui/loading-escape';
 import { useT } from '@/lib/i18n';
+import { LiveAnnouncer } from './live-announcer';
 
 // Root layout: keeps the browser tab title in sync with the route for every
 // page. The Suspense boundary covers routes outside DashboardLayout (login,
@@ -45,6 +46,8 @@ export function RootLayout() {
     <>
       <RouteTitle />
       <AnalyticsPageViews />
+      {/* Before every page, so the live regions exist before the first message. */}
+      <LiveAnnouncer />
       <Suspense
         fallback={
           <div className="relative h-screen flex items-center justify-center">

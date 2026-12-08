@@ -189,7 +189,7 @@ export function ProviderPickerDialog({
             </div>
 
             {browser.rateLimitedSeconds !== null && (
-              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-warning dark:text-amber-400">
                 {t('common.description.providerlabelIsBrieflyRateLimitingRequestsRetryingAutomaticallyInBrowserratelimitedsecondsS', {
                   providerLabel,
                   browserRateLimitedSeconds: String(browser.rateLimitedSeconds),

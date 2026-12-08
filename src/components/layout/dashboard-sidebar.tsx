@@ -245,7 +245,7 @@ export function DashboardSidebar() {
       {/* Workspace switcher */}
       <SidebarHeader className="px-2 pt-2 pb-0 group-data-[collapsible=icon]:px-0">
         <DropdownMenu>
-          <DropdownMenuTrigger className="rounded-md outline-none">
+          <DropdownMenuTrigger className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
             <div className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 cursor-pointer hover:bg-muted/60 transition-colors group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:justify-center">
               {activeWs ? (
                 <>
@@ -289,26 +289,23 @@ export function DashboardSidebar() {
                     </p>
                   )}
                 </div>
-                {ws.id === activeId && <Check className="size-3 text-green-600" />}
+                {ws.id === activeId && <Check className="size-3 text-(--brand-text)" />}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <Link to="/workspaces">
-              <DropdownMenuItem className="gap-2">
-                <div className="w-6 h-6 rounded-[5px] bg-muted flex items-center justify-center shrink-0">
-                  <LayoutGrid className="size-3 text-muted-foreground" />
-                </div>
-                <span className="text-xs text-muted-foreground">{t('common.action.workspaceDashboard')}</span>
-              </DropdownMenuItem>
-            </Link>
-            <Link to="/create-workspace">
-              <DropdownMenuItem className="gap-2">
-                <div className="w-6 h-6 rounded-[5px] bg-muted flex items-center justify-center shrink-0">
-                  <Plus className="size-3 text-muted-foreground" />
-                </div>
-                <span className="text-xs text-muted-foreground">{t('common.action.createNewWorkspace')}</span>
-              </DropdownMenuItem>
-            </Link>
+            {/* The item IS the link: one menu item, not a menu item inside a link. */}
+            <DropdownMenuItem className="gap-2" render={<Link to="/workspaces" />}>
+              <div className="w-6 h-6 rounded-[5px] bg-muted flex items-center justify-center shrink-0">
+                <LayoutGrid className="size-3 text-muted-foreground" />
+              </div>
+              <span className="text-xs text-muted-foreground">{t('common.action.workspaceDashboard')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem className="gap-2" render={<Link to="/create-workspace" />}>
+              <div className="w-6 h-6 rounded-[5px] bg-muted flex items-center justify-center shrink-0">
+                <Plus className="size-3 text-muted-foreground" />
+              </div>
+              <span className="text-xs text-muted-foreground">{t('common.action.createNewWorkspace')}</span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarHeader>
@@ -326,18 +323,20 @@ export function DashboardSidebar() {
             style={{ top: pill.top, height: pill.height }}
           />
         )}
+        {/* One landmark for both lists. Each entry is a single link (the
+            menu button rendered as the router Link), and the current page's
+            entry says so with aria-current. */}
+        <nav aria-label={t('common.accessibility.mainMenu')} className="flex flex-col">
         {/* Main nav */}
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.filter((item) => (!item.perm || can(item.perm))).map((item) => (
                 <SidebarMenuItem key={item.url}>
-                  <Link to={item.url} className="w-full">
-                    <SidebarMenuButton className={NAV_BTN_CLASS} isActive={location.pathname === item.url || (item.url !== '/' && location.pathname.startsWith(item.url))}>
-                      <item.icon className="size-4" />
-                      <span>{item.title ? t(item.title) : item.name}</span>
-                    </SidebarMenuButton>
-                  </Link>
+                  <SidebarMenuButton render={<Link to={item.url} />} className={NAV_BTN_CLASS} isActive={location.pathname === item.url || (item.url !== '/' && location.pathname.startsWith(item.url))}>
+                    <item.icon className="size-4" />
+                    <span>{item.title ? t(item.title) : item.name}</span>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -351,25 +350,24 @@ export function DashboardSidebar() {
             <SidebarMenu>
               {workspaceItems.filter((item) => !item.perm || can(item.perm)).map((item) => (
                 <SidebarMenuItem key={item.url}>
-                  <Link to={item.url} className="w-full">
-                    <SidebarMenuButton className={NAV_BTN_CLASS} isActive={location.pathname === item.url || location.pathname.startsWith(item.url + '/')}>
-                      <item.icon className="size-4" />
-                      <span>{t(item.title!)}</span>
-                      {item.url === '/integrations' && (
-                        <span className="ms-auto flex items-center gap-1">
-                          <RemoteDownloadIndicator />
-                          <CloudImportIndicator />
-                          <RcloneImportIndicator />
-                          <TakeoutImportIndicator />
-                        </span>
-                      )}
-                    </SidebarMenuButton>
-                  </Link>
+                  <SidebarMenuButton render={<Link to={item.url} />} className={NAV_BTN_CLASS} isActive={location.pathname === item.url || location.pathname.startsWith(item.url + '/')}>
+                    <item.icon className="size-4" />
+                    <span>{t(item.title!)}</span>
+                    {item.url === '/integrations' && (
+                      <span className="ms-auto flex items-center gap-1">
+                        <RemoteDownloadIndicator />
+                        <CloudImportIndicator />
+                        <RcloneImportIndicator />
+                        <TakeoutImportIndicator />
+                      </span>
+                    )}
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        </nav>
       </SidebarContent>
 
       {/* Storage widget */}
@@ -384,11 +382,13 @@ export function DashboardSidebar() {
               </div>
               <Progress
                 value={Math.min(storagePct, 100)}
+                label={t('common.label.storage')}
+                valueText={`${formatBytes(storage.used)} / ${formatBytes(storage.total)}`}
                 className="mb-1.5 **:data-[slot=progress-track]:bg-border **:data-[slot=progress-indicator]:bg-(--storage-color)"
                 style={{ '--storage-color': storageColor } as React.CSSProperties}
               />
               {storagePct >= 80 && (
-                <p className={`text-[10px] font-medium ${storagePct >= 95 ? 'text-red-600' : 'text-amber-600'}`}>
+                <p className={`text-[10px] font-medium ${storagePct >= 95 ? 'text-destructive' : 'text-warning'}`}>
                   {storagePct >= 95 ? t('common.description.storageAlmostFullUpgradeYourPlan') : t('common.label.mathroundRemaining', { MathRound: Math.round(100 - storagePct) })}
                 </p>
               )}
@@ -397,8 +397,8 @@ export function DashboardSidebar() {
             {/* Collapsed: circle progress */}
             <div className="hidden group-data-[collapsible=icon]:block">
               <Tooltip>
-                <TooltipTrigger>
-                  <svg width="32" height="32" viewBox="0 0 36 36" className="cursor-default">
+                <TooltipTrigger aria-label={`${t('common.label.storage')}: ${formatBytes(storage.used)} / ${formatBytes(storage.total)}`}>
+                  <svg width="32" height="32" viewBox="0 0 36 36" className="cursor-default" aria-hidden="true">
                     <circle cx="18" cy="18" r="14" fill="none" stroke="var(--border)" strokeWidth="3" />
                     <circle
                       cx="18" cy="18" r="14" fill="none"
