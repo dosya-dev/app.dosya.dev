@@ -22,7 +22,7 @@ export interface FileViewerAlbumProps {
   file: FileItem;
   workspaceId: string;
   /** What the Archive button does: Unarchive only where the viewer opened from the Archive page. */
-  archiveMode: 'archive' | 'unarchive';
+  archiveMode: 'archive' | 'unarchive' | 'none';
   /** After the photo was archived or unarchived: the host refreshes and the viewer closes. */
   onArchiveChanged: () => void;
 }
@@ -119,7 +119,7 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
         >
           <Images className="size-3.5" aria-hidden /> {t('album.action.addToAlbum')}
         </button>
-        <button
+        {archiveMode !== 'none' && <button
           type="button"
           data-action={unarchiving ? 'unarchive' : 'archive'}
           disabled={busy}
@@ -128,7 +128,7 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
         >
           {unarchiving ? <ArchiveRestore className="size-3.5" aria-hidden /> : <Archive className="size-3.5" aria-hidden />}
           {t(unarchiving ? 'album.action.unarchive' : 'album.action.archive')}
-        </button>
+        </button>}
       </div>
       <AddToAlbumDialog open={dialogOpen} fileIds={[file.id]} onOpenChange={setDialogOpen} onDone={() => { void qc.invalidateQueries({ queryKey: fileAlbumsKey }); }} />
     </div>

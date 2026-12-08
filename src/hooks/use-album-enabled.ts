@@ -34,3 +34,15 @@ export function useAlbumStatus(): AlbumStatus {
 export function useAlbumEnabled(): boolean {
   return useAlbumStatus() === 'on';
 }
+
+/**
+ * Whether search inside Album > Photos is open: Album is on for this member
+ * and the admin also switched on `album_search_enabled` for the workspace.
+ * The search routes answer 404 `album_search_not_enabled` otherwise.
+ */
+export function useAlbumSearchEnabled(): boolean {
+  const on = useAlbumEnabled();
+  const wsId = useWorkspace((s) => s.activeId);
+  const workspaces = useSession((s) => s.workspaces);
+  return on && workspaces?.find((w) => w.id === wsId)?.album_search_enabled === 1;
+}

@@ -53,6 +53,8 @@ export interface SessionWorkspace {
   role_id: string;
   /** Album switched on for this workspace (admin switch). Older API builds omit it. */
   album_enabled?: 0 | 1;
+  /** Album search switched on for this workspace (admin switch). Older API builds omit it. */
+  album_search_enabled?: 0 | 1;
   /** Music switched on for this workspace (admin switch). Older API builds omit it. */
   music_enabled?: 0 | 1;
   /** Non-zero for an end-to-end encrypted workspace, where Album never runs. */

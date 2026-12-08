@@ -20,7 +20,8 @@ import { useAlbums } from '@/hooks/use-albums';
 import { usePermissions } from '@/hooks/use-permissions';
 import type { AlbumSummary } from '@/lib/album-api';
 import { ALBUM_LAYOUTS, layoutOf, type AlbumLayout } from '@/lib/album-layout';
-import { formatDateWith, formatNumber } from '@/lib/format-locale';
+import { formatNumber } from '@/lib/format-locale';
+import { dateRange } from '@/lib/album-summary';
 import { plural } from '@/lib/library-request';
 import { useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
@@ -64,15 +65,6 @@ export function filterAlbums(albums: AlbumSummary[], tab: AlbumsTab): AlbumSumma
   if (tab === 'shared') return albums.filter((a) => a.access !== 'owner');
   if (tab === 'mine') return albums.filter(isOnlyMine);
   return albums;
-}
-
-/** "Aug 2026", or "Jun 2025 – Aug 2026" when the photos span months. */
-export function dateRange(from: number | null, to: number | null): string {
-  if (from === null || to === null) return '';
-  const opts: Intl.DateTimeFormatOptions = { month: 'short', year: 'numeric' };
-  const a = formatDateWith(from, opts);
-  const b = formatDateWith(to, opts);
-  return a === b ? a : `${a} – ${b}`;
 }
 
 function AlbumCard({ album }: { album: AlbumSummary }) {
@@ -147,6 +139,8 @@ export default function AlbumsPage() {
   const shown = kind ? inTab.filter((a) => layoutOf(a) === kind) : inTab;
   const kindCount = (k: AlbumLayout) => inTab.filter((a) => layoutOf(a) === k).length;
   const canCreate = can('create_folders');
+  // An empty kind chip carries its own New album in the empty state: the header's steps aside so there is one.
+  const emptyKind = !!kind && !!albums.data && !albums.isError && shown.length === 0;
 
   return (
     <div className="flex flex-col gap-8 px-4 pt-6 pb-14 sm:px-6 lg:px-10">
@@ -155,7 +149,7 @@ export default function AlbumsPage() {
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t('album.label.albums')}</h1>
           <p className="min-h-5 text-sm text-muted-foreground tabular-nums">{albums.data ? t('album.label.countAlbums', { count: all.length }) : ''}</p>
         </div>
-        {canCreate && (
+        {canCreate && !emptyKind && (
           <Button onClick={() => setCreating(true)} data-testid="new-album">
             <Plus className="size-4" /> {t('album.action.newAlbum')}
           </Button>
@@ -228,7 +222,15 @@ export default function AlbumsPage() {
             {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />)}
           </div>
         ) : shown.length === 0 ? (
-          <EmptyState icon={Images} title={t('album.empty.noAlbumsYet')} />
+          <EmptyState
+            icon={Images}
+            title={kind ? t('album.empty.noAlbumsOfKind', { kind }) : t('album.empty.noAlbumsYet')}
+            actions={kind && canCreate ? (
+              <Button onClick={() => setCreating(true)} data-testid="new-album-empty">
+                <Plus className="size-4" /> {t('album.action.newAlbum')}
+              </Button>
+            ) : undefined}
+          />
         ) : (
           <div className="grid grid-cols-2 gap-x-5 gap-y-7 md:grid-cols-3 xl:grid-cols-4" data-testid="album-grid">
             {shown.map((a) => <AlbumCard key={a.id} album={a} />)}

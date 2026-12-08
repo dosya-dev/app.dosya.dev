@@ -515,6 +515,16 @@ describe('Album detail by layout', () => {
     expect(q('[data-testid="photo-ptr1"]')).not.toBeNull();
   });
 
+  it('a Story album shows its title once, on the cover, with one h1 and the header actions kept', async () => {
+    layout = 'story';
+    await mount();
+    expect(document.body.querySelectorAll('h1')).toHaveLength(1);
+    expect(q('[data-story-hero] h1')!.textContent).toBe('Summer');
+    expect([...document.body.querySelectorAll('h1,h2,h3')].filter((e) => e.textContent === 'Summer')).toHaveLength(1);
+    expect(q('[data-layout-badge]')!.getAttribute('data-layout-badge')).toBe('story');
+    expect(q('[data-testid="album-count"]')).not.toBeNull();
+  });
+
   it('a Trip album draws the route map, the numbered place, then No location, with the Trip badge', async () => {
     layout = 'trip';
     await mount();
@@ -526,6 +536,32 @@ describe('Album detail by layout', () => {
     expect(hs[0].querySelector('[data-marker]')!.textContent).toBe('1');
     expect(hs[1].textContent).toBe('No location');
     expect(q('[data-trip-section="no-location"] [data-testid="photo-home1"]')).not.toBeNull();
+  });
+
+  it('a Trip album header reads dates, photos and places; no place count without a located photo', async () => {
+    layout = 'trip';
+    await mount();
+    expect(q('[data-testid="album-count"]')!.textContent).toBe('Jun 2025 · 2 photos · 1 place');
+  });
+
+  it('a Trip album with no located photo still shows its dates, and no places part', async () => {
+    layout = 'trip';
+    const saved = PLACES.sections;
+    PLACES.sections = [];
+    try {
+      await mount();
+      expect(q('[data-testid="album-count"]')!.textContent).toBe('Jun 2025 · 2 photos');
+    } finally { PLACES.sections = saved; }
+  });
+
+  it('the unnamed place is a section but not counted as a place', async () => {
+    layout = 'trip';
+    const saved = PLACES.sections;
+    PLACES.sections = [...saved, { ...saved[0], key: 'unknown', name: 'Unnamed place' }];
+    try {
+      await mount();
+      expect(q('[data-testid="album-count"]')!.textContent).toBe('Jun 2025 · 2 photos · 1 place');
+    } finally { PLACES.sections = saved; }
   });
 
   it('selecting a Trip tile and removing it works as in Gallery', async () => {

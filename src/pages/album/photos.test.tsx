@@ -28,6 +28,7 @@ const { default: AlbumPhotosPage } = await import('./photos');
 const { groupByDay } = await import('@/components/album/timeline');
 const { yearsOf } = await import('@/components/album/year-bar');
 const { useWorkspace } = await import('@/stores/workspace');
+const { useSession } = await import('@/stores/session');
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -350,5 +351,30 @@ describe('Album Photos right-click menu', () => {
     await click(archive!);
     const call = callsTo('/api/photos/archive', 'POST')[0];
     expect(JSON.parse((call[1] as RequestInit).body as string).file_ids.sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('Album Photos search field', () => {
+  const setFlags = (album_search_enabled: 0 | 1) => {
+    useSession.setState({ workspaces: [{ id: 'ws_1', album_enabled: 1, album_search_enabled, e2ee_mode: 0 }] } as never);
+    const base = apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((p: string, init?: RequestInit) => (p.startsWith('/api/me/permissions')
+      ? Promise.resolve({ ok: true, permissions: { access_album: true, access_files: true } })
+      : base(p, init)));
+  };
+  afterEach(() => useSession.setState({ workspaces: null }));
+
+  it('is hidden while album_search_enabled is 0', async () => {
+    setFlags(0);
+    await mount();
+    expect(q('input[type="search"]')).toBeNull();
+    expect(q('[data-testid="album-timeline"]')).not.toBeNull();
+  });
+
+  it('sits above the chips and the timeline when album_search_enabled is 1', async () => {
+    setFlags(1);
+    await mount();
+    expect(q('input[type="search"]')?.getAttribute('aria-label')).toBe('Search photos');
+    expect(q('[data-testid="album-timeline"]')).not.toBeNull();
   });
 });

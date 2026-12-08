@@ -10,7 +10,7 @@
  * digits), a real instant in the viewer's zone. That is also how the server
  * put the item in its month, so a day never lands under the wrong month.
  */
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { PhotoTile, VideoCard } from '@/components/library/library-view';
 import { formatDateWith } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
@@ -79,11 +79,13 @@ export interface TimelineProps {
   onFavourite: (id: string) => void;
   /** The Files right-click menu (hooks/use-file-context-actions); without it the browser's own menu shows. */
   onContextMenu?: (e: ReactMouseEvent, file: LibraryItem) => void;
+  /** A small label on a tile (Album search marks archived photos); none when it answers null. */
+  badgeFor?: (file: LibraryItem) => ReactNode;
 }
 
 const noop = () => {};
 
-export function Timeline({ months, kind, selected, favourites, activeId, selectable = true, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu }: TimelineProps) {
+export function Timeline({ months, kind, selected, favourites, activeId, selectable = true, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu, badgeFor }: TimelineProps) {
   const t = useT();
   const anySelected = selectable && selected.size > 0;
   return (
@@ -132,6 +134,7 @@ export function Timeline({ months, kind, selected, favourites, activeId, selecta
                       onToggle={selectable ? () => onToggleSelect(f.id) : noop}
                       onFavourite={() => onFavourite(f.id)}
                       onContextMenu={onContextMenu ? (e: ReactMouseEvent) => onContextMenu(e, f) : noop}
+                      badge={badgeFor?.(f)}
                     />
                     );
                   })}

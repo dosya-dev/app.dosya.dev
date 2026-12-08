@@ -177,6 +177,14 @@ describe('StoryBody', () => {
     expect(hero.querySelector('[data-testid="img-cover1"]')).not.toBeNull();
   });
 
+  it('the title is the page heading: one h1 on the cover', async () => {
+    await mount();
+    const h1 = [...document.body.querySelectorAll('h1')];
+    expect(h1).toHaveLength(1);
+    expect(q('[data-story-hero]')!.contains(h1[0])).toBe(true);
+    expect(h1[0].textContent).toBe('Deniz’s first year');
+  });
+
   it('with no cover the first item is the hero image', async () => {
     await mount();
     expect(q('[data-story-hero] [data-testid="img-a"]')).not.toBeNull();

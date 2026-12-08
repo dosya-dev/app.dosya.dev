@@ -26,8 +26,9 @@ import { AddPhotosDialog } from '@/components/album/add-photos-dialog';
 import { MembersDialog, initialsOf, useWorkspaceRoster } from '@/components/album/members-dialog';
 import { RemoveFromAlbumDialog } from '@/components/album/remove-from-album-dialog';
 import {
-  albumsQueryKey, useAlbum, useAlbumItems, useDeleteAlbum, useEnsureAlbumHomeFolder, useRemoveAlbumItems, useUpdateAlbum,
+  albumsQueryKey, useAlbum, useAlbumItems, useAlbumPlaces, useDeleteAlbum, useEnsureAlbumHomeFolder, useRemoveAlbumItems, useUpdateAlbum,
 } from '@/hooks/use-albums';
+import { tripSummary } from '@/lib/album-summary';
 import { useFavouriteFiles } from '@/hooks/use-favourite-files';
 import { useFileContextActions } from '@/hooks/use-file-context-actions';
 import { InHomeFolderError, type AlbumAccess, type HomeFolderReason } from '@/lib/album-api';
@@ -96,6 +97,9 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
   const [viewing, setViewing] = useState<LibraryItem | null>(null);
   const [changingKind, setChangingKind] = useState(false);
   const layout = layoutOf(album ?? {});
+  // The Trip header's days and places; the same cached query the Trip body reads.
+  const tripPlaces = useAlbumPlaces(layout === 'trip' ? albumId : null);
+  const trip = useMemo(() => tripSummary(tripPlaces.data?.sections ?? [], tripPlaces.data?.noLocation ?? []), [tripPlaces.data]);
   // The files the body shows, in its order (Trip: places in route order, then
   // no location). Tagged with the layout, so a kind change never keeps another
   // body's list; Gallery shows the feed as it comes and reports nothing.
@@ -268,7 +272,8 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
               />
             ) : (
               <div className="flex min-w-0 items-center gap-2">
-                <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl" dir="auto">{album.title}</h1>
+                {/* Once a Story has photos its title is the h1 on its cover; the header keeps the badge and rename. */}
+                {!(layout === 'story' && items.months.length > 0) && <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl" dir="auto">{album.title}</h1>}
                 <LayoutBadge layout={layout} className="shrink-0" />
                 {canManage && (
                   <Button variant="ghost" size="icon-sm" onClick={startRename} aria-label={t('common.action.rename')} title={t('common.action.rename')}>
@@ -278,7 +283,12 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
               </div>
             )}
             {album.description && <p className="max-w-prose text-sm text-muted-foreground" dir="auto">{album.description}</p>}
-            <p className="text-sm text-muted-foreground tabular-nums">{items.months.length > 0 || !items.isLoading ? `${plural('photos', items.total)}${layout === 'board' ? ` · ${t('album.label.newestFirst')}` : ''}` : ''}</p>
+            <p data-testid="album-count" className="text-sm text-muted-foreground tabular-nums">{items.months.length > 0 || !items.isLoading ? [
+              ...(layout === 'trip' && trip.range ? [trip.range] : []),
+              plural('photos', items.total),
+              ...(layout === 'trip' && trip.places > 0 ? [t('album.label.countPlaces', { count: trip.places })] : []),
+              ...(layout === 'board' ? [t('album.label.newestFirst')] : []),
+            ].join(' · ') : ''}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

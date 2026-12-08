@@ -369,9 +369,9 @@ describe('isolation never touches choice values', () => {
     if (shape.selects.size) shapes.push(shape);
   }
 
-  it('finds the 52 select messages', () => {
-    // 52 since the calendar viewer added common.description.repeatMonthlyNth (its ordinal is a select), 2026-11-02.
-    expect(shapes.length).toBe(52); // last: editor.description.nameSavedVersionWhen (text editor conflict dialog)
+  it('finds the 53 select messages', () => {
+    // 53 since album kinds added album.empty.noAlbumsOfKind (a select on the kind), 2026-12-09.
+    expect(shapes.length).toBe(53); // last: editor.description.nameSavedVersionWhen (text editor conflict dialog)
   });
 
   it('every select in ar, he and fa takes the branch its raw value picks', async () => {

@@ -9,7 +9,7 @@ describe('stopsBounds', () => {
   });
 
   it('opens a single stop to a box MIN_SPAN_DEG wide, centred on it', () => {
-    const [[w, s], [e, n]] = stopsBounds([stop(41.01, 28.98)]);
+    const [[w, s], [e, n]] = stopsBounds([stop(41.01, 28.98)])!;
     expect(e - w).toBeCloseTo(MIN_SPAN_DEG);
     expect(n - s).toBeCloseTo(MIN_SPAN_DEG);
     expect((w + e) / 2).toBeCloseTo(28.98);
@@ -17,7 +17,7 @@ describe('stopsBounds', () => {
   });
 
   it('widens only the short side of two stops in a line', () => {
-    const [[w, s], [e, n]] = stopsBounds([stop(40, 28), stop(40, 31)]);
+    const [[w, s], [e, n]] = stopsBounds([stop(40, 28), stop(40, 31)])!;
     expect([w, e]).toEqual([28, 31]);
     expect(n - s).toBeCloseTo(MIN_SPAN_DEG);
   });

@@ -54,7 +54,7 @@ function RouteMap({ stops, dark, onFail }: { stops: RouteStop[]; dark: boolean; 
     let live = true;
     (async () => {
       try {
-        const [{ default: maplibregl }, { Protocol }, { buildMapStyle, checkBasemapAvailable }] = await Promise.all([
+        const [{ default: maplibregl }, { Protocol }, { buildMapStyleNoLabels, checkBasemapAvailable }] = await Promise.all([
           import('maplibre-gl'),
           import('pmtiles'),
           import('@/lib/map-style'),
@@ -64,7 +64,7 @@ function RouteMap({ stops, dark, onFail }: { stops: RouteStop[]; dark: boolean; 
         if (!live) return;
         map = new maplibregl.Map({
           container,
-          style: buildMapStyle(dark, hasBasemap),
+          style: buildMapStyleNoLabels(dark, hasBasemap),
           bounds,
           fitBoundsOptions: { padding: 64, maxZoom: 11 },
           cooperativeGestures: true,

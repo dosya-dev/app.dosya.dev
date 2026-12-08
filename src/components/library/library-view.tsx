@@ -20,7 +20,7 @@
  */
 import { formatNumber } from '@/lib/format-locale';
 import { Link } from 'react-router-dom';
-import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Image as ImageIcon, Lock, Search, Star, Upload, AlertCircle, RefreshCw, Loader2, Play, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -235,6 +235,8 @@ export type TileProps = {
   onOpen: () => void; onToggle: () => void; onFavourite: () => void; onContextMenu: (e: ReactMouseEvent) => void;
   /** PhotoTile only: draw the thumbnail at its own shape instead of a square (the Board album). */
   natural?: boolean;
+  /** A small label on the tile, such as Album search's Archived. */
+  badge?: ReactNode;
 };
 
 /** A table row shows the favourite as a star in the name cell, so it has no favourite button. */
@@ -286,7 +288,7 @@ function TileOpen({ name, active, selected, selecting }: { name: string; active:
   );
 }
 
-export function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu, natural }: TileProps) {
+export function PhotoTile({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu, natural, badge }: TileProps) {
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const ext = extOf(file.name).toUpperCase() || t('common.label.fileBadge');
@@ -336,6 +338,7 @@ export function PhotoTile({ file, selected, anySelected, active, isFavourite, un
       )}
 
       {isLiveStill(file) && <LiveBadge size="tile" className="absolute top-2 inset-s-9 z-20" />}
+      {badge && <span className="absolute top-2 inset-e-9 z-20">{badge}</span>}
 
       <button
         type="button"
@@ -356,7 +359,7 @@ export function PhotoTile({ file, selected, anySelected, active, isFavourite, un
   );
 }
 
-export function VideoCard({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu }: TileProps) {
+export function VideoCard({ file, selected, anySelected, active, isFavourite, unlockToken, onOpen, onToggle, onFavourite, onContextMenu, badge }: TileProps) {
   const t = useT();
   const locked = file.lock_mode === 'full_lock' && !unlockToken;
   const ext = extOf(file.name).toUpperCase() || t('common.label.videoUppercase');
@@ -375,6 +378,7 @@ export function VideoCard({ file, selected, anySelected, active, isFavourite, un
         {locked ? <Lock className="size-4" /> : <Play className="size-4 fill-white ms-0.5" />}
       </span>
       <span className="absolute top-2 inset-e-2 z-10 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-sm text-[10px] font-mono font-semibold uppercase tracking-wider">{ext}</span>
+      {badge && <span className="absolute top-9 inset-e-2 z-20">{badge}</span>}
       {!locked && (
         <SelectCheckbox checked={selected} onCheckedChange={() => onToggle()} aria-label={t('common.accessibility.selectName', { name: file.name })}
           className={`absolute top-2 inset-s-2 z-20 size-5 rounded-full border-white/70 bg-black/30 backdrop-blur-sm transition-opacity ${selected || anySelected ? 'opacity-100' : `opacity-0 group-hover:opacity-100 ${REVEAL_ON_FOCUS}`}`} />

@@ -102,9 +102,10 @@ interface FileViewerProps {
   onEditText?: (file: FileItem) => void;
   /**
    * What the Archive button in Details does where Album is open: 'unarchive'
-   * when the viewer was opened from the Archive page, 'archive' everywhere else.
+   * when the viewer was opened from the Archive page, 'archive' everywhere else,
+   * 'none' where the archive state is not known (no button).
    */
-  archiveMode?: 'archive' | 'unarchive';
+  archiveMode?: 'archive' | 'unarchive' | 'none';
 }
 
 // ── Helpers ───────────────────────────────────────────────

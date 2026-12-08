@@ -51,13 +51,28 @@ describe('BoardBody', () => {
   });
 
   it('is a column mosaic whose tiles keep their own shape', async () => {
-    await mount();
+    await mount({}, { months: [{ key: '2025-08', label: 'August 2025', count: 5, files: ['a', 'b', 'c', 'd', 'e'].map((id) => photo(id, '2025-08-03T12:00:00Z')) }] });
     expect(q('[data-board-grid]')!.className).toContain('columns-2');
     expect(q('[data-board-grid]')!.className).toContain('xl:columns-5');
     const tile = q('[data-testid="photo-a"]')!;
     expect(tile.className).not.toContain('aspect-square');
     expect(tile.parentElement!.className).toContain('break-inside-avoid');
     expect(q('[data-testid="img-a"]')!.className).toContain('h-auto');
+  });
+
+  it('with 3 photos the grid never asks for more than 3 columns', async () => {
+    await mount();
+    const cls = q('[data-board-grid]')!.className;
+    expect(cls).toContain('sm:columns-3');
+    expect(cls).not.toContain('lg:columns-4');
+    expect(cls).not.toContain('xl:columns-5');
+  });
+
+  it('with one photo the grid is one column', async () => {
+    await mount({}, { months: [{ key: '2025-08', label: 'August 2025', count: 1, files: [FILES[0]] }] });
+    const cls = q('[data-board-grid]')!.className;
+    expect(cls).toContain('columns-1');
+    expect(cls).not.toContain('columns-2');
   });
 
   it('click opens, ctrl-click selects, star favourites, right-click opens the menu', async () => {

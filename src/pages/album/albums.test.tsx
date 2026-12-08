@@ -11,7 +11,8 @@ vi.mock('@/api/client', async (importOriginal) => {
 });
 vi.mock('@/components/file-preview-image', () => ({ FilePreviewImage: () => <span data-testid="cover" /> }));
 
-const { default: AlbumsPage, filterAlbums, dateRange } = await import('./albums');
+const { default: AlbumsPage, filterAlbums } = await import('./albums');
+const { dateRange } = await import('@/lib/album-summary');
 const { chipFromParam } = await import('./photos');
 const { useWorkspace } = await import('@/stores/workspace');
 const { useSession } = await import('@/stores/session');
@@ -180,6 +181,41 @@ describe('Albums page', () => {
       await mount('/album?kind=board');
       expect(cardTitles()).toEqual([]);
       expect(q('[data-kind-chip="board"]')!.textContent).toContain('0');
+      expect(document.body.textContent).toContain('No boards yet');
+      expect(document.body.textContent).not.toContain('No albums yet');
+      // One New album, the empty state's own: the header's steps aside.
+      expect(q('[data-testid="empty-state-actions"] [data-testid="new-album-empty"]')).not.toBeNull();
+      expect(q('[data-testid="new-album"]')).toBeNull();
+      expect(document.querySelectorAll('[data-testid^="new-album"]')).toHaveLength(1);
+    });
+
+    it('the empty kind\'s New album opens the create dialog', async () => {
+      ALBUMS = KINDS;
+      await mount('/album?kind=board');
+      await click(q('[data-testid="new-album-empty"]'));
+      expect(q('[data-testid="create-album-dialog"]')).not.toBeNull();
+    });
+
+    it('a kind with albums keeps the header New album', async () => {
+      ALBUMS = KINDS;
+      await mount('/album?kind=story');
+      expect(q('[data-testid="new-album"]')).not.toBeNull();
+      expect(q('[data-testid="new-album-empty"]')).toBeNull();
+    });
+
+    it('an empty kind offers New album only to a role that can create', async () => {
+      ALBUMS = KINDS;
+      perms = { create_folders: false, access_album: true };
+      await mount('/album?kind=board');
+      expect(document.body.textContent).toContain('No boards yet');
+      expect(q('[data-testid="new-album"]')).toBeNull();
+      expect(q('[data-testid="new-album-empty"]')).toBeNull();
+    });
+
+    it('All with no albums keeps No albums yet', async () => {
+      ALBUMS = [];
+      await mount();
+      expect(document.body.textContent).toContain('No albums yet');
     });
   });
 

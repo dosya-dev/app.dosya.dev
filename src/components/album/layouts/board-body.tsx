@@ -11,6 +11,15 @@ import { useT } from '@/lib/i18n';
 import { KIND_COPY, isVideoItem, type LibraryItem } from '@/lib/library-request';
 import type { AlbumBodyProps } from './types';
 
+/** Column classes for n tiles: the responsive 2 / 3 / 4 / 5 columns, never more columns than tiles. */
+function boardColumns(n: number): string {
+  if (n <= 1) return 'columns-1';
+  if (n === 2) return 'columns-2';
+  if (n === 3) return 'columns-2 sm:columns-3';
+  if (n === 4) return 'columns-2 sm:columns-3 lg:columns-4';
+  return 'columns-2 sm:columns-3 lg:columns-4 xl:columns-5';
+}
+
 const SKELETON_HEIGHTS = ['h-40', 'h-56', 'h-32', 'h-48', 'h-64', 'h-36', 'h-52', 'h-44'];
 
 export function BoardBody({
@@ -67,7 +76,7 @@ export function BoardBody({
 
   return (
     <div className={items.isPlaceholder ? 'opacity-60' : undefined} data-testid="board-body">
-      <div data-board-grid className="columns-2 gap-2 sm:columns-3 lg:columns-4 xl:columns-5">
+      <div data-board-grid className={`${boardColumns(files.length)} gap-2`}>
         {files.map((f) => (
           <div key={f.id} className="mb-2 break-inside-avoid [&>div]:rounded-xl">{tile(f)}</div>
         ))}

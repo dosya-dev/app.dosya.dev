@@ -21,20 +21,43 @@ import { usePlaceTrips } from '@/hooks/use-albums';
 import { PLACES_MAX_ITEMS, UNNAMED_PLACE_KEY, type PlaceTrip } from '@/lib/album-api';
 import { formatDateRangeWith, formatNumber } from '@/lib/format-locale';
 import { plural } from '@/lib/library-request';
-import { useT } from '@/lib/i18n';
+import { currentLocale, useT } from '@/lib/i18n';
+import { intlTag, type Locale } from '@/i18n/locales';
 
-/** A place's name; the server's "Unnamed place" (key `unknown`) in the app language. */
-export function placeName(place: { key: string; name: string }, unnamed: string): string {
-  return place.key === UNNAMED_PLACE_KEY ? unnamed : place.name;
+const COUNTRY_KEY = /^[A-Z]{2}$/;
+
+/**
+ * A country-only place (no town within reach) has the bare ISO country code
+ * as its key; its name is the country in the app language, falling back to the
+ * server's English name.
+ */
+export function countryName(code: string, fallback: string, locale: Locale): string {
+  try {
+    return new Intl.DisplayNames([intlTag(locale) ?? 'en'], { type: 'region' }).of(code) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** A place's name; the server's "Unnamed place" (key `unknown`) in the app language, a country-only place as its country in the app language. */
+export function placeName(place: { key: string; name: string }, unnamed: string, locale: Locale = currentLocale()): string {
+  if (place.key === UNNAMED_PLACE_KEY) return unnamed;
+  return COUNTRY_KEY.test(place.key) ? countryName(place.key, place.name, locale) : place.name;
 }
 
 /**
  * "Kaş · Kalkan · Fethiye +2". The title lists names only, so the unnamed
  * place is recognised by the name the trip's `places` give key `unknown`.
  */
-export function tripTitle(trip: Pick<PlaceTrip, 'title_places' | 'extra_places' | 'places'>, unnamed: string): string {
+export function tripTitle(trip: Pick<PlaceTrip, 'title_places' | 'extra_places' | 'places'>, unnamed: string, locale: Locale = currentLocale()): string {
   const serverUnnamed = trip.places.find((p) => p.key === UNNAMED_PLACE_KEY)?.name;
-  const names = trip.title_places.map((n) => (serverUnnamed !== undefined && n === serverUnnamed ? unnamed : n)).join(' · ');
+  const names = trip.title_places
+    .map((n) => {
+      if (serverUnnamed !== undefined && n === serverUnnamed) return unnamed;
+      const country = trip.places.find((p) => p.name === n && COUNTRY_KEY.test(p.key));
+      return country ? placeName(country, unnamed, locale) : n;
+    })
+    .join(' · ');
   return trip.extra_places > 0 ? `${names} +${formatNumber(trip.extra_places)}` : names;
 }
 

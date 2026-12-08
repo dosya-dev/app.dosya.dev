@@ -185,7 +185,7 @@ export function StoryBody({
           <span className="inline-flex h-6 items-center gap-1.5 self-start rounded-full border border-white/15 bg-neutral-900/70 ps-2 pe-2.5 text-xs font-semibold">
             <BookOpen className="size-3.5" aria-hidden="true" />{t('album.label.kindStory')}
           </span>
-          <h2 dir="auto" className="text-3xl leading-[1.02] font-bold tracking-tight sm:text-5xl">{album.title}</h2>
+          <h1 dir="auto" className="text-3xl leading-[1.02] font-bold tracking-tight sm:text-5xl">{album.title}</h1>
           <p className="text-[15px] text-white/85">{range} · {plural('media', total || loaded.length)}</p>
         </div>
       </div>

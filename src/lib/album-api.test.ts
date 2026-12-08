@@ -200,3 +200,60 @@ describe('album-api Places', () => {
     expect(call().path).toBe('/api/albums/places/trip?workspace_id=ws_1&id=10-20&tz_offset=-300');
   });
 });
+
+describe('album-api search', () => {
+  const parsed = (over: Partial<import('./album-search-query').ParsedAlbumQuery> = {}) => ({
+    text: 'beach', range: null, dateLabel: null, person: null, countries: [], ...over,
+  });
+  const SEARCH = {
+    ok: true,
+    places: [{ key: 'cc:TR', name: 'Türkiye', country_code: 'TR', country: 'Türkiye', count: 2, cover_file_id: 'f1' }],
+    albums: [{ id: 'alb_1', title: 'Beach' }],
+    items: [{ id: 'f1', archived: true, match: 'content' }],
+    next_cursor: 'c2',
+    content: { available: true, partial: false, indexing_pending: 3, reason: null, can_enable: false },
+  };
+
+  it('searchAlbum sends only workspace_id, q, from, to, tz_offset and cc; never the person', async () => {
+    apiMock.mockResolvedValueOnce(SEARCH);
+    const p = parsed({ range: { from: 10, to: 20 }, countries: ['TR'], person: { id: 'per_9', name: 'Anna' } });
+    const out = await A.searchAlbum('ws_1', p, { tzOffset: 60 });
+    const { path } = call();
+    expect(path.startsWith('/api/albums/search?')).toBe(true);
+    const params = new URLSearchParams(path.split('?')[1]);
+    expect([...params.keys()].sort()).toEqual(['cc', 'from', 'q', 'to', 'tz_offset', 'workspace_id']);
+    expect(Object.fromEntries(params)).toEqual({ workspace_id: 'ws_1', q: 'beach', from: '10', to: '20', tz_offset: '60', cc: 'TR' });
+    expect(path).not.toMatch(/Anna|per_9|file_ids/);
+    expect(out).toEqual({
+      places: SEARCH.places, albums: SEARCH.albums, items: SEARCH.items, nextCursor: 'c2', content: SEARCH.content,
+    });
+  });
+
+  it('searchAlbum passes cursor, ids_only and the abort signal', async () => {
+    apiMock.mockResolvedValueOnce({ ok: true, items: [], content: { available: false, reason: null, can_enable: false, indexing_pending: 0 } });
+    const ctl = new AbortController();
+    const out = await A.searchAlbum('ws_1', parsed(), { cursor: 'abc', idsOnly: true, signal: ctl.signal, tzOffset: 0 });
+    const [path, init] = apiMock.mock.calls[0] as [string, RequestInit];
+    const params = new URLSearchParams(path.split('?')[1]);
+    expect(params.get('cursor')).toBe('abc');
+    expect(params.get('ids_only')).toBe('1');
+    expect(init.signal).toBe(ctl.signal);
+    expect(out.places).toEqual([]);
+    expect(out.albums).toEqual([]);
+    expect(out.nextCursor).toBeNull();
+  });
+
+  it('searchAlbumPlace reads one place page by key and cursor', async () => {
+    apiMock.mockResolvedValueOnce({ ok: true, place: { key: '12', name: 'Kaş', country_code: 'TR', country: 'Türkiye' }, items: [{ id: 'a', archived: false }], next_cursor: 'n', truncated: false });
+    const out = await A.searchAlbumPlace('ws_1', 'cc:TR', 'cur', 120);
+    const params = new URLSearchParams(call().path.split('?')[1]);
+    expect(call().path.startsWith('/api/albums/search/place?')).toBe(true);
+    expect(Object.fromEntries(params)).toEqual({ workspace_id: 'ws_1', key: 'cc:TR', tz_offset: '120', cursor: 'cur' });
+    expect(out).toEqual({ place: { key: '12', name: 'Kaş', country_code: 'TR', country: 'Türkiye' }, items: [{ id: 'a', archived: false }], nextCursor: 'n', truncated: false });
+  });
+
+  it('mergeSearchItems drops ids already shown, keeping order', () => {
+    const it = (id: string) => ({ id }) as unknown as import('./album-api').SearchItem;
+    expect(A.mergeSearchItems([it('a'), it('b')], [it('b'), it('c'), it('a'), it('d'), it('c')]).map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});

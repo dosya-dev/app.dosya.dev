@@ -52,10 +52,17 @@ export default function ResetPasswordPage() {
   const [errorField, setErrorField] = useState<'new' | 'confirm' | null>(null);
   const errorId = useId();
   const [loading, setLoading] = useState(false);
+  // The token is single-use: a second POST while the first is in flight is
+  // always refused with "already been used", and that refusal used to replace
+  // the success path - the password changed while the page said it had not
+  // (security report 2026-12-08, ct_pT1k). A ref, not `loading`: two submits
+  // in the same tick both read the stale state.
+  const inFlight = useRef(false);
   const turnstileRef = useRef<TurnstileHandle>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     setError('');
     setErrorField(null);
     if (newPw !== confirm) { setError(t('reset-password.error.passwordsDoNotMatch')); setErrorField('confirm'); return; }
@@ -64,6 +71,7 @@ export default function ResetPasswordPage() {
     // sentence.
     const passwordError = validatePassword(newPw);
     if (passwordError) { setError(translateExternal(passwordError, 'error')); setErrorField('new'); return; }
+    inFlight.current = true;
     setLoading(true);
     try {
       const challengeToken = await resolveTurnstileToken(turnstileRef.current);
@@ -90,6 +98,7 @@ export default function ResetPasswordPage() {
       turnstileRef.current?.reset();
       setError(t('common.error.networkError'));
     }
+    inFlight.current = false;
     setLoading(false);
   };
 
@@ -131,7 +140,7 @@ export default function ResetPasswordPage() {
                     </div>
                     <div className="space-y-2">
                       <label htmlFor="confirm-password" className="text-sm font-medium">{t('forgot-password.label.confirmPassword')}</label>
-                      <Input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'confirm' ? true : undefined} aria-describedby={errorField === 'confirm' ? errorId : undefined} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className="h-10" onKeyDown={(e) => e.key === 'Enter' && submit(e)} />
+                      <Input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'confirm' ? true : undefined} aria-describedby={errorField === 'confirm' ? errorId : undefined} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className="h-10" />
                     </div>
                     <TurnstileWidget action="reset-password" ref={turnstileRef} />
                     <Button type="submit" className="w-full h-10" disabled={loading}>

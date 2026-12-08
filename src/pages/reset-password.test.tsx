@@ -99,4 +99,32 @@ describe('reset-password page - where a successful reset goes', () => {
     await resetWith({ ok: true, redirect: '/create-workspace' });
     expect(navigate).toHaveBeenCalledWith('/login?reset=1');
   });
+
+  // Security report 2026-12-08 (ct_pT1k): Enter in the confirm field sent a
+  // second POST while the first was still running. The token is single-use, so
+  // the second came back "already been used" and the page showed that error
+  // although the password had changed.
+  it('sends one reset request however many times the form is submitted while it runs', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const fetchMock = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+    await render();
+    setInput('#new-password', 'Correct-Horse-99');
+    setInput('#confirm-password', 'Correct-Horse-99');
+    const form = container!.querySelector<HTMLFormElement>('form')!;
+    const confirm = container!.querySelector<HTMLInputElement>('#confirm-password')!;
+    await act(async () => {
+      form.requestSubmit();
+      confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      answer({ ok: true, status: 200, json: async () => ({ ok: true, requires_2fa: true }) });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(navigate).toHaveBeenCalledWith('/login/2fa');
+    expect(container!.textContent).not.toContain('already been used');
+  });
 });

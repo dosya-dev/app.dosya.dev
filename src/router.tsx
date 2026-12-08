@@ -31,6 +31,7 @@ const AlbumsPage = lazyChunk(() => import('@/pages/album/albums'));
 const AlbumDetailPage = lazyChunk(() => import('@/pages/album/album-detail'));
 const AlbumPlacesPage = lazyChunk(() => import('@/pages/album/places'));
 const AlbumPlaceTripPage = lazyChunk(() => import('@/pages/album/place-trip'));
+const AlbumSearchPlacePage = lazyChunk(() => import('@/pages/album/search-place'));
 const AlbumPeoplePage = lazyChunk(() => import('@/pages/album/people'));
 const MusicLayout = lazyChunk(() => import('@/pages/music/layout'));
 const MusicListenPage = lazyChunk(() => import('@/pages/music/listen-now'));
@@ -147,6 +148,7 @@ export const router = createBrowserRouter([
           { path: 'people/setup', element: <AlbumPeoplePage setup /> },
           { path: 'places', element: <AlbumPlacesPage /> },
           { path: 'places/:tripId', element: <AlbumPlaceTripPage /> },
+          { path: 'search/place/:key', element: <AlbumSearchPlacePage /> },
           { path: 'archive', element: <AlbumArchivePage /> },
           // One album. Static segments above win over :id (album ids start with alb_).
           { path: ':id', element: <AlbumDetailPage /> },

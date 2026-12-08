@@ -11,6 +11,7 @@ import { api, ApiError, apiErrorBody } from '@/api/client';
 import { idChunks, MAX_IDS_PER_REQUEST } from '@/lib/id-chunks';
 import { viewerTzOffset, type LibraryItem } from '@/lib/library-request';
 import type { AlbumLayout } from '@/lib/album-layout';
+import { albumSearchParams, type ParsedAlbumQuery } from '@/lib/album-search-query';
 
 export type AlbumRole = 'viewer' | 'contributor' | 'editor';
 /** What the caller may do in an album. `owner` is the creator, never a stored role. */
@@ -316,6 +317,13 @@ export function isAlbumNotEnabled(err: unknown): boolean {
   return err instanceof ApiError && err.status === 404 && apiErrorBody(err)?.error === 'album_not_enabled';
 }
 
+/** Album, or search inside it, is off for this workspace (the search routes' 404s). */
+export function isAlbumSearchOff(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 404) return false;
+  const code = apiErrorBody(err)?.error;
+  return code === 'album_not_enabled' || code === 'album_search_not_enabled';
+}
+
 export async function getPlaceTrip(ws: string, tripId: string, tzOffset: number = viewerTzOffset()): Promise<PlaceTripDetail> {
   const data = await api<{ ok: boolean } & PlaceTripDetail>(`/api/albums/places/trip?${q(ws, { id: tripId, tz_offset: String(tzOffset) })}`);
   return { trip: data.trip, sections: data.sections ?? [] };
@@ -345,4 +353,106 @@ export async function getAlbumPlaces(ws: string, albumId: string, tzOffset: numb
   const data = await api<{ ok: boolean; sections?: AlbumPlaceSection[]; no_location?: LibraryItem[]; truncated?: boolean }>(
     `/api/albums/${id(albumId)}/places?${q(ws, { tz_offset: String(tzOffset) })}`);
   return { sections: data.sections ?? [], noLocation: data.no_location ?? [], truncated: data.truncated === true };
+}
+
+// ── Search inside Photos (GET /api/albums/search and /search/place) ─────
+
+/** A search hit: a Library row, marked when it sits in the viewer's own archive. */
+export interface SearchItem extends LibraryItem {
+  /** Absent on a person-only hit (built on the device, archive state unknown): no badge, no archive action. */
+  archived?: boolean;
+  /** How it matched: what is in the photo (AI search) or its name, camera or place. */
+  match?: 'content' | 'meta';
+}
+
+/** A place whose name matched, with how many of the viewer's photos are there. */
+export interface SearchPlace {
+  /** A town index or `cc:<CC>`: the place page's route key. */
+  key: string;
+  name: string;
+  country_code: string;
+  country: string;
+  count: number;
+  cover_file_id: string;
+}
+
+/**
+ * What the search says about the AI content part. `reason: null` with
+ * `available: false` means it was not asked (a later page, no text), not that
+ * it is missing.
+ */
+export interface SearchContent {
+  available: boolean;
+  partial?: boolean;
+  reason: null | 'not_in_plan' | 'off' | 'busy' | 'unavailable';
+  /** The viewer may switch AI search on in Settings (owner, or change_ai_search). */
+  can_enable: boolean;
+  indexing_pending: number;
+}
+
+export interface AlbumSearchResult {
+  places: SearchPlace[];
+  albums: AlbumSummary[];
+  items: SearchItem[];
+  /** Page on this, never on page length: a page may come back short with more behind it. */
+  nextCursor: string | null;
+  content: SearchContent;
+}
+
+const CONTENT_NOT_ASKED: SearchContent = { available: false, reason: null, can_enable: false, indexing_pending: 0 };
+
+/**
+ * One page of search results. Only the parsed query's q, range and country
+ * codes travel (albumSearchParams); the person stays on this device. With
+ * `idsOnly` the server answers up to 1,000 ranked rows and nothing else, for
+ * a caller that keeps only one person's photos.
+ */
+export async function searchAlbum(
+  ws: string,
+  p: ParsedAlbumQuery,
+  opts: { cursor?: string | null; idsOnly?: boolean; signal?: AbortSignal; tzOffset?: number } = {},
+): Promise<AlbumSearchResult> {
+  const params = albumSearchParams(p, opts.tzOffset ?? viewerTzOffset());
+  params.set('workspace_id', ws);
+  if (opts.cursor) params.set('cursor', opts.cursor);
+  if (opts.idsOnly) params.set('ids_only', '1');
+  const data = await api<{
+    ok: boolean; places?: SearchPlace[]; albums?: AlbumSummary[]; items?: SearchItem[]; next_cursor?: string | null; content?: SearchContent;
+  }>(`/api/albums/search?${params}`, opts.signal ? { signal: opts.signal } : {});
+  return {
+    places: data.places ?? [],
+    albums: data.albums ?? [],
+    items: data.items ?? [],
+    nextCursor: data.next_cursor ?? null,
+    content: data.content ?? CONTENT_NOT_ASKED,
+  };
+}
+
+export interface AlbumPlacePage {
+  place: { key: string; name: string; country_code: string; country: string };
+  items: SearchItem[];
+  nextCursor: string | null;
+  /** The server read only the newest PLACES_MAX_ITEMS geotagged photos. */
+  truncated: boolean;
+}
+
+/** One page of a search place's photos, newest first. */
+export async function searchAlbumPlace(ws: string, key: string, cursor?: string | null, tzOffset: number = viewerTzOffset()): Promise<AlbumPlacePage> {
+  const extra: Record<string, string> = { key, tz_offset: String(tzOffset) };
+  if (cursor) extra.cursor = cursor;
+  const data = await api<{ ok: boolean; place: AlbumPlacePage['place']; items?: SearchItem[]; next_cursor?: string | null; truncated?: boolean }>(
+    `/api/albums/search/place?${q(ws, extra)}`);
+  return { place: data.place, items: data.items ?? [], nextCursor: data.next_cursor ?? null, truncated: data.truncated === true };
+}
+
+/** `prev` then the items of `next` not already shown (an offset cursor may repeat a row). */
+export function mergeSearchItems<T extends { id: string }>(prev: T[], next: T[]): T[] {
+  const seen = new Set(prev.map((x) => x.id));
+  const out = [...prev];
+  for (const x of next) {
+    if (seen.has(x.id)) continue;
+    seen.add(x.id);
+    out.push(x);
+  }
+  return out;
 }
