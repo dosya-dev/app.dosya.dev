@@ -26,6 +26,7 @@ const PersonasSettingsPage = lazyChunk(() => import('@/pages/personas/settings-p
 const AlbumLayout = lazyChunk(() => import('@/pages/album/layout'));
 const AlbumsRedirect = lazyChunk(() => import('@/pages/album/old-paths-redirect'));
 const AlbumPhotosPage = lazyChunk(() => import('@/pages/album/photos'));
+const AlbumMemoriesSettingsPage = lazyChunk(() => import('@/pages/album/memories-settings'));
 const AlbumArchivePage = lazyChunk(() => import('@/pages/album/archive'));
 const AlbumsPage = lazyChunk(() => import('@/pages/album/albums'));
 const AlbumDetailPage = lazyChunk(() => import('@/pages/album/album-detail'));
@@ -144,6 +145,7 @@ export const router = createBrowserRouter([
           // /album is the Albums list (and the way in, where the first-visit screen may show).
           { index: true, element: <AlbumsPage /> },
           { path: 'photos', element: <AlbumPhotosPage /> },
+          { path: 'photos/memories', element: <AlbumMemoriesSettingsPage /> },
           { path: 'people', element: <AlbumPeoplePage /> },
           { path: 'people/setup', element: <AlbumPeoplePage setup /> },
           { path: 'places', element: <AlbumPlacesPage /> },

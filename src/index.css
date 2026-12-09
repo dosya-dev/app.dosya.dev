@@ -607,6 +607,16 @@ body {
 .animate-indeterminate { animation: indeterminate-slide 1.2s ease-in-out infinite; }
 [dir="rtl"] .animate-indeterminate { animation-name: indeterminate-slide-rtl; }
 
+/* Album memory story: the current photo's bar fills over its 5 s. Width, not
+   a transform, so it grows from the inline-start edge in both directions.
+   The story never auto-advances under reduced motion, so the bar is drawn
+   full there instead (memory-story.tsx) and this never runs. */
+@keyframes memory-progress {
+  from { width: 0%; }
+  to   { width: 100%; }
+}
+.memory-progress { width: 0%; animation-name: memory-progress; animation-timing-function: linear; animation-fill-mode: forwards; }
+
 /* ── Loading: the seal and the hairline ─────────────────────
    The two loading signals the app has, replacing the bare grey ring that used
    to sit in the boot gate, both route fallbacks and most inline waits.

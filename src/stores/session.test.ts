@@ -82,4 +82,12 @@ describe('session store', () => {
     await expect(useSession.getState().fetchWorkspaces()).rejects.toThrow('network');
     expect(useSession.getState().workspaces?.map((w) => w.id)).toEqual(['kept']);
   });
+
+  // Sentry DOSYA-WEB-J: an ok answer without a list must not store undefined.
+  it('fetchWorkspaces leaves the stored list alone when an ok answer carries no list', async () => {
+    useSession.setState({ workspaces: [{ id: 'kept' } as never] });
+    apiMock.mockResolvedValue({ ok: true });
+    await useSession.getState().fetchWorkspaces();
+    expect(useSession.getState().workspaces?.map((w) => w.id)).toEqual(['kept']);
+  });
 });

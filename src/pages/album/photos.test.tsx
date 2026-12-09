@@ -378,3 +378,48 @@ describe('Album Photos search field', () => {
     expect(q('[data-testid="album-timeline"]')).not.toBeNull();
   });
 });
+
+describe('Album Photos Memories', () => {
+  const CARD = { key: 'otd:2023-12-09', kind: 'on_this_day', title_parts: { years_ago: 3, window: 'day' }, from: 1, to: 2, count: 3, cover_file_id: 'c1', years_ago: 3 };
+  const setFlags = (album_memories_enabled: 0 | 1, cards: unknown[] = [CARD]) => {
+    useSession.setState({ workspaces: [{ id: 'ws_1', album_enabled: 1, album_memories_enabled, e2ee_mode: 0 }] } as never);
+    const base = apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((p: string, init?: RequestInit) => {
+      if (p.startsWith('/api/me/permissions')) return Promise.resolve({ ok: true, permissions: { access_album: true, access_files: true } });
+      if (p.startsWith('/api/albums/memories?')) return Promise.resolve({ ok: true, memories_off: false, cards });
+      return base(p, init);
+    });
+  };
+  const memoryCalls = () => apiMock.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith('/api/albums/memories'));
+  afterEach(() => useSession.setState({ workspaces: null }));
+
+  it('shows neither the strip nor the settings link while album_memories_enabled is 0, and asks for no memories', async () => {
+    setFlags(0);
+    await mount();
+    expect(q('[data-testid="memories-strip"]')).toBeNull();
+    expect(q('[data-testid="memories-settings-link"]')).toBeNull();
+    expect(memoryCalls()).toEqual([]);
+  });
+
+  it('shows the strip above the chips when there is a card, plus the settings link', async () => {
+    setFlags(1);
+    await mount();
+    const strip = q('[data-testid="memories-strip"]');
+    expect(strip).not.toBeNull();
+    const chips = q('[data-chip="all"]')!;
+    expect(strip!.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const link = q('[data-testid="memories-settings-link"]')!;
+    expect(link.getAttribute('href')).toBe('/album/photos/memories');
+    expect(link.getAttribute('aria-label')).toBe('Memories settings');
+    const p = params(memoryCalls()[0]);
+    expect(p.has('tz_offset')).toBe(true);
+    expect(p.get('date')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('hides the strip with no cards but keeps the settings link', async () => {
+    setFlags(1, []);
+    await mount();
+    expect(q('[data-testid="memories-strip"]')).toBeNull();
+    expect(q('[data-testid="memories-settings-link"]')).not.toBeNull();
+  });
+});

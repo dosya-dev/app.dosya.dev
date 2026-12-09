@@ -55,6 +55,8 @@ export interface SessionWorkspace {
   album_enabled?: 0 | 1;
   /** Album search switched on for this workspace (admin switch). Older API builds omit it. */
   album_search_enabled?: 0 | 1;
+  /** Album memories switched on for this workspace (admin switch). Older API builds omit it. */
+  album_memories_enabled?: 0 | 1;
   /** Music switched on for this workspace (admin switch). Older API builds omit it. */
   music_enabled?: 0 | 1;
   /** Non-zero for an end-to-end encrypted workspace, where Album never runs. */
@@ -157,7 +159,10 @@ export const useSession = create<SessionState>((set) => ({
     const p = (async () => {
       try {
         const data = await api<WorkspacesResponse>('/api/workspaces');
-        if (data.ok) set({ workspaces: data.workspaces });
+        // Only a real list is stored: an `ok` answer without one would put
+        // `undefined` where every reader expects null or an array (Sentry
+        // DOSYA-WEB-J).
+        if (data.ok && Array.isArray(data.workspaces)) set({ workspaces: data.workspaces });
         return data;
       } finally {
         workspacesInFlight = null;

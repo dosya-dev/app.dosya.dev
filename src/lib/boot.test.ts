@@ -39,6 +39,17 @@ describe('bootDashboard', () => {
     expect(result).toEqual({ authed: false, redirect: '/login', themePref: null, activeWorkspaceId: null, maintenance: null });
   });
 
+  // Sentry DOSYA-WEB-J: an ok answer with no list crashed boot with
+  // "s.workspaces is undefined" as an unhandled rejection.
+  test('an ok workspaces answer without a list passes through instead of throwing', async () => {
+    const result = await bootDashboard({
+      fetchMe: async () => okRes({ ok: true, user: null }),
+      fetchWorkspaces: async () => ({ ok: true } as unknown as { ok: boolean; workspaces: { id: string }[] }),
+      currentActiveId: 'ws1',
+    });
+    expect(result).toMatchObject({ authed: true, redirect: null, activeWorkspaceId: null });
+  });
+
   test('network failure on /api/me is treated as logged out', async () => {
     const result = await bootDashboard({
       fetchMe: () => Promise.reject(new TypeError('fetch failed')),

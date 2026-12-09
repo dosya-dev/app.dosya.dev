@@ -112,7 +112,11 @@ export async function bootDashboard(deps: BootDeps): Promise<BootResult> {
 
   let healedWorkspaceId: string | null = null;
   const ws = await workspacesPromise;
-  if (ws?.ok) {
+  // `ok` alone is not enough: an answer with no list (Sentry DOSYA-WEB-J,
+  // "s.workspaces is undefined", 2026-12-06) crashed boot with an unhandled
+  // rejection. Without a list there is nothing to decide from, so it passes
+  // through like a failed request does.
+  if (ws?.ok && Array.isArray(ws.workspaces)) {
     if (ws.workspaces.length === 0) {
       // A user with no workspace has a real problem to fix; that beats a tour.
       return { authed: true, redirect: '/create-workspace', themePref, activeWorkspaceId: null, maintenance: null };

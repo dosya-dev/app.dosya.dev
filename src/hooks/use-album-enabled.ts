@@ -46,3 +46,15 @@ export function useAlbumSearchEnabled(): boolean {
   const workspaces = useSession((s) => s.workspaces);
   return on && workspaces?.find((w) => w.id === wsId)?.album_search_enabled === 1;
 }
+
+/**
+ * Whether Memories show on Album > Photos: Album is on for this member and
+ * the admin also switched on `album_memories_enabled` for the workspace. The
+ * Memories routes answer 404 `album_memories_not_enabled` otherwise.
+ */
+export function useAlbumMemoriesEnabled(): boolean {
+  const on = useAlbumEnabled();
+  const wsId = useWorkspace((s) => s.activeId);
+  const workspaces = useSession((s) => s.workspaces);
+  return on && workspaces?.find((w) => w.id === wsId)?.album_memories_enabled === 1;
+}
