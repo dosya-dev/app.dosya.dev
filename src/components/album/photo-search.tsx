@@ -469,7 +469,7 @@ export function PhotoSearch({ wsId, children }: { wsId: string; children: ReactN
                   className="group flex w-40 shrink-0 flex-col gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-500"
                 >
                   <span className="relative block aspect-[4/3] overflow-hidden rounded-lg bg-muted">
-                    <FilePreviewImage fileId={p.cover_file_id} fileName="" size={256} className="h-full w-full object-cover" />
+                    <FilePreviewImage fileId={p.cover_file_id} fileName="cover.jpg" size={256} className="h-full w-full object-cover" fallback={null} />
                     <MapPin className="absolute bottom-2 inset-s-2 size-4 text-white drop-shadow" />
                   </span>
                   <span className="truncate text-sm font-medium" dir="auto">{p.name}</span>
@@ -493,7 +493,7 @@ export function PhotoSearch({ wsId, children }: { wsId: string; children: ReactN
                   className="flex w-40 shrink-0 flex-col gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-500"
                 >
                   <span className="block aspect-[4/3] overflow-hidden rounded-lg bg-muted">
-                    {a.cover && <FilePreviewImage fileId={a.cover.file_id} fileName="" size={256} className="h-full w-full object-cover" />}
+                    {a.cover && <FilePreviewImage fileId={a.cover.file_id} fileName="cover.jpg" size={256} className="h-full w-full object-cover" fallback={null} />}
                   </span>
                   <span className="truncate text-sm font-medium" dir="auto">{a.title}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{plural('media', a.count)}</span>
