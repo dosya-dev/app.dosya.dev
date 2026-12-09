@@ -105,7 +105,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
   };
 
   return (
-    <div data-music-page="now-playing" className="dark flex min-h-full flex-col bg-background text-foreground">
+    <div data-music-page="now-playing" className="flex min-h-full flex-col bg-background text-foreground">
       <div className="flex items-center px-4 py-4 sm:px-8">
         <button
           type="button"
@@ -141,7 +141,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
                 onClick={() => player().toggleShuffle()}
                 aria-label={t('music.accessibility.shuffle')}
                 aria-pressed={shuffle}
-                className={`${ICON_BTN} ${shuffle ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+                className={`${ICON_BTN} ${shuffle ? 'text-primary hover:text-primary/80' : ''}`}
               >
                 <Shuffle className="size-5" aria-hidden />
               </button>
@@ -155,7 +155,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
                 type="button"
                 onClick={() => player().toggle()}
                 aria-label={playing ? t('common.accessibility.pause') : t('common.accessibility.play')}
-                className="inline-flex size-[72px] items-center justify-center rounded-full bg-green-500 text-green-950 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-[72px] items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {playing ? <Pause className="size-7 fill-current" aria-hidden /> : <Play className="size-7 fill-current rtl:-scale-x-100" aria-hidden />}
               </button>
@@ -170,7 +170,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
                 onClick={() => player().cycleRepeat()}
                 aria-label={repeatLabel}
                 aria-pressed={repeat !== 'off'}
-                className={`${ICON_BTN} ${repeat !== 'off' ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+                className={`${ICON_BTN} ${repeat !== 'off' ? 'text-primary hover:text-primary/80' : ''}`}
               >
                 {repeat === 'one' ? <Repeat1 className="size-5" aria-hidden /> : <Repeat className="size-5" aria-hidden />}
               </button>
@@ -179,7 +179,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
                 onClick={() => { void toggleFavourite(track.fileId); }}
                 aria-label={favourite ? t('music.accessibility.removeFromFavourites') : t('music.accessibility.addToFavourites')}
                 aria-pressed={favourite}
-                className={`${ICON_BTN} ms-auto ${favourite ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+                className={`${ICON_BTN} ms-auto ${favourite ? 'text-primary hover:text-primary/80' : ''}`}
               >
                 <Heart className={`size-5 ${favourite ? 'fill-current' : ''}`} aria-hidden />
               </button>
@@ -253,7 +253,7 @@ function SeekArea({ peaks }: { peaks: Float32Array | null }) {
             onChange={(e) => seek(Number(e.target.value))}
             aria-label={t('common.accessibility.seek')}
             aria-valuetext={t('music.accessibility.positionOfDuration', { position: mmss(shown), duration: mmss(duration) })}
-            className="w-full cursor-pointer accent-green-500"
+            className="w-full cursor-pointer accent-primary"
           />
         </div>
       )}

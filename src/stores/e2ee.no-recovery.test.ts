@@ -45,7 +45,7 @@ function engineThatCannotRecover(): E2eeEngine {
     setWorkspaceScope: async () => {},
     openWorkspace: async () => {},
     listFolder: async () => [],
-    uploadFile: async () => {},
+    uploadFile: async () => ({ fileId: "f_test" }),
     downloadFile: async () => new Uint8Array(),
     listMembers: async () => [],
     inviteMember: async () => {},

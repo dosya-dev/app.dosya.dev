@@ -75,7 +75,8 @@ const detailBody = () => ({
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let location = '';
-function LocationProbe() { location = useLocation().pathname; return null; }
+let locationSearch = '';
+function LocationProbe() { const l = useLocation(); location = l.pathname; locationSearch = l.search; return null; }
 
 const calls = (path: string | RegExp, method?: string) => apiMock.mock.calls.filter((c) => {
   const p = c[0] as string;
@@ -130,7 +131,7 @@ const flush = async () => {
   }
 };
 
-async function mount() {
+async function mount(path = '/album/alb_1') {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -138,7 +139,7 @@ async function mount() {
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/album/alb_1']}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/album/:id" element={<><AlbumDetailPage /><LocationProbe /></>} />
             <Route path="*" element={<LocationProbe />} />
@@ -606,5 +607,136 @@ describe('Album detail by layout', () => {
       expect(q('[data-action="change-kind"]') !== null).toBe(access === 'editor');
       act(() => root!.unmount()); container?.remove(); root = null;
     }
+  });
+});
+
+const { useSession } = await import('@/stores/session');
+
+describe('Album detail: share links', () => {
+  type Perms = Record<string, boolean>;
+  let perms: Perms;
+  let links: unknown[];
+  const LIVE = {
+    id: 'sh_1', token: 'tok1', url: 'https://dosya.dev/s/tok1', created_by: 'u_me', created_at: 1, live: true, revoked: false,
+    expires_at: null, password_protected: false, max_downloads: null, lock_mode: 'none', strip_metadata: true, title: null, message: null,
+    comments_on: true, reactions_on: true, show_places: false, notify_owner: true, counts: { views: 0, downloads: 0, comments: 0, hearts: 0 },
+    can: { edit: true, revoke: true, moderate: true, see_token: true },
+  };
+
+  const withLinks = (flag: 0 | 1) => {
+    useSession.setState({ workspaces: [{ id: 'ws_1', album_enabled: 1, album_links_enabled: flag, e2ee_mode: 0 }] } as never);
+    const base = apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((p: string, init?: RequestInit) => {
+      if (p.startsWith('/api/me/permissions')) return Promise.resolve({ ok: true, user_id: 'u_me', role_id: 'role_member', permissions: perms });
+      if (p.startsWith('/api/albums/alb_1/links?')) return Promise.resolve({ ok: true, links });
+      if (/^\/api\/albums\/alb_1\/links\/sh_\d\/comments\?/.test(p)) return Promise.resolve({ ok: true, comments: [], older_cursor: null });
+      return base(p, init);
+    });
+  };
+  const menuItem = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.includes(label)) ?? null;
+  const openMenu = async (el: Element | null) => {
+    expect(el).not.toBeNull();
+    await act(async () => {
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        el!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+      }
+    });
+    await flush();
+  };
+
+  beforeEach(() => {
+    perms = { access_album: true, create_share_links: true };
+    links = [];
+  });
+  afterEach(() => useSession.setState({ workspaces: null }));
+
+  it('offers Share link… in the More menu to an owner with create_share_links, opening the link dialog', async () => {
+    withLinks(1);
+    await mount();
+    await openMenu(q('[data-testid="album-more"]'));
+    await click(menuItem('Share link…'));
+    expect(q('[data-testid="album-link-dialog"]')!.textContent).toContain('Share this album by link');
+  });
+
+  it('hides Share link… when the flag is off, for a contributor, and without create_share_links', async () => {
+    withLinks(0);
+    await mount();
+    expect(q('[data-testid="album-more"]')).toBeNull();
+    expect(calls(/^\/api\/albums\/alb_1\/links/)).toHaveLength(0);
+    act(() => root!.unmount()); root = null; container?.remove();
+
+    withLinks(1);
+    detail = { access: 'contributor', members: [], home_folder: { id: 'fo_home', state: 'ok', can_upload: true, reason: null } };
+    await mount();
+    expect(q('[data-testid="album-more"]')).toBeNull();
+    act(() => root!.unmount()); root = null; container?.remove();
+
+    detail = { access: 'editor', members: [], home_folder: { id: 'fo_home', state: 'ok', can_upload: true, reason: null } };
+    perms = { access_album: true, create_share_links: false };
+    await mount();
+    expect(q('[data-testid="album-more"]')).toBeNull();
+  });
+
+  it('shows the badge only with a live link, and Link activity opens the panel', async () => {
+    withLinks(1);
+    links = [{ ...LIVE, live: false }];
+    await mount();
+    expect(q('[data-testid="album-link-badge"]')).toBeNull();
+    expect(q('[data-action="link-activity"]')).not.toBeNull();
+    act(() => root!.unmount()); root = null; container?.remove();
+
+    links = [LIVE, { ...LIVE, id: 'sh_2' }];
+    await mount();
+    expect(q('[data-testid="album-link-badge"]')!.textContent).toContain('Shared by 2 links');
+    await click(q('[data-action="link-activity"]'));
+    expect(q('[data-testid="link-activity-panel"]')!.textContent).toContain('Link activity');
+  });
+
+  it('opens Link activity on the link a notification names (?activity=)', async () => {
+    withLinks(1);
+    links = [LIVE, { ...LIVE, id: 'sh_2' }];
+    await mount('/album/alb_1?activity=sh_2');
+    expect(q('[data-testid="link-activity-panel"]')).not.toBeNull();
+    expect((q('[data-testid="activity-link-select"]') as HTMLSelectElement | null)?.value).toBe('sh_2');
+  });
+
+  it('closing Link activity drops ?activity= from the address', async () => {
+    withLinks(1);
+    links = [LIVE, { ...LIVE, id: 'sh_2' }];
+    await mount('/album/alb_1?activity=sh_2');
+    expect(q('[data-testid="link-activity-panel"]')).not.toBeNull();
+    expect(locationSearch).toContain('activity=sh_2');
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush();
+    expect(q('[data-testid="link-activity-panel"]')).toBeNull();
+    expect(locationSearch).not.toContain('activity=');
+  });
+
+  it('opens the links dialog for a caller who may only revoke (no create_share_links)', async () => {
+    withLinks(1);
+    perms = { access_album: true, create_share_links: false };
+    links = [{ ...LIVE, token: null, url: null, can: { edit: false, revoke: true, moderate: false, see_token: false } }];
+    await mount();
+    await click(q('[data-testid="album-link-badge"]'));
+    const dialog = q('[data-testid="album-link-dialog"]')!;
+    expect(dialog.querySelector('[data-action="revoke-link"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-action="edit-link"]')).toBeNull();
+    expect(dialog.querySelector('[data-action="new-link"]')).toBeNull();
+  });
+
+  it('says the link is paused while the home folder is in Trash', async () => {
+    withLinks(1);
+    links = [{ ...LIVE, live: false }];
+    detail = { access: 'owner', members: [], home_folder: { id: 'fo_home', state: 'trashed', can_upload: true, reason: null } };
+    await mount();
+    expect(q('[data-testid="album-links-paused-banner"]')!.textContent).toBe(
+      "Your album link is paused because the album's folder is in Trash. Restore the folder to turn it back on.");
+    act(() => root!.unmount()); root = null; container?.remove();
+
+    links = [{ ...LIVE, live: false, revoked: true }];
+    await mount();
+    expect(q('[data-testid="album-links-paused-banner"]')).toBeNull();
   });
 });

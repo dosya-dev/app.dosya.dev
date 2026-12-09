@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { spaceLabel, type KnownWorkspace } from '@/stores/e2ee';
 import { useT } from '@/lib/i18n';
-import { ChevronLeft, ChevronRight, FolderLock, Plus, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Files, FolderLock, Images, Plus, SquareLibrary, Users, type LucideIcon } from 'lucide-react';
+import type { MessageKey } from '@/i18n/keys';
+
+export type VaultView = 'files' | 'photos' | 'albums';
+
+/** The views of the open Space when Album in Vault is on (B3). */
+export const VAULT_VIEWS: { view: VaultView; key: MessageKey; icon: LucideIcon }[] = [
+  { view: 'files', key: 'vault.album.files', icon: Files },
+  { view: 'photos', key: 'vault.album.photos', icon: Images },
+  { view: 'albums', key: 'vault.album.albums', icon: SquareLibrary },
+];
 
 /**
  * The Vault's left Space menu - the vertical counterpart to the horizontal
@@ -17,6 +27,9 @@ import { ChevronLeft, ChevronRight, FolderLock, Plus, Users } from 'lucide-react
  *
  * Below `md` this renders nothing; EncryptedBrowser falls back to the chip row
  * there, so Spaces never become unreachable on a phone.
+ *
+ * `views` (Album in Vault on): "Files", "Photos" and "Albums" rows indented
+ * under the active Space. Absent, the menu is exactly as before.
  */
 export function VaultSidebar({
   mySpaces,
@@ -24,12 +37,14 @@ export function VaultSidebar({
   activeId,
   onSelect,
   onNewSpace,
+  views,
 }: {
   mySpaces: KnownWorkspace[];
   sharedSpaces: KnownWorkspace[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNewSpace: () => void;
+  views?: { active: VaultView; onSelect: (v: VaultView) => void };
 }) {
   const t = useT();
   const [collapsed, setCollapsed] = useState(
@@ -94,13 +109,15 @@ export function VaultSidebar({
           ) : (
             <div className="space-y-0.5">
               {mySpaces.map((ws) => (
-                <SpaceButton
-                  key={ws.id}
-                  workspace={ws}
-                  active={ws.id === activeId}
-                  collapsed={collapsed}
-                  onClick={() => onSelect(ws.id)}
-                />
+                <div key={ws.id}>
+                  <SpaceButton
+                    workspace={ws}
+                    active={ws.id === activeId}
+                    collapsed={collapsed}
+                    onClick={() => onSelect(ws.id)}
+                  />
+                  {views && ws.id === activeId && <ViewRows views={views} collapsed={collapsed} />}
+                </div>
               ))}
             </div>
           )}
@@ -122,18 +139,50 @@ export function VaultSidebar({
             )}
             <div className="space-y-0.5">
               {sharedSpaces.map((ws) => (
-                <SpaceButton
-                  key={ws.id}
-                  workspace={ws}
-                  active={ws.id === activeId}
-                  collapsed={collapsed}
-                  onClick={() => onSelect(ws.id)}
-                />
+                <div key={ws.id}>
+                  <SpaceButton
+                    workspace={ws}
+                    active={ws.id === activeId}
+                    collapsed={collapsed}
+                    onClick={() => onSelect(ws.id)}
+                  />
+                  {views && ws.id === activeId && <ViewRows views={views} collapsed={collapsed} />}
+                </div>
               ))}
             </div>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Files / Photos / Albums under the active Space. Collapsed, icons with the name as a tooltip. */
+function ViewRows({ views, collapsed }: { views: { active: VaultView; onSelect: (v: VaultView) => void }; collapsed: boolean }) {
+  const t = useT();
+  return (
+    <div className={`mt-0.5 space-y-0.5 ${collapsed ? '' : 'ps-4'}`} data-vault-view-rows>
+      {VAULT_VIEWS.map(({ view, key, icon: Icon }) => {
+        const on = views.active === view;
+        return (
+          <button
+            key={view}
+            type="button"
+            data-vault-view={view}
+            aria-current={on ? 'page' : undefined}
+            // Collapsed, the row is an icon only: it still needs its name.
+            aria-label={collapsed ? t(key) : undefined}
+            title={t(key)}
+            onClick={() => views.onSelect(view)}
+            className={`w-full flex items-center gap-2 rounded-md text-xs transition-colors ${collapsed ? 'justify-center py-1.5' : 'px-2.5 py-1'} ${
+              on ? 'bg-muted/70 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            }`}
+          >
+            <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+            {!collapsed && <span className="truncate flex-1 text-start">{t(key)}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

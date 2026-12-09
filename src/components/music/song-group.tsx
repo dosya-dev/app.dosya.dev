@@ -33,7 +33,7 @@ export function SongGroup({ songs, numbering }: { songs: LibrarySong[]; numberin
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="icon-lg"
-          className="size-12 rounded-full bg-green-600 text-white hover:bg-green-500"
+          className="size-12 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
           onClick={() => playFrom(0)}
           disabled={tracks.length === 0}
           aria-label={t('music.action.play')}

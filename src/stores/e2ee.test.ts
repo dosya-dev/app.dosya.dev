@@ -38,7 +38,7 @@ function makeFakeEngine(overrides: Partial<E2eeEngine> = {}): E2eeEngine {
     setWorkspaceScope: async () => {},
     openWorkspace: async () => {},
     listFolder: async () => [],
-    uploadFile: async () => {},
+    uploadFile: async () => ({ fileId: "f_test" }),
     downloadFile: async () => new Uint8Array(),
     listMembers: async () => [],
     inviteMember: async () => {},
@@ -611,6 +611,7 @@ describe('useE2ee: uploadFiles', () => {
       makeFakeEngine({
         uploadFile: async (folderId, name, bytes) => {
           uploadCalls.push({ folderId, name, text: new TextDecoder().decode(bytes) });
+          return { fileId: 'f1' };
         },
         listFolder: async () => {
           listFolderCalled = true;
@@ -643,6 +644,7 @@ describe('useE2ee: uploadFiles attaches an unscoped Space and retries once', () 
         uploadFile: async () => {
           attempts++;
           if (scopeCalls.length === 0) throw scopeRequired();
+          return { fileId: 'f1' };
         },
         setWorkspaceScope: async (spaceId, gw) => {
           scopeCalls.push([spaceId, gw]);

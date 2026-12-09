@@ -99,7 +99,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
       data-player-bar
       role="region"
       aria-label={t('music.label.player')}
-      className="dark sticky bottom-0 z-20 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-card px-4 py-2.5 text-foreground sm:px-5"
+      className="sticky bottom-0 z-20 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-card px-4 py-2.5 text-foreground sm:px-5"
     >
       <Link
         to="/music/now-playing"
@@ -124,7 +124,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
             onClick={() => player().toggleShuffle()}
             aria-label={t('music.accessibility.shuffle')}
             aria-pressed={shuffle}
-            className={`${ICON_BTN} ${shuffle ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+            className={`${ICON_BTN} ${shuffle ? 'text-primary hover:text-primary/80' : ''}`}
           >
             <Shuffle className="size-[17px]" aria-hidden />
           </button>
@@ -147,7 +147,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
             onClick={() => player().cycleRepeat()}
             aria-label={repeatLabel}
             aria-pressed={repeat !== 'off'}
-            className={`${ICON_BTN} ${repeat !== 'off' ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+            className={`${ICON_BTN} ${repeat !== 'off' ? 'text-primary hover:text-primary/80' : ''}`}
           >
             {repeat === 'one' ? <Repeat1 className="size-[17px]" aria-hidden /> : <Repeat className="size-[17px]" aria-hidden />}
           </button>
@@ -161,7 +161,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
           onClick={() => { void toggleFavourite(track.fileId); }}
           aria-label={favourite ? t('music.accessibility.removeFromFavourites') : t('music.accessibility.addToFavourites')}
           aria-pressed={favourite}
-          className={`${ICON_BTN} ${favourite ? 'text-green-700 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300' : ''}`}
+          className={`${ICON_BTN} ${favourite ? 'text-primary hover:text-primary/80' : ''}`}
         >
           <Heart className={`size-[17px] ${favourite ? 'fill-current' : ''}`} aria-hidden />
         </button>
@@ -183,7 +183,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
         </button>
         <span
           title={t('music.tooltip.playingOnThisBrowser')}
-          className="mx-1 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 text-xs text-green-400"
+          className="mx-1 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 text-xs text-primary"
         >
           <MonitorSpeaker className="size-3.5" aria-hidden />
           {t('music.label.thisBrowser')}
@@ -230,7 +230,7 @@ function BarProgress() {
         onChange={(e) => useMusicPlayer.getState().seek(Number(e.target.value))}
         aria-label={t('common.accessibility.seek')}
         aria-valuetext={t('music.accessibility.positionOfDuration', { position: mmss(shown), duration: mmss(duration) })}
-        className="h-1 flex-1 cursor-pointer accent-green-500 disabled:cursor-default"
+        className="h-1 flex-1 cursor-pointer accent-primary disabled:cursor-default"
       />
       <span className="w-10">{duration > 0 ? mmss(duration) : '--:--'}</span>
     </div>

@@ -57,6 +57,10 @@ export interface SessionWorkspace {
   album_search_enabled?: 0 | 1;
   /** Album memories switched on for this workspace (admin switch). Older API builds omit it. */
   album_memories_enabled?: 0 | 1;
+  /** Album share links switched on for this workspace (admin switch). Older API builds omit it. */
+  album_links_enabled?: 0 | 1;
+  /** Album in Vault Spaces switched on for this workspace (admin switch), read from a Space's scope workspace; absent on older servers. */
+  album_vault_enabled?: 0 | 1;
   /** Music switched on for this workspace (admin switch). Older API builds omit it. */
   music_enabled?: 0 | 1;
   /** Non-zero for an end-to-end encrypted workspace, where Album never runs. */

@@ -58,3 +58,16 @@ export function useAlbumMemoriesEnabled(): boolean {
   const workspaces = useSession((s) => s.workspaces);
   return on && workspaces?.find((w) => w.id === wsId)?.album_memories_enabled === 1;
 }
+
+/**
+ * Whether album share links are open: Album is on for this member and the
+ * admin also switched on `album_links_enabled` for the workspace. The album
+ * link routes answer 404 `album_links_not_enabled` otherwise. Who may create
+ * or moderate is the page's question (album access and role permissions).
+ */
+export function useAlbumLinksEnabled(): boolean {
+  const on = useAlbumEnabled();
+  const wsId = useWorkspace((s) => s.activeId);
+  const workspaces = useSession((s) => s.workspaces);
+  return on && workspaces?.find((w) => w.id === wsId)?.album_links_enabled === 1;
+}

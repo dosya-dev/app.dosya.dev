@@ -40,6 +40,7 @@ function render(props: Partial<Parameters<typeof VaultSidebar>[0]> = {}) {
         activeId={props.activeId ?? null}
         onSelect={props.onSelect ?? onSelect}
         onNewSpace={props.onNewSpace ?? onNewSpace}
+        views={props.views}
       />,
     );
   });
@@ -112,5 +113,31 @@ describe('VaultSidebar', () => {
     render();
     expect(container!.querySelector('[title="Expand"]')).not.toBeNull();
     expect(container!.textContent).not.toContain('Personal');
+  });
+
+  it('without views, shows no Files/Photos/Albums rows', () => {
+    render({ activeId: 'a' });
+    expect(container!.querySelector('[data-vault-view-rows]')).toBeNull();
+  });
+
+  it('with views, indents Files/Photos/Albums under the active Space only and reports the pick', () => {
+    const onView = vi.fn();
+    render({ activeId: 'b', views: { active: 'photos', onSelect: onView } });
+    const rows = container!.querySelectorAll('[data-vault-view-rows]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].previousElementSibling?.textContent).toContain('Work');
+    const views = [...rows[0].querySelectorAll('[data-vault-view]')];
+    expect(views.map((v) => v.textContent)).toEqual(['Files', 'Photos', 'Albums']);
+    expect(views[1].getAttribute('aria-current')).toBe('page');
+    click(views[2]);
+    expect(onView).toHaveBeenCalledWith('albums');
+  });
+
+  it('collapsed, the Files/Photos/Albums rows keep their names as aria-labels', () => {
+    localStorage.setItem('dosya_vault_sidebar_collapsed', '1');
+    render({ activeId: 'a', views: { active: 'files', onSelect: vi.fn() } });
+    const views = [...container!.querySelectorAll('[data-vault-view]')];
+    expect(views.map((v) => v.textContent)).toEqual(['', '', '']);
+    expect(views.map((v) => v.getAttribute('aria-label'))).toEqual(['Files', 'Photos', 'Albums']);
   });
 });

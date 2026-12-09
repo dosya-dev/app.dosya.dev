@@ -108,13 +108,13 @@ export function SongTable(props: SongTableProps) {
             onDrop={canReorder ? (e) => onDrop(e, index) : undefined}
             onDragEnd={canReorder ? () => { setDragFrom(null); setDragOver(null); } : undefined}
             className={`grid ${COLS} cursor-default items-center gap-3 rounded-lg px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring ${
-              current ? 'bg-green-500/10 text-green-700 dark:text-green-300' : ''
-            } ${dragFrom === index ? 'opacity-40' : ''} ${dragOver === index && dragFrom !== null && dragFrom !== index ? 'shadow-[inset_0_2px_0_0_var(--color-green-500)]' : ''}`}
+              current ? 'bg-primary/10 text-primary' : ''
+            } ${dragFrom === index ? 'opacity-40' : ''} ${dragOver === index && dragFrom !== null && dragFrom !== index ? 'shadow-[inset_0_2px_0_0_var(--color-primary)]' : ''}`}
           >
             <span role="cell" className="flex justify-center text-xs tabular-nums text-muted-foreground">
               {current ? (
                 <>
-                  <AudioLines className="size-4 text-green-700 dark:text-green-400" aria-hidden="true" />
+                  <AudioLines className="size-4 text-primary" aria-hidden="true" />
                   <span className="sr-only">{t('music.accessibility.currentlyPlaying')}</span>
                 </>
               ) : formatNumber(num)}
@@ -139,7 +139,7 @@ export function SongTable(props: SongTableProps) {
                   onKeyDown={(e) => e.stopPropagation()}
                   className="rounded-full p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <Heart className={`size-4 ${fav ? 'fill-green-700 text-green-700 dark:fill-green-400 dark:text-green-400' : ''}`} aria-hidden="true" />
+                  <Heart className={`size-4 ${fav ? 'fill-primary text-primary' : ''}`} aria-hidden="true" />
                 </button>
               )}
             </span>

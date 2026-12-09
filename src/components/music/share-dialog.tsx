@@ -189,7 +189,7 @@ export function ShareDialog({ list, open, onOpenChange }: ShareDialogProps) {
 
         <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
           <span className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-full bg-green-500/10 text-green-700 dark:text-green-300">
+            <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Users className="size-4" />
             </span>
             <span id="share-everyone-label" className="text-sm font-medium">{t('album.label.everyoneInThisWorkspace')}</span>

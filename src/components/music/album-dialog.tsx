@@ -271,7 +271,7 @@ function Form({ mode, list, onOpenChange, onSaved }: AlbumDialogProps) {
                 onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
                 onDragLeave={() => setDragging(false)}
                 onDrop={onDropCover}
-                className={`relative aspect-square w-full overflow-hidden rounded-2xl border-2 border-dashed ${dragging ? 'border-green-500 bg-green-500/5' : 'border-border bg-muted/40'}`}
+                className={`relative aspect-square w-full overflow-hidden rounded-2xl border-2 border-dashed ${dragging ? 'border-primary bg-primary/5' : 'border-border bg-muted/40'}`}
               >
                 {coverUrl ? (
                   <img src={coverUrl} alt="" className="size-full object-cover" />
@@ -358,7 +358,7 @@ function Form({ mode, list, onOpenChange, onSaved }: AlbumDialogProps) {
                       onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); if (dragOver !== i) setDragOver(i); }}
                       onDrop={(e) => { e.preventDefault(); if (dragFrom !== null) move(dragFrom, i); setDragFrom(null); setDragOver(null); }}
                       onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
-                      className={`flex items-center gap-2 border-b px-2 py-1.5 text-sm last:border-b-0 ${dragOver === i && dragFrom !== i ? 'bg-green-500/10' : ''}`}
+                      className={`flex items-center gap-2 border-b px-2 py-1.5 text-sm last:border-b-0 ${dragOver === i && dragFrom !== i ? 'bg-primary/10' : ''}`}
                     >
                       <button
                         type="button"

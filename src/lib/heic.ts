@@ -51,3 +51,13 @@ const cache = createHeicCache({
 export function getHeicPreviewUrl(req: HeicRequest): Promise<string> {
   return cache.get(req);
 }
+
+/**
+ * Decode a HEIC/HEIF at `url` (a `blob:` URL of bytes already in memory) to a
+ * downscaled image Blob, straight through the worker pool. Unlike
+ * `getHeicPreviewUrl` this is never cached in memory and never persisted to
+ * the Cache API, so it is the one to use for decrypted Vault bytes.
+ */
+export function decodeHeicBlob(url: string, maxDim: number): Promise<Blob> {
+  return pool.decode(url, maxDim);
+}

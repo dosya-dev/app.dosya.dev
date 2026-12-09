@@ -10,7 +10,12 @@ import {
   readWorkspaceName as engineReadWorkspaceName,
   renameWorkspace as engineRenameWorkspace,
   uploadFile as engineUploadFile,
+  updateFile as engineUpdateFile,
+  deleteEntry as engineDeleteEntry,
   downloadFile as engineDownloadFile,
+  listFolderAt as engineListFolderAt,
+  commitFolderOps as engineCommitFolderOps,
+  openHeadSnapshot as engineOpenHeadSnapshot,
   grantAccess as engineGrantAccess,
   revokeAccess as engineRevokeAccess,
   listMembers as engineListMembers,
@@ -19,6 +24,7 @@ import {
   type Session,
   type Workspace,
   type FileDeps,
+  type HeadSnapshot,
 } from '@dosya-dev/e2ee-client';
 import { api as restApi, apiErrorMessage, ApiError } from '@/api/client';
 import { buildE2eeClient, normalizeRecoveryKey } from '@/lib/e2ee/client';
@@ -33,6 +39,9 @@ import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
 import { wipePersonasDevice } from '@/lib/personas-device/wipe';
 import { stopPersonas } from '@/lib/personas-device/teardown';
+import { isAlbumSystemEntry, isIndexableImage } from '@/lib/vault-album/format.generated';
+import { StaleWriteError, type VaultFileOps, type VaultFolderEntry } from '@/lib/vault-album/store.generated';
+import { albumVaultEnabledFor } from '@/hooks/use-album-vault-enabled';
 
 export type E2eeStatus = 'locked' | 'unlocking' | 'unlocked';
 export type EncryptedEntry = { id: string; name: string; kind: 'file' | 'folder' };
@@ -135,8 +144,13 @@ export interface E2eeEngine {
    * `KnownWorkspace.selfFounded`, never from the server's `my-workspaces`.
    */
   openWorkspace(id: string, selfFounded: boolean): Promise<void>;
+  /**
+   * Hides the Vault album system folder (`.album`, matched by its fixed entry
+   * ids, never by name), so every view that lists - browse, pickers,
+   * download - is covered by this one filter.
+   */
   listFolder(folderId: string): Promise<EncryptedEntry[]>;
-  uploadFile(folderId: string, name: string, bytes: Uint8Array): Promise<void>;
+  uploadFile(folderId: string, name: string, bytes: Uint8Array): Promise<{ fileId: string }>;
   downloadFile(folderId: string, entryId: string): Promise<Uint8Array>;
   /** The currently-open workspace's members (email + ed25519 signing pubkey for display/revoke). */
   listMembers(): Promise<WorkspaceMember[]>;
@@ -158,7 +172,21 @@ export interface E2eeEngine {
    * doc comment - never wired into `selfFounded`).
    */
   listMyWorkspaces(): Promise<{ workspaceId: string; globalWorkspaceId: string | null; createdByMe: boolean }[]>;
+  /**
+   * The open Space as the Vault album store sees it (B3): unfiltered folder
+   * listings and the e2ee-client file calls. Bound to the Space open right
+   * now: once another Space is opened, or the Vault locks, every call
+   * rejects, so a running backfill can never write into a different Space.
+   * Optional so test engines need not implement it.
+   */
+  albumOps?(me: string): VaultFileOps;
 }
+
+/** What `albumOps` calls reject with once the Space they were made for is no longer open. */
+export const ALBUM_SPACE_CLOSED = 'e2ee: album space closed';
+
+/** How long album reads may share one verified head (writes drop it at once). */
+export const ALBUM_HEAD_REUSE_MS = 2000;
 
 /**
  * `unlockWithRecoveryKey` from @dosya-dev/e2ee-client (Contract 6). Looked up
@@ -224,6 +252,8 @@ export function defaultEngine(): E2eeEngine {
   const { api, transport } = buildE2eeClient();
   let session: Session | null = null;
   let ws: Workspace | null = null;
+  /** Bumped by every upload through the main engine; album head snapshots older than it are not reused. */
+  let uploadEpoch = 0;
   const highWater = createHighWaterPersistence(highWaterStore);
 
   /** The persisted mark to check `id`'s head against, and the hook that keeps it current. */
@@ -334,11 +364,18 @@ export function defaultEngine(): E2eeEngine {
     async listFolder(folderId) {
       if (!session || !ws) throw new Error('e2ee: no active workspace');
       const state = await engineListFolder(api, session, ws, folderId);
-      return [...state.values()].map((e) => ({ id: e.id, name: e.name, kind: e.kind }));
+      return [...state.values()]
+        .filter((e) => !isAlbumSystemEntry(folderId, e.id))
+        .map((e) => ({ id: e.id, name: e.name, kind: e.kind }));
     },
 
     async uploadFile(folderId, name, bytes) {
-      await engineUploadFile(fileDeps(), folderId, name, bytes);
+      try {
+        const { fileId } = await engineUploadFile(fileDeps(), folderId, name, bytes);
+        return { fileId };
+      } finally {
+        uploadEpoch += 1;
+      }
     },
 
     async downloadFile(folderId, entryId) {
@@ -367,6 +404,102 @@ export function defaultEngine(): E2eeEngine {
 
     async listMyWorkspaces() {
       return await api.listMyWorkspaces();
+    },
+
+    albumOps(me) {
+      if (!session || !ws) throw new Error('e2ee: no active workspace');
+      const spaceId = ws.workspaceId;
+      // The CURRENT handle, but only while it is still this Space: reopening
+      // the same Space hands out a fresh handle (fine), while opening another
+      // Space or locking makes every call reject (a backfill stops there).
+      const bound = (): { session: Session; ws: Workspace } => {
+        if (!session || !ws || ws.workspaceId !== spaceId) throw new Error(ALBUM_SPACE_CLOSED);
+        return { session, ws };
+      };
+      const deps = (): FileDeps => {
+        const b = bound();
+        return { api, transport, session: b.session, ws: b.ws };
+      };
+      // Reads share one verified head for a moment (see openHeadSnapshot):
+      // opening a grid lists the thumbs folder and downloads a few shards,
+      // and each of those would otherwise fetch and verify the whole head.
+      // Any write drops it, so the next read sees what was just written.
+      let snap: { at: number; ws: Workspace; epoch: number; p: Promise<HeadSnapshot> } | null = null;
+      const snapshot = (): Promise<HeadSnapshot> => {
+        const b = bound();
+        if (!snap || snap.ws !== b.ws || snap.epoch !== uploadEpoch || Date.now() - snap.at > ALBUM_HEAD_REUSE_MS) {
+          const p = engineOpenHeadSnapshot(api, b.session, b.ws);
+          const mine = { at: Date.now(), ws: b.ws, epoch: uploadEpoch, p };
+          snap = mine;
+          p.catch(() => {
+            if (snap === mine) snap = null;
+          });
+        }
+        return snap.p;
+      };
+      const wrote = () => {
+        snap = null;
+      };
+      const list = async (folderId: string, opts?: { fresh?: boolean }): Promise<VaultFolderEntry[]> => {
+        if (opts?.fresh) wrote();
+        // An empty map for a folder that does not exist yet - the store's
+        // adapter contract.
+        const state = await (await snapshot()).folder(folderId);
+        return [...state.values()].map((e) => ({ id: e.id, name: e.name, kind: e.kind, contentRef: e.contentRef, timestamp: e.timestamp }));
+      };
+      return {
+        list,
+        async ensureFolder(parentId, folderId, name) {
+          if ((await list(parentId)).some((e) => e.id === folderId)) return;
+          const b = bound();
+          try {
+            await engineCommitFolderOps(api, b.session, b.ws, parentId, [
+              { type: 'put', entry: { id: folderId, name, kind: 'folder', contentRef: '', meta: {}, writerId: 'self', timestamp: Date.now() } },
+            ]);
+          } finally {
+            wrote();
+          }
+        },
+        async upload(folderId, name, bytes) {
+          try {
+            return (await engineUploadFile(deps(), folderId, name, bytes)).fileId;
+          } finally {
+            wrote();
+          }
+        },
+        async update(folderId, entryId, bytes, expectRef) {
+          const b = bound();
+          const { state } = await engineListFolderAt(api, b.session, b.ws, folderId);
+          const current = state.get(entryId)?.contentRef ?? null;
+          // The store hands back the contentRef it read; a 16-hex prefix
+          // (the index `ref`) is compared as a prefix.
+          const same = current !== null && (expectRef.length === 16 ? current.slice(0, 16) === expectRef : current === expectRef);
+          if (!same) {
+            wrote();
+            throw new StaleWriteError();
+          }
+          try {
+            await engineUpdateFile(deps(), folderId, entryId, bytes);
+          } finally {
+            wrote();
+          }
+        },
+        async download(folderId, entryId) {
+          return await engineDownloadFile(deps(), folderId, entryId, { snapshot: await snapshot() });
+        },
+        async remove(folderId, entryId) {
+          try {
+            await engineDeleteEntry(deps(), folderId, entryId);
+          } finally {
+            wrote();
+          }
+        },
+        canWrite() {
+          // A legacy member whose key is not yet confirmed cannot commit.
+          return !!session && !!ws && ws.workspaceId === spaceId && !ws.unconfirmedKey;
+        },
+        me: () => me,
+      };
     },
   };
 }
@@ -465,6 +598,23 @@ interface E2eeState {
  */
 function isScopeRequired(e: unknown): boolean {
   return e instanceof Error && /\(412\)/.test(e.message);
+}
+
+/**
+ * Hands a just-uploaded photo to the Vault album index (B3) when Album is on
+ * for the open Space. Fire and forget: never awaited, and a failure there
+ * never fails the upload. Loaded on demand so the album code stays out of the
+ * Vault page's first load.
+ */
+function indexUploadedPhoto(s: Pick<E2eeState, 'workspaces' | 'activeWorkspaceId'>, fileId: string | undefined, folderId: string, name: string, bytes: Uint8Array): void {
+  if (!fileId || !isIndexableImage(name)) return;
+  const space = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+  if (!albumVaultEnabledFor(space, useSession.getState().workspaces)) return;
+  void import('@/lib/vault-album/uploaded')
+    .then((m) => m.vaultAlbumUploaded({ fileId, folderId, name, bytes }))
+    .catch(() => {
+      // The photo is uploaded; the index catches up on the next backfill.
+    });
 }
 
 const EN = enMessages as Record<string, string>;
@@ -819,8 +969,9 @@ export const useE2ee = create<E2eeState>()(
         try {
           for (const file of Array.from(files)) {
             const bytes = new Uint8Array(await file.arrayBuffer());
+            let uploaded: { fileId: string } | undefined;
             try {
-              await get().engine.uploadFile(folderId, file.name, bytes);
+              uploaded = await get().engine.uploadFile(folderId, file.name, bytes);
             } catch (e) {
               // A Space with no storage workspace cannot take bytes (the API
               // answers 412 `e2ee_scope_required` from chunk-upload-url or
@@ -836,8 +987,9 @@ export const useE2ee = create<E2eeState>()(
               set((s) => ({
                 workspaces: s.workspaces.map((w) => (w.id === spaceId ? { ...w, globalWorkspaceId: gw } : w)),
               }));
-              await get().engine.uploadFile(folderId, file.name, bytes);
+              uploaded = await get().engine.uploadFile(folderId, file.name, bytes);
             }
+            indexUploadedPhoto(get(), uploaded?.fileId, folderId, file.name, bytes);
           }
           await get().refreshFolder(folderId);
           set({ busy: false });

@@ -244,7 +244,7 @@ export default function MusicSongsPage() {
                 aria-label={t('music.accessibility.playSongTitle', { title })}
                 onClick={() => playFrom(index)}
                 onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playFrom(index); } }}
-                className={`grid ${COLS} cursor-default items-center gap-3 rounded-lg px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring ${current ? 'bg-green-500/10 text-green-700 dark:text-green-300' : ''}`}
+                className={`grid ${COLS} cursor-default items-center gap-3 rounded-lg px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring ${current ? 'bg-primary/10 text-primary' : ''}`}
               >
                 <span role="cell" className="flex min-w-0 items-center gap-3">
                   <ListCover fileIds={[s.file_id]} size="row" kind="album" />
@@ -262,7 +262,7 @@ export default function MusicSongsPage() {
                     onKeyDown={(e) => e.stopPropagation()}
                     className="rounded-full p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
-                    <Heart className={`size-4 ${fav ? 'fill-green-700 text-green-700 dark:fill-green-400 dark:text-green-400' : ''}`} aria-hidden="true" />
+                    <Heart className={`size-4 ${fav ? 'fill-primary text-primary' : ''}`} aria-hidden="true" />
                   </button>
                 </span>
                 <span role="cell" className="text-end text-xs tabular-nums text-muted-foreground">{s.duration_ms ? mmss(s.duration_ms / 1000) : ''}</span>

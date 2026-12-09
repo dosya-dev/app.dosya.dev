@@ -37,5 +37,5 @@ export function AccessChip({ access }: { access: MusicAccess }) {
   const t = useT();
   if (access === 'owner') return null;
   const label = access === 'editor' ? t('music.label.youCanEdit') : access === 'contributor' ? t('music.label.youCanAddSongs') : t('music.label.youCanListen');
-  return <span className="rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-800 dark:text-green-200" data-access={access}>{label}</span>;
+  return <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary" data-access={access}>{label}</span>;
 }

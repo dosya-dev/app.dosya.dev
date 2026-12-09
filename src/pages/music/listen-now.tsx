@@ -195,7 +195,7 @@ export default function MusicListenNowPage() {
                 data-shelf={s.id}
                 className="flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-green-500"
               >
-                <span className="flex size-10 items-center justify-center rounded-xl bg-green-500/10 text-green-700 dark:text-green-300"><Icon className="size-5" aria-hidden="true" /></span>
+                <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" aria-hidden="true" /></span>
                 <span className="flex flex-col gap-0.5">
                   <span className="text-[15px] font-semibold">{t(s.labelKey)}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{counts ? t('music.label.countSongs', { count: counts[s.count] }) : ' '}</span>

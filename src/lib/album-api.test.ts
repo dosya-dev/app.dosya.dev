@@ -315,3 +315,64 @@ describe('album-api Memories', () => {
     expect(await A.getMemoryPrefs('ws_1')).toEqual({ memories_off: false, hidden_days: [], dismissed: [], hidden_files: [] });
   });
 });
+
+describe('album link calls', () => {
+  it('lists, creates and patches through the album link routes', async () => {
+    apiMock.mockResolvedValueOnce({ ok: true, links: [{ id: 'sh_1' }] });
+    expect(await A.listAlbumLinks('ws_1', 'alb_1')).toEqual([{ id: 'sh_1' }]);
+    expect(call()).toEqual({ path: '/api/albums/alb_1/links?workspace_id=ws_1', method: 'GET', body: undefined });
+    apiMock.mockResolvedValueOnce({ ok: true, link: { id: 'sh_2' } });
+    expect(await A.createAlbumLink('ws_1', 'alb_1', { strip_metadata: true })).toEqual({ id: 'sh_2' });
+    expect(call(1)).toEqual({ path: '/api/albums/alb_1/links', method: 'POST', body: { workspace_id: 'ws_1', strip_metadata: true } });
+    apiMock.mockResolvedValueOnce({ ok: true, link: { id: 'sh_2' } });
+    await A.updateAlbumLink('ws_1', 'alb_1', 'sh_2', { expires_at: null });
+    expect(call(2)).toEqual({ path: '/api/albums/alb_1/links/sh_2', method: 'PATCH', body: { workspace_id: 'ws_1', expires_at: null } });
+  });
+
+  it('revokes on the generic share route', async () => {
+    await A.revokeAlbumLink('sh_1');
+    expect(call()).toEqual({ path: '/api/shares/sh_1/revoke', method: 'POST', body: undefined });
+  });
+
+  it('reads comments with file_id any by default and passes the before cursor', async () => {
+    apiMock.mockResolvedValueOnce({ ok: true, comments: [{ id: 'c1' }], older_cursor: 'n1' });
+    expect(await A.listLinkComments('ws_1', 'alb_1', 'sh_1')).toEqual({ comments: [{ id: 'c1' }], older_cursor: 'n1' });
+    expect(call().path).toBe('/api/albums/alb_1/links/sh_1/comments?workspace_id=ws_1&file_id=any');
+    apiMock.mockResolvedValueOnce({ ok: true });
+    expect(await A.listLinkComments('ws_1', 'alb_1', 'sh_1', { fileId: 'f1', before: 'n1' })).toEqual({ comments: [], older_cursor: null });
+    expect(call(1).path).toBe('/api/albums/alb_1/links/sh_1/comments?workspace_id=ws_1&file_id=f1&before=n1');
+  });
+
+  it('albumLinkErrorText: the cap in our words, explained refusals in the server\'s, else the generic line', () => {
+    const t = (k: 'album.links.limit' | 'album.links.error') => k;
+    const err = (status: number, body: Record<string, unknown>) => new ApiError(status, JSON.stringify({ ok: false, ...body }));
+    expect(A.albumLinkErrorText(t, err(409, { error: 'This album has reached its limit of 20 links.' }))).toBe('album.links.limit');
+    expect(A.albumLinkErrorText(t, err(400, { error: 'Password must be at least 8 characters', code: 'share_password_too_short' })))
+      .toBe('Password must be at least 8 characters');
+    expect(A.albumLinkErrorText(t, err(403, { error: 'Share links are turned off for this workspace.', code: 'share_links_disabled' })))
+      .toBe('Share links are turned off for this workspace.');
+    expect(A.albumLinkErrorText(t, err(403, { error: 'Free plans can have up to 5 active share links.', code: 'share_free_link_limit' })))
+      .toBe('Free plans can have up to 5 active share links.');
+    // An uncoded 403 or a 500 stays generic.
+    expect(A.albumLinkErrorText(t, err(403, { error: 'Forbidden' }))).toBe('album.links.error');
+    expect(A.albumLinkErrorText(t, err(500, { error: 'D1_ERROR' }))).toBe('album.links.error');
+    expect(A.albumLinkErrorText(t, new Error('offline'))).toBe('album.links.error');
+  });
+
+  it('replies, deletes and blocks', async () => {
+    await A.replyLinkComment('ws_1', 'alb_1', 'sh_1', { file_id: 'f1', body: 'Thanks' });
+    expect(call(0)).toEqual({ path: '/api/albums/alb_1/links/sh_1/comments', method: 'POST', body: { workspace_id: 'ws_1', file_id: 'f1', body: 'Thanks' } });
+    await A.deleteLinkComment('ws_1', 'alb_1', 'sh_1', 'c1');
+    expect(call(1)).toEqual({ path: '/api/albums/alb_1/links/sh_1/comments/c1?workspace_id=ws_1', method: 'DELETE', body: undefined });
+    await A.setVisitorBlocked('ws_1', 'alb_1', 'sh_1', 'v1', true);
+    expect(call(2)).toEqual({ path: '/api/albums/alb_1/links/sh_1/visitors/v1/block', method: 'POST', body: { workspace_id: 'ws_1' } });
+    await A.setVisitorBlocked('ws_1', 'alb_1', 'sh_1', 'v1', false);
+    expect(call(3)).toEqual({ path: '/api/albums/alb_1/links/sh_1/visitors/v1/block?workspace_id=ws_1', method: 'DELETE', body: undefined });
+  });
+
+  it('tells the 20-link limit apart from other refusals', () => {
+    expect(A.isAlbumLinkLimit(new ApiError(409, JSON.stringify({ ok: false, error: 'This album has reached its limit of 20 links.' })))).toBe(true);
+    expect(A.isAlbumLinkLimit(new ApiError(409, JSON.stringify({ ok: false, error: 'This link has been revoked and can no longer be changed' })))).toBe(false);
+    expect(A.isAlbumLinkLimit(new ApiError(400, JSON.stringify({ ok: false, error: 'limit' })))).toBe(false);
+  });
+});

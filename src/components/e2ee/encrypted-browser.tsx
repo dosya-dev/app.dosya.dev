@@ -4,7 +4,12 @@ import { useDir, useT } from '@/lib/i18n';
 import { useRovingGrid } from '@/lib/roving-grid';
 import { useWorkspace } from '@/stores/workspace';
 import { MembersPanel } from '@/components/e2ee/members-panel';
-import { VaultSidebar } from '@/components/e2ee/vault-sidebar';
+import { VaultSidebar, VAULT_VIEWS, type VaultView } from '@/components/e2ee/vault-sidebar';
+import { VaultPhotos } from '@/components/e2ee/album/vault-photos';
+import { VaultAlbums } from '@/components/e2ee/album/vault-albums';
+import { VaultAlbumPage } from '@/components/e2ee/album/vault-album-page';
+import { useAlbumVaultEnabled } from '@/hooks/use-album-vault-enabled';
+import { stopVaultAlbum, useVaultBackfill } from '@/lib/vault-album/use-vault-album';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -33,6 +38,9 @@ import {
  * because the Space list and the breadcrumb `folderPath` below have to change
  * together - see VaultSidebar's doc comment.
  */
+/** The element the small-screen view tabs control. */
+const VAULT_VIEW_PANEL = 'vault-view-panel';
+
 export function EncryptedBrowser() {
   const t = useT();
   const workspaces = useE2ee((s) => s.workspaces);
@@ -65,8 +73,44 @@ export function EncryptedBrowser() {
   // - no store changes needed, it's just component-local UI state.
   const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Album in Vault (B3): which view of the open Space shows, and the album
+  // open inside Albums. Both go back to Files whenever the Space changes.
+  const albumVault = useAlbumVaultEnabled();
+  const [viewState, setViewState] = useState<VaultView>('files');
+  const [openAlbumId, setOpenAlbumId] = useState<string | null>(null);
+  const view: VaultView = albumVault ? viewState : 'files';
+  const selectView = (v: VaultView) => {
+    setViewState(v);
+    setOpenAlbumId(null);
+  };
+  useEffect(() => {
+    setViewState('files');
+    setOpenAlbumId(null);
+  }, [activeWorkspaceId]);
+  const dir = useDir();
+  // The small-screen tab row: arrows (in reading direction), Home and End
+  // move the selection and the focus, one Tab stop for the row.
+  const onTabsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = VAULT_VIEWS.findIndex((x) => x.view === view);
+    const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const back = dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    let next = -1;
+    if (e.key === forward) next = (at + 1) % VAULT_VIEWS.length;
+    else if (e.key === back) next = (at - 1 + VAULT_VIEWS.length) % VAULT_VIEWS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = VAULT_VIEWS.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const v = VAULT_VIEWS[next]!.view;
+    selectView(v);
+    e.currentTarget.querySelector<HTMLElement>(`#vault-tab-${v}`)?.focus();
+  };
+  // The view below the tabs is their panel (only while the tab row exists).
+  const viewPanelProps = albumVault ? { role: 'tabpanel', id: VAULT_VIEW_PANEL, 'aria-labelledby': `vault-tab-${view}` } : {};
+  // Leaving the Vault stops the backfill and revokes every thumbnail URL.
+  useEffect(() => () => stopVaultAlbum(), []);
   // One Tab stop for the cards; the arrows move between them (lib/roving-grid).
-  const roving = useRovingGrid(entries.length, useDir());
+  const roving = useRovingGrid(entries.length, dir);
   // Opening a folder removes the card that had focus; once the folder's own
   // listing is on screen, focus goes to its first card instead of the page.
   const focusFirstCard = useRef(false);
@@ -102,6 +146,8 @@ export function EncryptedBrowser() {
 
   const handleSelectWorkspace = async (id: string) => {
     setFolderPath([]);
+    setViewState('files');
+    setOpenAlbumId(null);
     await openWorkspace(id);
     // Only follow up with a listing if the open actually succeeded - the
     // engine rejects unknown/un-openable workspaces, and firing
@@ -181,6 +227,8 @@ export function EncryptedBrowser() {
 
   return (
     <div className="flex h-full overflow-hidden">
+      {/* The backfill starts from Photos or Albums, never from Files (once per Space open). */}
+      {albumVault && activeWorkspace && view !== 'files' && <VaultAlbumBackfill />}
       {/* Space menu (md and up). Below md this renders nothing and the chip
           row further down takes over - see VaultSidebar's doc comment. */}
       <VaultSidebar
@@ -189,6 +237,7 @@ export function EncryptedBrowser() {
         activeId={activeWorkspaceId}
         onSelect={handleSelectWorkspace}
         onNewSpace={() => setNewWsOpen(true)}
+        views={albumVault && activeWorkspace ? { active: view, onSelect: selectView } : undefined}
       />
 
       <div className="min-w-0 flex-1 overflow-y-auto">
@@ -259,10 +308,48 @@ export function EncryptedBrowser() {
             )}
           </div>
 
+          {/* Below md, the open Space's views as a tab row (the sidebar has them as rows). */}
+          {albumVault && activeWorkspace && (
+            <div role="tablist" tabIndex={-1} aria-label={spaceLabel(activeWorkspace, t)} onKeyDown={onTabsKeyDown} className="flex gap-1 rounded-lg bg-muted p-1 md:hidden" data-vault-view-tabs>
+              {VAULT_VIEWS.map(({ view: v, key, icon: Icon }) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  id={`vault-tab-${v}`}
+                  aria-selected={view === v}
+                  aria-controls={VAULT_VIEW_PANEL}
+                  tabIndex={view === v ? 0 : -1}
+                  data-vault-tab={v}
+                  onClick={() => selectView(v)}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+                    view === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" /> {t(key)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Photos and Albums of the open Space (Album in Vault). */}
+          {activeWorkspace && view !== 'files' && (
+            <div className="min-h-64 rounded-xl border p-4" data-vault-album-view={view} {...viewPanelProps}>
+              {view === 'photos' ? (
+                <VaultPhotos />
+              ) : openAlbumId ? (
+                <VaultAlbumPage albumId={openAlbumId} onBack={() => setOpenAlbumId(null)} />
+              ) : (
+                <VaultAlbums onOpen={setOpenAlbumId} />
+              )}
+            </div>
+          )}
+
           {/* Folder view */}
-          {activeWorkspace ? (
+          {activeWorkspace && view !== 'files' ? null : activeWorkspace ? (
             <div
               className="relative min-h-64 rounded-xl border border-dashed p-4"
+              {...viewPanelProps}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
@@ -372,6 +459,12 @@ export function EncryptedBrowser() {
       )}
     </div>
   );
+}
+
+/** Starts the Vault photo backfill once per Space open, from the Photos or Albums view. Renders nothing. */
+function VaultAlbumBackfill() {
+  useVaultBackfill();
+  return null;
 }
 
 // ── Lightweight cards mirroring files.tsx's FolderCard/FileCard look ───────

@@ -551,3 +551,151 @@ export async function setMemoriesOff(ws: string, off: boolean): Promise<void> {
 export function isForbidden(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403;
 }
+
+// ── Share links (/api/albums/:id/links, .../comments, .../visitors) ─────
+
+/** The settings an album link takes on create and PATCH (the server's AlbumLinkOptions). */
+export interface AlbumLinkOptions {
+  password?: string | null;
+  /** Unix seconds; null means never. */
+  expires_at?: number | null;
+  max_downloads?: number | null;
+  lock_mode?: 'none' | 'view_only';
+  strip_metadata?: boolean;
+  title?: string | null;
+  message?: string | null;
+  comments_on?: boolean;
+  reactions_on?: boolean;
+  show_places?: boolean;
+  notify_owner?: boolean;
+}
+
+/**
+ * One album link as the album link routes answer it. `token` and `url` are
+ * null unless the caller may hand the link out (create_share_links, and the
+ * link's creator or view_all_shares); the link still shows, without copy or QR.
+ * `live`: not revoked, not expired, and the album's folder is not in Trash.
+ */
+export interface AlbumLink {
+  id: string;
+  token: string | null;
+  url: string | null;
+  created_by: string;
+  created_at: number;
+  live: boolean;
+  revoked: boolean;
+  expires_at: number | null;
+  password_protected: boolean;
+  max_downloads: number | null;
+  lock_mode: 'none' | 'view_only';
+  strip_metadata: boolean;
+  title: string | null;
+  message: string | null;
+  comments_on: boolean;
+  reactions_on: boolean;
+  show_places: boolean;
+  notify_owner: boolean;
+  counts: { views: number; downloads: number; comments: number; hearts: number };
+  /** What this caller may do, from the server; the UI reads only these. edit/revoke/moderate are false on a revoked link. */
+  can: AlbumLinkCaps;
+}
+
+/** see_token: copy and QR; edit: the settings; revoke: Revoke; moderate: reply, delete a comment, block a visitor. */
+export interface AlbumLinkCaps { edit: boolean; revoke: boolean; moderate: boolean; see_token: boolean }
+
+/** A comment's author: a visitor of the public page, or a member replying. `email` only reaches owners and editors. */
+export type LinkCommentAuthor =
+  | {
+    kind: 'visitor'; visitor_id: string; name: string; email: string | null; blocked: boolean;
+    /** 'link': this link's block (Unblock lifts it); 'account': only the album owner's account block (no Unblock here). */
+    blocked_via?: 'link' | 'account' | null;
+    dosya_user: boolean;
+  }
+  | { kind: 'member'; user_id: string; name: string };
+
+/** One comment on an album link; `file_id` null is a comment on the whole album. Plain text, never HTML. */
+export interface LinkComment {
+  id: string;
+  file_id: string | null;
+  body: string;
+  created_at: number;
+  author: LinkCommentAuthor;
+}
+
+/** POST /api/albums/:id/links refused because the album already has its 20 links (409). */
+export function isAlbumLinkLimit(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && /limit/i.test(String(apiErrorBody(err)?.error ?? ''));
+}
+
+/**
+ * What to tell the user when an album link write fails: the 20-link cap in
+ * our words; a refusal the server explains for the user (a 400 - password
+ * rules, expiry or cap limits - or a coded 403/409 such as the plan's link
+ * cap or links turned off for the workspace) in the server's words; anything
+ * else the generic error.
+ */
+export function albumLinkErrorText(t: (key: 'album.links.limit' | 'album.links.error') => string, err: unknown): string {
+  if (isAlbumLinkLimit(err)) return t('album.links.limit');
+  if (err instanceof ApiError) {
+    const body = apiErrorBody(err);
+    const text = typeof body?.error === 'string' ? body.error.trim() : '';
+    const coded = typeof body?.code === 'string' && body.code.length > 0;
+    if (text && (err.status === 400 || ((err.status === 403 || err.status === 409) && coded))) return text;
+  }
+  return t('album.links.error');
+}
+
+const linkPath = (albumId: string, linkId: string) => `/api/albums/${id(albumId)}/links/${id(linkId)}`;
+
+export async function listAlbumLinks(ws: string, albumId: string): Promise<AlbumLink[]> {
+  const data = await api<{ ok: boolean; links?: AlbumLink[] }>(`/api/albums/${id(albumId)}/links?${q(ws)}`);
+  return data.links ?? [];
+}
+
+export async function createAlbumLink(ws: string, albumId: string, opts: AlbumLinkOptions): Promise<AlbumLink> {
+  const data = await api<{ ok: boolean; link: AlbumLink }>(`/api/albums/${id(albumId)}/links`, send('POST', { workspace_id: ws, ...opts }));
+  return data.link;
+}
+
+export async function updateAlbumLink(ws: string, albumId: string, linkId: string, patch: Partial<AlbumLinkOptions>): Promise<AlbumLink> {
+  const data = await api<{ ok: boolean; link: AlbumLink }>(linkPath(albumId, linkId), send('PATCH', { workspace_id: ws, ...patch }));
+  return data.link;
+}
+
+/** Revoking stays on the generic share route; the album routes only create and change. */
+export async function revokeAlbumLink(linkId: string): Promise<void> {
+  await api(`/api/shares/${id(linkId)}/revoke`, { method: 'POST' });
+}
+
+/**
+ * One page of a link's comments, NEWEST first. `before` (a previous page's
+ * `older_cursor`) loads the page before it. `fileId: 'any'` lists every
+ * comment of the link.
+ */
+export async function listLinkComments(
+  ws: string,
+  albumId: string,
+  linkId: string,
+  opts: { fileId?: string | 'any'; before?: string } = {},
+): Promise<{ comments: LinkComment[]; older_cursor: string | null }> {
+  const extra: Record<string, string> = { file_id: opts.fileId ?? 'any' };
+  if (opts.before) extra.before = opts.before;
+  const data = await api<{ ok: boolean; comments?: LinkComment[]; older_cursor?: string | null }>(`${linkPath(albumId, linkId)}/comments?${q(ws, extra)}`);
+  return { comments: data.comments ?? [], older_cursor: data.older_cursor ?? null };
+}
+
+/** A member's reply, on one photo's thread (`file_id`) or the whole album's. */
+export async function replyLinkComment(ws: string, albumId: string, linkId: string, body: { file_id?: string; body: string }): Promise<void> {
+  await api(`${linkPath(albumId, linkId)}/comments`, send('POST', { workspace_id: ws, ...body }));
+}
+
+export async function deleteLinkComment(ws: string, albumId: string, linkId: string, commentId: string): Promise<void> {
+  await api(`${linkPath(albumId, linkId)}/comments/${id(commentId)}?${q(ws)}`, { method: 'DELETE' });
+}
+
+/** Block hides the visitor's comments and hearts from everyone else; they are not told. */
+export async function setVisitorBlocked(ws: string, albumId: string, linkId: string, visitorId: string, blocked: boolean): Promise<void> {
+  const path = `${linkPath(albumId, linkId)}/visitors/${id(visitorId)}/block`;
+  if (blocked) await api(path, send('POST', { workspace_id: ws }));
+  else await api(`${path}?${q(ws)}`, { method: 'DELETE' });
+}

@@ -6,14 +6,24 @@
 // editors can change the kind, select photos and remove them
 // from the album; photos stored in the album's own folder go through the
 // move-or-delete dialog instead, because the server refuses to drop them.
+// With album links on, the More menu holds "Share link…" (owner or editor
+// with create_share_links), a badge counts the live links, Link activity
+// opens the comments panel (also from a notification's ?activity=<linkId>),
+// and a banner says the links are paused while the folder is in Trash.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ImageMinus, ImagePlus, Images, LayoutGrid, Loader2, Lock, Pencil, Share2, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, ImageMinus, ImagePlus, Images, LayoutGrid, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Pencil, Share2, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlbumLinkDialog } from '@/components/album/links/album-link-dialog';
+import { LinkActivityPanel } from '@/components/album/links/link-activity-panel';
+import { useAlbumLinksEnabled } from '@/hooks/use-album-enabled';
+import { useAlbumLinks } from '@/hooks/use-album-links';
+import { usePermissions } from '@/hooks/use-permissions';
 import { FileViewer } from '@/components/file-viewer';
 import { ChangeLayoutDialog } from '@/components/album/change-layout-dialog';
 import { LayoutBadge } from '@/components/album/layout-badge';
@@ -81,6 +91,33 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
   const canManage = !!access && MANAGE.has(access);
   const canAdd = !!access && ADD.has(access);
   const isOwner = access === 'owner';
+
+  // Album links: anyone with album access reads them; creating needs owner or
+  // editor and the role's create_share_links.
+  const linksOn = useAlbumLinksEnabled();
+  const { can } = usePermissions();
+  const linksQuery = useAlbumLinks(linksOn && album ? albumId : null);
+  const links = linksOn ? (linksQuery.data ?? []) : [];
+  const canShareLink = linksOn && canManage && can('create_share_links');
+  // The links dialog also opens for a caller who may only copy, edit or revoke
+  // an existing link: each card shows what its server `can` block allows.
+  const canOpenLinks = canShareLink || links.some((l) => l.can.see_token || l.can.edit || l.can.revoke);
+  const liveLinks = links.filter((l) => l.live).length;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activityParam = searchParams.get('activity');
+  const [linkDialog, setLinkDialog] = useState(false);
+  const [activity, setActivityOpen] = useState(() => !!activityParam);
+  // Closing the panel drops ?activity=, so a reload or Back does not open it again.
+  const setActivity = (open: boolean) => {
+    setActivityOpen(open);
+    if (!open && searchParams.has('activity')) {
+      setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('activity'); return next; }, { replace: true });
+    }
+  };
+  // A notification tapped while this album is already open changes only the query: open the panel then too.
+  useEffect(() => {
+    if (activityParam) setActivityOpen(true);
+  }, [activityParam]);
 
   // Names for the member avatars; only asked for when someone is on the album.
   const roster = useWorkspaceRoster(members.some((m) => m.principal_type === 'user'));
@@ -229,6 +266,9 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
   };
 
   const userMembers = members.filter((m) => m.principal_type === 'user');
+  // A link that would be live but for the folder in Trash: not revoked, not expired.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const linksPaused = home.state === 'trashed' && links.some((l) => !l.revoked && (l.expires_at === null || l.expires_at > nowSec));
   const sharedWithEveryone = members.some((m) => m.principal_type === 'workspace');
   const files = shownFiles ?? items.months.flatMap((m) => m.files);
   const reason = home.can_upload ? null : home.reason;
@@ -318,6 +358,20 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
                 <Share2 className="size-4" /> {t('common.action.share')}
               </Button>
             )}
+            {liveLinks > 0 && (canOpenLinks ? (
+              <button type="button" onClick={() => setLinkDialog(true)} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/15" data-testid="album-link-badge">
+                <Link2 className="size-3" /> {t('album.links.badge', { count: liveLinks })}
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary" data-testid="album-link-badge">
+                <Link2 className="size-3" /> {t('album.links.badge', { count: liveLinks })}
+              </span>
+            ))}
+            {links.length > 0 && (
+              <Button variant="outline" onClick={() => setActivity(true)} data-action="link-activity">
+                <MessageSquare className="size-4" /> {t('album.links.activity')}
+              </Button>
+            )}
             {canManage && (
               <Button variant="outline" onClick={() => setChangingKind(true)} data-action="change-kind">
                 <LayoutGrid className="size-4" /> {t('album.action.changeKind')}
@@ -338,6 +392,16 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
               {t('common.action.upload')}
             </Button>
             <input ref={fileInput} type="file" multiple accept="image/*,video/*,.heic,.heif" hidden onChange={(e) => void onPickFiles(e.target.files)} data-testid="album-upload-input" />
+            {canShareLink && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={t('common.accessibility.moreActions')} title={t('common.accessibility.moreActions')} data-testid="album-more" />}>
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setLinkDialog(true)} data-action="share-link"><Link2 /> {t('album.links.share')}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {isOwner && (
               <Button variant="ghost" size="icon" onClick={() => setDeleting(true)} aria-label={t('album.action.deleteAlbum')} title={t('album.action.deleteAlbum')} data-action="delete-album">
                 <Trash2 className="size-4" />
@@ -352,6 +416,12 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
           <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100" data-testid="album-trashed-banner">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span>{t('album.description.thisAlbumsFolderIsInTrash')}</span>
+          </div>
+        )}
+        {linksPaused && (
+          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100" data-testid="album-links-paused-banner">
+            <Link2 className="mt-0.5 size-4 shrink-0" />
+            <span>{t('album.links.paused')}</span>
           </div>
         )}
       </header>
@@ -375,6 +445,12 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
 
       {canManage && (
         <MembersDialog open={sharing} onOpenChange={setSharing} albumId={albumId} ownerId={album.created_by} members={members} />
+      )}
+      {canOpenLinks && (
+        <AlbumLinkDialog open={linkDialog} onOpenChange={setLinkDialog} albumId={albumId} albumTitle={album.title} links={links} canCreate={canShareLink} />
+      )}
+      {linksOn && links.length > 0 && (
+        <LinkActivityPanel open={activity} onOpenChange={setActivity} albumId={albumId} links={links} initialLinkId={activityParam} />
       )}
       {canManage && <ChangeLayoutDialog open={changingKind} onOpenChange={setChangingKind} album={album} />}
       <AddPhotosDialog open={adding} albumId={albumId} albumTitle={album.title} onOpenChange={setAdding} />
