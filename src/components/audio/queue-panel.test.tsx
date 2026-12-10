@@ -87,6 +87,19 @@ describe('QueuePanel', () => {
     expect(without.querySelector('[data-subtitle]')).toBeNull();
   });
 
+  it('shows no covers for a folder of files', () => {
+    const el = renderQueue();
+    expect(el.querySelector('[data-list-cover]')).toBeNull();
+  });
+
+  it('shows each song\'s cover beside the number in the Music queue', () => {
+    const el = renderQueue({ covers: true });
+    const covers = rows(el).map((r) => r.querySelector('[data-list-cover="single"] img')?.getAttribute('src') ?? '');
+    expect(covers).toHaveLength(3);
+    expect(covers[0]).toContain('/api/files/a/thumb');
+    expect(covers[0]).toContain('noraw=1');
+  });
+
   it('renders rows only - the player owns the tab header above them', () => {
     const el = renderQueue();
     expect(el.textContent).not.toContain('Up next');

@@ -217,6 +217,7 @@ function NowPlaying({ track }: { track: QueueTrack }) {
                 folder=""
                 onPick={pickTrack}
                 describe={describe}
+                covers
               />
             )}
           </div>

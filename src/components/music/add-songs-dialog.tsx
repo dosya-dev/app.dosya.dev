@@ -19,6 +19,7 @@ import { useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { useWorkspace } from '@/stores/workspace';
 import { mmss } from '@dosya-dev/audio-player';
+import { ListCover } from './list-cover';
 import { readRemainingSongs, selectAllModel } from './select-all';
 
 export interface AddSongsDialogProps {
@@ -213,6 +214,7 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
                       <span className={`flex size-5 shrink-0 items-center justify-center rounded border ${on || inList ? 'border-primary bg-primary text-primary-foreground' : ''}`}>
                         {(on || inList) && <Check className="size-3.5" aria-hidden="true" />}
                       </span>
+                      <ListCover fileIds={[s.file_id]} size="row" kind="album" />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium" dir="auto">{title}</span>
                         {s.artist && <span className="truncate text-xs text-muted-foreground" dir="auto">{s.artist}</span>}

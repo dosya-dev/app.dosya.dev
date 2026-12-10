@@ -42,7 +42,7 @@ async function mountPages(pages: Pages, existing: Iterable<string> = []) {
   root = createRoot(el);
   await act(async () => {
     root!.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } })}>
         <AddSongsDialog open listId="l1" existingIds={new Set(existing)} onOpenChange={() => {}} />
       </QueryClientProvider>,
     );
@@ -60,7 +60,7 @@ async function mount(total: number, shown: number) {
   root = createRoot(el);
   await act(async () => {
     root!.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } })}>
         <AddSongsDialog open listId="l1" existingIds={new Set()} onOpenChange={() => {}} />
       </QueryClientProvider>,
     );
@@ -92,6 +92,21 @@ describe('AddSongsDialog', () => {
   it('shows no hint when everything is shown', async () => {
     await mount(3, 3);
     expect(q('[data-testid="add-songs-truncated"]')).toBeNull();
+  });
+  it('shows each song\'s cover in its row, asked for without the raw fallback', async () => {
+    await mount(2, 2);
+    const cover = row('f0').querySelector('[data-list-cover="single"]');
+    expect(cover).not.toBeNull();
+    const img = cover!.querySelector('img')!;
+    expect(img.getAttribute('src')).toContain('/api/files/f0/thumb');
+    expect(img.getAttribute('src')).toContain('noraw=1');
+  });
+  it('turns a cover the server refuses into the note', async () => {
+    await mount(1, 1);
+    const img = row('f0').querySelector('img')!;
+    await act(async () => { img.dispatchEvent(new Event('error')); });
+    expect(row('f0').querySelector('img')).toBeNull();
+    expect(row('f0').querySelector('[data-cover="empty"]')).not.toBeNull();
   });
 });
 

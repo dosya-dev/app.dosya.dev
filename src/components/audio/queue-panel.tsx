@@ -2,6 +2,7 @@ import { Play } from 'lucide-react';
 import { stripExt } from '@dosya-dev/audio-player';
 import { humanSize } from '@/lib/helpers';
 import type { FileItem } from '@/lib/file-types';
+import { ListCover } from '@/components/music/list-cover';
 
 interface Props {
   queue: FileItem[];
@@ -16,10 +17,15 @@ interface Props {
    * row shows the file name, the folder and the size.
    */
   describe?: (item: FileItem, index: number) => { title: string; subtitle?: string | null; meta?: string | null };
+  /**
+   * Show each row's song cover beside the number (the Music player, whose
+   * queue is library songs). A folder's files keep the plain number.
+   */
+  covers?: boolean;
 }
 
 /** The rows only - the player owns the tab header above them. */
-export function QueuePanel({ queue, activeIndex, playing, folder, onPick, describe }: Props) {
+export function QueuePanel({ queue, activeIndex, playing, folder, onPick, describe, covers = false }: Props) {
   return (
     <>
       {queue.map((t, i) => {
@@ -32,7 +38,7 @@ export function QueuePanel({ queue, activeIndex, playing, folder, onPick, descri
               data-track
               onClick={() => onPick(i)}
               aria-current={active ? 'true' : undefined}
-              className={`group grid w-full grid-cols-[26px_1fr_auto] items-center gap-3.5 border-b border-border/55 px-5 py-2 text-start transition-colors ${
+              className={`group grid w-full ${covers ? 'grid-cols-[26px_40px_1fr_auto]' : 'grid-cols-[26px_1fr_auto]'} items-center gap-3.5 border-b border-border/55 px-5 py-2 text-start transition-colors ${
                 active ? 'bg-primary/10' : 'hover:bg-foreground/5'
               }`}
             >
@@ -52,6 +58,8 @@ export function QueuePanel({ queue, activeIndex, playing, folder, onPick, descri
                   </>
                 )}
               </span>
+
+              {covers && <ListCover fileIds={[t.id]} size="row" kind="album" />}
 
               <span className="min-w-0">
                 <span className={`block truncate text-sm leading-snug ${active ? 'font-bold' : 'font-medium'}`}>
