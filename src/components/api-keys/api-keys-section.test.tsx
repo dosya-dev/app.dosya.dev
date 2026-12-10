@@ -223,7 +223,7 @@ describe('ApiKeysSection', () => {
     await render([]);
     await click($('[data-testid="new-key"]'));
     expect(document.body.querySelector('[data-testid="create-name"]')).not.toBeNull();
-    expect(document.body.querySelectorAll('[data-testid^="scope-"] [role="radio"]').length).toBe(3);
+    expect(document.body.querySelectorAll('[data-testid^="scope-"] [role="radio"]').length).toBe(4);
     expect(document.body.querySelector('[data-testid="create-ips"]')).toBeNull();
 
     await click(document.body.querySelector('[data-testid="restrictions-toggle"]'));
@@ -237,6 +237,24 @@ describe('ApiKeysSection', () => {
     expect(summary()).toContain('read, upload, move and delete anything');
     await click(document.body.querySelector('[data-testid="scope-read"] [role="radio"]'));
     expect(summary()).toContain('list and download files');
+    await click(document.body.querySelector('[data-testid="scope-backup"] [role="radio"]'));
+    expect(summary()).toContain('read, upload and add new versions of files');
+  });
+
+  it('offers a Backup permission that says it cannot delete, and posts scope backup', async () => {
+    apiMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/api/me/api-keys' && init?.method === 'POST') return { ok: true, key: { plain_key: 'dos_backup' } };
+      return { ok: true };
+    });
+    await render([]);
+    await click($('[data-testid="new-key"]'));
+    const card = document.body.querySelector('[data-testid="scope-backup"]')!;
+    expect(card.textContent).toContain('Backup');
+    expect(card.textContent).toContain('Read, upload and add new versions. Cannot delete, rename, move or share.');
+    await type(document.body.querySelector('[data-testid="create-name"]') as HTMLInputElement, 'nightly backup');
+    await click(document.body.querySelector('[data-testid="scope-backup"] [role="radio"]'));
+    await click(document.body.querySelector('[data-testid="create-submit"]'));
+    expect(lastPostBody()).toEqual({ name: 'nightly backup', scope: 'backup' });
   });
 
   it('posts only what was set, then shows the new key once', async () => {

@@ -677,7 +677,10 @@ describe('libraries in Turkish', () => {
     expect(SCOPE_LABELS.upload).toBe(tr['profile.label.uploadOnly']);
     expect(SCOPE_LABELS.full).toBe(tr['profile.label.fullAccess']);
     expect(SCOPE_LABELS.wp_site).toBe(tr['profile.label.wordpressSite']);
-    expect(SCOPE_OPTIONS.map((o) => o.label)).toEqual([tr['profile.label.readOnly'], tr['profile.label.uploadOnly'], tr['profile.label.fullAccess']]);
+    expect(SCOPE_LABELS.backup).toBe(tr['profile.label.backup']);
+    expect(SCOPE_OPTIONS.map((o) => o.label)).toEqual([tr['profile.label.readOnly'], tr['profile.label.uploadOnly'], tr['profile.label.backup'], tr['profile.label.fullAccess']]);
+    expect(SCOPE_OPTIONS[2].blurb).toBe(tr['profile.description.readUploadAndAddNewVersionsCannotDeleteRenameMoveOrShare']);
+    expect(SCOPE_OPTIONS[2].verb).toBe(tr['profile.action.readUploadAndAddNewVersionsOfFiles']);
     expect(SCOPE_OPTIONS[0].blurb).toBe(tr['profile.error.listAndDownloadCannotUploadMoveOrDeleteAnything']);
     expect(EXPIRY_OPTIONS.map((o) => o.label)).toEqual([tr['profile.label.neverExpires'], tr['profile.label.expiresIn30Days'], tr['profile.label.expiresIn90Days']]);
     expect(DAY_OPTIONS.map((d) => d.label)).toEqual([tr['common.label.sun'], tr['common.label.mon'], tr['common.label.tue'], tr['common.label.wed'], tr['common.label.thu'], tr['common.label.fri'], tr['common.label.sat']]);

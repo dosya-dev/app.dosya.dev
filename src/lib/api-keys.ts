@@ -36,6 +36,7 @@ export const SCOPE_LABELS: Record<string, string> = {
   get full() { return t('profile.label.fullAccess'); },
   get read() { return t('profile.label.readOnly'); },
   get upload() { return t('profile.label.uploadOnly'); },
+  get backup() { return t('profile.label.backup'); },
   get wp_site() { return t('profile.label.wordpressSite'); },
 };
 
@@ -43,6 +44,7 @@ export const SCOPE_LABELS: Record<string, string> = {
 export const SCOPE_OPTIONS: { value: string; label: string; blurb: string; verb: string }[] = [
   { value: 'read', get label() { return t('profile.label.readOnly'); }, get blurb() { return t('profile.error.listAndDownloadCannotUploadMoveOrDeleteAnything'); }, get verb() { return t('profile.action.listAndDownloadFiles'); } },
   { value: 'upload', get label() { return t('profile.label.uploadOnly'); }, get blurb() { return t('profile.error.addNewFilesCannotReadOrDeleteWhatIsAlreadyThere'); }, get verb() { return t('profile.action.uploadNewFilesAndNothingElse'); } },
+  { value: 'backup', get label() { return t('profile.label.backup'); }, get blurb() { return t('profile.description.readUploadAndAddNewVersionsCannotDeleteRenameMoveOrShare'); }, get verb() { return t('profile.action.readUploadAndAddNewVersionsOfFiles'); } },
   { value: 'full', get label() { return t('profile.label.fullAccess'); }, get blurb() { return t('profile.description.everythingYourAccountCanDoReadUploadMoveDelete'); }, get verb() { return t('profile.action.readUploadMoveAndDeleteAnything'); } },
 ];
 

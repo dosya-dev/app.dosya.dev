@@ -37,6 +37,7 @@ const SCOPE_FILTER_KEYS: { value: string; labelKey: MessageKey }[] = [
   { value: 'full', labelKey: 'profile.label.fullAccess' },
   { value: 'read', labelKey: 'profile.label.readOnly' },
   { value: 'upload', labelKey: 'profile.label.uploadOnly' },
+  { value: 'backup', labelKey: 'profile.label.backup' },
 ];
 
 /** TODO(catalog): "any address" -> "Any address", the catalog holds the lower-case form only; languages with other casing rules may read oddly. */
