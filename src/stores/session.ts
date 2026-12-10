@@ -23,6 +23,8 @@ export interface SessionUser {
   deletion_scheduled_for: number | null;
   ui_theme?: string;
   ui_mode?: string;
+  /** The language saved to the account (notifications are written in it). Older API builds omit it. */
+  preferred_language?: string;
   tour_completed?: boolean;
   /** Whether "Where did you hear about dosya?" is answered. Older API builds omit it. */
   heard_from_answered?: boolean;

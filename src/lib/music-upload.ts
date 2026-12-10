@@ -9,6 +9,7 @@
  * watch it.
  */
 import type { QueryClient } from '@tanstack/react-query';
+import { api } from '@/api/client';
 import { musicQueryKey } from '@/hooks/use-music';
 import { addItems, ensureMusicHomeFolder, listItems, reorderItems, updateMusicList } from '@/lib/music-api';
 import { isAudio } from '@/lib/helpers';
@@ -57,7 +58,7 @@ function finished(rowId: string | null): Promise<string | null> {
 export async function uploadToFolder(
   files: File[],
   workspaceId: string,
-  folderId: string,
+  folderId: string | null,
   onReady?: (fileId: string, index: number) => Promise<void> | void,
 ): Promise<Array<string | null>> {
   if (files.length === 0) return [];
@@ -87,6 +88,26 @@ export async function uploadSongsToAlbum(args: {
     });
   } finally {
     refresh();
+  }
+}
+
+/** The top-level folder the Music getting-started screen uploads into. One fixed name in every language, so a workspace never gets one per language. */
+export const MUSIC_FOLDER_NAME = 'Music';
+
+/**
+ * The id of the top-level "Music" folder, made if it is not there yet. POST /api/folders finds a folder of that
+ * name before it makes one, so this never doubles it; a member confined to one folder gets it inside theirs. Null when
+ * it could not be made (no create-folders permission, a lock, the network): the caller then uploads where it would anyway.
+ */
+export async function ensureMusicFolder(workspaceId: string): Promise<string | null> {
+  try {
+    const res = await api<{ ok: boolean; folder?: { id: string } }>('/api/folders', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_id: workspaceId, parent_id: null, name: MUSIC_FOLDER_NAME }),
+    });
+    return res.ok && res.folder?.id ? res.folder.id : null;
+  } catch {
+    return null;
   }
 }
 

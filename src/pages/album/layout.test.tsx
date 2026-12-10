@@ -44,7 +44,7 @@ beforeEach(() => {
     if (typeof p === 'string' && p.startsWith('/api/me/permissions')) {
       return Promise.resolve({
         ok: true, user_id: 'u1', role_id: 'r', role_name: 'R', is_builtin: false, root_folder_id: null, root_folder_name: null,
-        permissions: { access_files: true, access_album: true, delete_own_files: true },
+        permissions: { access_files: true, access_album: true, delete_own_files: true, upload_files: true },
       });
     }
     if (typeof p === 'string' && p.startsWith('/api/library')) {
@@ -185,21 +185,22 @@ describe('Album first visit', () => {
     expect(url.searchParams.get('kind')).toBe('photos');
     expect(url.searchParams.get('limit')).toBe('10');
     expect(url.searchParams.get('workspace_id')).toBe('ws_1');
-    // The three ways in.
+    // The two explainers, and the upload beside the main button.
     expect(text()).toContain('Back up your phone');
     expect(text()).toContain('Move from Google Photos');
-    expect(text()).toContain('Upload from this computer');
+    expect(button('Upload photos')).toBeTruthy();
   });
 
-  it('leaves the band out when there are no photos yet', async () => {
+  it('says "Photos from your files" in the chip when there are no photos yet', async () => {
     photosTotal = 0;
     await mount('/album');
     expect(text()).not.toContain('We found');
+    expect(container!.querySelector('[data-testid="album-intro-count"]')!.textContent).toBe('Photos from your files');
   });
 
-  it('"Show them in Album" goes to the timeline and is never shown again in that workspace', async () => {
+  it('"Show my photos" goes to the timeline and is never shown again in that workspace', async () => {
     await mount('/album');
-    await act(async () => { button('Show them in Album')!.click(); });
+    await act(async () => { button('Show my photos')!.click(); });
     await flush();
     expect(where()).toBe('/album/photos');
     expect(text()).toContain('photos page');
@@ -209,13 +210,14 @@ describe('Album first visit', () => {
     expect(text()).not.toContain('Your photos get a home');
   });
 
-  it('is dismissable, and shows once per workspace', async () => {
+  it('has no close button (the main button is the way on), and shows once per workspace', async () => {
     await mount('/album');
-    await act(async () => { button('Dismiss')!.click(); });
+    expect(button('Dismiss')).toBeUndefined();
+    await act(async () => { button('Show my photos')!.click(); });
     await flush();
-    expect(where()).toBe('/album');
-    expect(text()).toContain('albums page');
+    expect(where()).toBe('/album/photos');
     act(() => useWorkspace.setState({ activeId: 'ws_2' }));
+    await remount('/album');
     await flush();
     expect(text()).toContain('Your photos get a home');
   });

@@ -25,6 +25,7 @@ import { richText } from '@/lib/rich-text';
 import { usePersonasVisible } from '@/hooks/use-personas-access';
 import { useAlbumEnabled } from '@/hooks/use-album-enabled';
 import { useMusicEnabled } from '@/hooks/use-music-enabled';
+import { NowPlayingBars } from '@/components/music/now-playing-bars';
 
 interface FavFile { file_id: string; file_name: string }
 interface GroupFolder { folder_id: string; folder_name: string }
@@ -248,11 +249,17 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
               {item.value === 'images' && showMusic && (
                 <button
                   onClick={() => navigate('/music')}
-                  className={`w-full flex items-center rounded-md text-xs transition-colors ${collapsed ? 'justify-center py-2' : 'gap-2.5 px-2.5 py-1.5'} ${onMusicPage ? ROW_ACTIVE : ROW_IDLE}`}
+                  className={`relative w-full flex items-center rounded-md text-xs transition-colors ${collapsed ? 'justify-center py-2' : 'gap-2.5 px-2.5 py-1.5'} ${onMusicPage ? ROW_ACTIVE : ROW_IDLE}`}
                   title={collapsed ? t('music.label.music') : undefined}
                 >
                   <span className={collapsed ? '[&>svg]:size-4.5' : ''}><Music className="size-4" /></span>
                   {!collapsed && <span className="truncate flex-1 text-start">{t('music.label.music')}</span>}
+                  {/* The rail names the row by its title alone, and the bars'
+                      hidden "Playing" would otherwise become the whole name. */}
+                  {collapsed && <span className="sr-only">{t('music.label.music')}</span>}
+                  {/* Playing or paused: the equaliser at the inline end. In the
+                      icon rail it sits in the gap beside the centred icon. */}
+                  <NowPlayingBars className={collapsed ? 'absolute end-1 top-1/2 -translate-y-1/2' : ''} />
                 </button>
               )}
             </Fragment>

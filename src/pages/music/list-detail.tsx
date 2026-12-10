@@ -336,7 +336,7 @@ function ListDetail({ listId, wsId }: { listId: string; wsId: string }) {
       {canAdd && (
         <p className="text-center text-sm text-muted-foreground">
           {t('music.label.addSongsFromFiles')}{' '}
-          <button type="button" onClick={() => setAdding(true)} className="font-semibold text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-green-500" data-action="pick-from-files">
+          <button type="button" onClick={() => setAdding(true)} className="font-semibold text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring" data-action="pick-from-files">
             {t('music.action.pickFromFiles')}
           </button>
         </p>

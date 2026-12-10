@@ -27,6 +27,8 @@ const ws = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  // The intro has its own tests (intro.test.tsx): here it has been seen.
+  localStorage.setItem('dosya.music.introSeen:ws_1', '1');
   useWorkspace.setState({ activeId: 'ws_1' });
   useSession.setState({ user: { id: 'u1' }, workspaces: [ws('ws_1')] } as never);
   apiMock.mockReset();

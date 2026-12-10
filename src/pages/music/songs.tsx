@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListCover } from '@/components/music/list-cover';
+import { MusicEmptyLibrary, useMusicLibraryEmpty } from '@/components/music/music-onboarding';
 import { songTitleOf, songToTrack } from '@/components/music/queue-tracks';
 import { MUSIC_QUERY_ROOT, MUSIC_STALE_MS } from '@/hooks/use-music';
 import { useFavouriteFiles } from '@/hooks/use-favourite-files';
@@ -78,7 +79,7 @@ function Heading({ id, label, className = '', sort, onSort }: {
         data-sort={id}
         aria-label={t('music.accessibility.sortByColumn', { column: label })}
         onClick={() => onSort(id)}
-        className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground focus-visible:outline-2 focus-visible:outline-green-500"
+        className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         {label}
         {sort?.key === id && (sort.dir === 'asc' ? <ArrowUp className="size-3" aria-hidden="true" /> : <ArrowDown className="size-3" aria-hidden="true" />)}
@@ -93,6 +94,7 @@ export default function MusicSongsPage() {
   const [params, setParams] = useSearchParams();
   const filter = parseFilter(params.get('filter'));
   const favourites = useFavouriteFiles();
+  const libraryEmpty = useMusicLibraryEmpty();
   const currentFileId = useMusicPlayer((s) => s.queue[s.index]?.fileId ?? null);
 
   const [search, setSearch] = useState('');
@@ -199,7 +201,7 @@ export default function MusicSongsPage() {
             aria-selected={filter === f.id}
             data-filter={f.id}
             onClick={() => setFilter(f.id)}
-            className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-green-500 ${filter === f.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+            className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${filter === f.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
           >
             {t(f.labelKey)}
           </button>
@@ -215,6 +217,8 @@ export default function MusicSongsPage() {
 
       {loadFailed && (needAll || !query.data) ? null : query.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
+      ) : rows.length === 0 && !loadingAll && libraryEmpty ? (
+        <MusicEmptyLibrary />
       ) : rows.length === 0 && !loadingAll ? (
         <EmptyState icon={Music} title={t('music.empty.noSongsFound')} />
       ) : (

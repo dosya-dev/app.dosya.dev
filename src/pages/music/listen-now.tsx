@@ -9,6 +9,10 @@
  *
  * "Most played" counts the member's plays over the last 30 days, so the copy
  * says so rather than promising all time.
+ *
+ * A library with no songs at all shows no empty sections: the layout shows the
+ * getting-started screen on the way in, and once that is closed this page is
+ * the compact "No songs yet" with Get started back to it.
  */
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -20,6 +24,7 @@ import { AlbumDialog } from '@/components/music/album-dialog';
 import { CreatePlaylistDialog } from '@/components/music/create-playlist-dialog';
 import { ListCard } from '@/components/music/list-card';
 import { ListCover } from '@/components/music/list-cover';
+import { libraryIsEmpty, MusicEmptyLibrary } from '@/components/music/music-onboarding';
 import { itemToTrack, songTitleOf, songToTrack } from '@/components/music/queue-tracks';
 import { useMusicHome, useMusicLibrary, useMusicLists } from '@/hooks/use-music';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -50,7 +55,7 @@ function SectionHead({ id, title, to }: { id: string; title: string; to?: string
   return (
     <div className="flex items-end justify-between gap-3">
       <h2 id={id} className="text-xl font-semibold">{title}</h2>
-      {to && <Link to={to} className="text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-green-500">{t('music.action.seeAll')}</Link>}
+      {to && <Link to={to} className="text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">{t('music.action.seeAll')}</Link>}
     </div>
   );
 }
@@ -112,6 +117,10 @@ export default function MusicListenNowPage() {
       })
     : '';
 
+  if (libraryIsEmpty(home.data)) {
+    return <div className="px-4 pt-6 pb-14 sm:px-6 lg:px-10" data-music-page="listen"><MusicEmptyLibrary /></div>;
+  }
+
   return (
     <div className="flex flex-col gap-10 px-4 pt-6 pb-14 sm:px-6 lg:px-10" data-music-page="listen">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -163,7 +172,7 @@ export default function MusicListenNowPage() {
                     aria-label={t('music.accessibility.playSongTitle', { title })}
                     onClick={() => void play(r)}
                     disabled={busyTile === key}
-                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-2 pe-4 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-green-500"
+                    className="flex w-full items-center gap-3 rounded-xl border bg-card p-2 pe-4 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="w-14 shrink-0">
                       {r.kind === 'list'
@@ -193,7 +202,7 @@ export default function MusicListenNowPage() {
                 key={s.id}
                 to={`/music/songs?filter=${s.id}`}
                 data-shelf={s.id}
-                className="flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-green-500"
+                className="flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" aria-hidden="true" /></span>
                 <span className="flex flex-col gap-0.5">
@@ -218,7 +227,7 @@ export default function MusicListenNowPage() {
               aria-selected={tab === x.id}
               data-tab={x.id}
               onClick={() => setTab(x.id)}
-              className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-green-500 ${tab === x.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+              className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${tab === x.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
             >
               {t(x.labelKey)}
             </button>

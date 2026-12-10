@@ -15,7 +15,7 @@ export function ListCard({ list }: { list: MusicList }) {
     <Link
       to={`/music/lists/${encodeURIComponent(list.id)}`}
       data-list-card={list.id}
-      className="group flex flex-col gap-2.5 rounded-2xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-green-500"
+      className="group flex flex-col gap-2.5 rounded-2xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <div className="transition-[filter] group-hover:brightness-105">
         <ListCover fileIds={list.cover_file_ids} coverFileId={list.cover_file_id} size="card" kind={list.kind} />

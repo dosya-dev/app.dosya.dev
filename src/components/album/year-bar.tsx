@@ -3,10 +3,13 @@
  * feeds, in the manner of Google Photos: one tick per month of the whole
  * feed (the first page's `counts`, YYYY-MM keys, so months not loaded yet are
  * on it too), spaced by how many photos each month holds (with a floor so a
- * month of one photo stays reachable), the years as labels where they start,
- * and a marker on the month at the top of the view.
+ * month of one photo stays reachable). The look is quiet: a thin track, a
+ * faint tick per month (longer for busy months), the years as small labels
+ * where they start, a "···" where years are missing, and a small green marker
+ * on the month at the top of the view.
  *
- * Pointing at the rail says which month is there ("July 2025 · 10 photos");
+ * Pointing at, dragging or keyboard-focusing the rail shows a readout of the
+ * month there ("July 2025 · 10 photos");
  * a click jumps to it and a drag scrubs through the feed. useJumpToMonth
  * loads pages until the month is present, then scrolls to its section. The
  * rail is a slider for the keyboard: arrows month by month, Home and End.
@@ -72,47 +75,64 @@ export function monthLabel(key: string): string {
   return formatDateWith(Date.UTC(y, m - 1, 1) / 1000, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** "Aug" ("Ağu", "Aug.") in the app's language. */
-export function shortMonth(key: string): string {
-  const [y, m] = key.split('-').map(Number);
-  return formatDateWith(Date.UTC(y, m - 1, 1) / 1000, { month: 'short', timeZone: 'UTC' });
+/** The smallest vertical distance, in px, between the tops of two year labels on the rail. */
+export const YEAR_GAP_PX = 16;
+/** A year label's height in px (12px text, leading-none). */
+const YEAR_LABEL_PX = 12;
+
+export interface RailYear {
+  year: string;
+  /** The year's first (newest) month, where its label sits. */
+  tick: MonthTick;
+  /** The label's top, 0 (top) to 1 (bottom) of the rail. */
+  top: number;
 }
 
-/** "Aug 2026" in the app's language: the marker's label. */
-export function shortMonthYear(key: string): string {
-  const [y, m] = key.split('-').map(Number);
-  return formatDateWith(Date.UTC(y, m - 1, 1) / 1000, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+export interface RailGap {
+  /** The newer and the older year either side of the missing years ("2018", "2012"). */
+  newer: string;
+  older: string;
+  /** Where the older year begins, 0..1: the "···" sits just above it. */
+  at: number;
 }
-
-/** The smallest vertical distance, in px, between two labels on the rail. */
-export const LABEL_GAP_PX = 14;
 
 /**
- * Which labels the rail draws on a rail `height` px tall. Each year is
- * labelled at its newest month (the one the feed reaches first), unless it
- * would sit on the year above; months get their short name where there is
- * room (LABEL_GAP_PX from every label kept), and none while the height is
- * unknown. Pure, so it is unit tested.
+ * What the rail writes beside its track on a rail `height` px tall: each
+ * year's label at the top of its first band, skipped when it would sit within
+ * YEAR_GAP_PX of the year label above, and a "···" where the years jump
+ * (2018 then 2012), skipped when it would run into the label above. Months
+ * get no labels. With the height unknown every year is kept and every gap
+ * drawn. Pure, so it is unit tested.
  */
-export function labelPlan(ticks: MonthTick[], height: number, gap = LABEL_GAP_PX): { years: MonthTick[]; months: MonthTick[] } {
-  const years: MonthTick[] = [];
-  const minYearGap = height > 0 ? gap / height : 0.045;
-  for (const x of ticks) {
-    const last = years[years.length - 1];
-    if (last?.year === x.year || ticks.some((o) => o.year === x.year && o.key > x.key)) continue;
-    if (last && x.pos - last.pos < minYearGap) continue;
-    years.push(x);
+export function railPlan(ticks: MonthTick[], height: number, gap = YEAR_GAP_PX): { years: RailYear[]; gaps: RailGap[] } {
+  const years: RailYear[] = [];
+  const gaps: RailGap[] = [];
+  const known = height > 0;
+  const firsts = ticks.filter((x, i) => i === 0 || ticks[i - 1].year !== x.year);
+  let lastTopPx = -Infinity;
+  let prevYear: string | null = null;
+  for (const x of firsts) {
+    const startPx = x.start * height;
+    if (prevYear && Number(prevYear) - Number(x.year) > 1) {
+      // The "···" is about 8px tall and ends 2px above the older year's label.
+      if (!known || startPx - 10 >= lastTopPx + YEAR_LABEL_PX + 2) gaps.push({ newer: prevYear, older: x.year, at: x.start });
+    }
+    prevYear = x.year;
+    const topPx = known ? Math.min(startPx, height - YEAR_LABEL_PX) : 0;
+    if (known && topPx - lastTopPx < gap) continue;
+    years.push({ year: x.year, tick: x, top: known ? topPx / height : x.start });
+    if (known) lastTopPx = topPx;
   }
-  if (height <= 0) return { years, months: [] };
-  const taken = years.map((x) => x.pos * height);
-  const months: MonthTick[] = [];
-  for (const x of ticks) {
-    const y = x.pos * height;
-    if (taken.some((o) => Math.abs(o - y) < gap)) continue;
-    months.push(x);
-    taken.push(y);
-  }
-  return { years, months };
+  return { years, gaps };
+}
+
+/** Months above the median count are busy and get the longer tick. */
+export function busyMonths(ticks: MonthTick[]): Set<string> {
+  if (ticks.length === 0) return new Set();
+  const sorted = ticks.map((x) => x.count).sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return new Set(ticks.filter((x) => x.count > median).map((x) => x.key));
 }
 
 /** The nearest ancestor that scrolls (the Album layout's content pane), else null for the window. */
@@ -170,12 +190,21 @@ export interface YearBarProps {
   onJump: (monthKey: string, instant?: boolean) => void;
 }
 
+/** Where the track sits, px from the rail's inline-end edge (its centre line is at TRACK_END + 1). */
+const TRACK_END = 12;
+const TRACK_MID = TRACK_END + 1;
+/** Where the hover readout's inline-end edge sits, px from the rail's inline-end edge. */
+const READOUT_END = 30;
+
 export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
   const t = useT();
   const ticks = useMemo(() => monthTicks(counts), [counts]);
-  const max = useMemo(() => ticks.reduce((m, x) => Math.max(m, x.count), 0), [ticks]);
+  const busy = useMemo(() => busyMonths(ticks), [ticks]);
   const railRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<{ index: number; y: number } | null>(null);
+  // The readout shows for keyboard focus, not for the focus a click gives.
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const pointerFocus = useRef(false);
   // The month the slider is on: the last one jumped to, else the one in view.
   const [chosen, setChosen] = useState<string | null>(null);
   const dragging = useRef(false);
@@ -190,7 +219,7 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
   const rtl = useDir() === 'rtl';
   const columnRef = useRef<HTMLDivElement | null>(null);
   const box = useRailBox(columnRef, rtl);
-  const plan = useMemo(() => labelPlan(ticks, box?.height ?? 0), [ticks, box?.height]);
+  const plan = useMemo(() => railPlan(ticks, box?.height ?? 0), [ticks, box?.height]);
 
   const jumpTo = useCallback((index: number, instant = false) => {
     const tick = ticks[index];
@@ -219,14 +248,21 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
   };
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    pointerFocus.current = true;
+    setKeyboardFocus(false);
     const at = indexAt(e.clientY);
     if (!at) return;
     dragging.current = true;
     lastJumped.current = null;
+    setHover(at);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     jumpTo(at.index);
   };
-  const endDrag = () => { dragging.current = false; };
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragging.current = false;
+    // A touch or pen lifts away with no pointerleave to follow: drop the readout with it.
+    if (e.pointerType !== 'mouse') setHover(null);
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     let next = -1;
@@ -236,6 +272,8 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
     else if (e.key === 'End') next = ticks.length - 1;
     else return;
     e.preventDefault();
+    setKeyboardFocus(true);
+    setHover(null);
     if (next !== valueIndex) jumpTo(next);
   };
 
@@ -244,10 +282,11 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
   const marker = ticks[markerIndex];
   const selectedKey = (chosenIndex >= 0 ? ticks[chosenIndex] : marker).key;
   const currentYear = selectedKey.slice(0, 4);
-  const hovered = hover ? ticks[hover.index] : null;
+  // The readout: the month under the pointer, else (keyboard focus) the slider's month.
+  const readout = hover ? { tick: ticks[hover.index], top: `${hover.y}px` } : keyboardFocus ? { tick: value, top: `${value.pos * 100}%` } : null;
 
   return (
-    // Holds the rail's width in the feed's grid, so no tile sits under it; the rail itself is pinned to the pane.
+    // Holds the rail's width in the feed's grid, so no tile or control sits under it; the rail itself is pinned to the pane.
     <div ref={columnRef} className="hidden md:block w-12 shrink-0" data-testid="year-bar-column">
       <div
         ref={railRef}
@@ -260,7 +299,7 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
         aria-valuenow={valueIndex}
         aria-valuetext={monthLabel(value.key)}
         data-testid="year-bar"
-        className="fixed z-20 w-16 cursor-pointer touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-green-700 dark:focus-visible:ring-green-500"
+        className="group/rail fixed z-20 w-16 cursor-pointer touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-green-700 dark:focus-visible:ring-green-500"
         style={box ? { top: box.top, height: box.height, left: box.left, right: box.right } : undefined}
         onPointerMove={onPointerMove}
         onPointerLeave={() => { if (!dragging.current) setHover(null); }}
@@ -268,48 +307,56 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onKeyDown={onKeyDown}
+        onFocus={() => { if (!pointerFocus.current) setKeyboardFocus(true); pointerFocus.current = false; }}
+        onBlur={() => { setKeyboardFocus(false); pointerFocus.current = false; }}
       >
+        {/* A soft wash of the page colour toward the inline end, so the rail reads over photos. */}
+        <div
+          aria-hidden
+          data-testid="year-bar-fade"
+          className="pointer-events-none absolute -inset-y-2 inset-x-0 bg-linear-to-l from-background/90 via-background/60 to-transparent rtl:bg-linear-to-r"
+        />
+
         {/* The track, at the inline end. */}
-        <div aria-hidden className="absolute inset-y-0 end-4 w-0.5 rounded-full bg-foreground/30" />
+        <div aria-hidden data-testid="year-bar-track" className="absolute inset-y-0 w-0.5 rounded-full bg-muted-foreground/25" style={{ insetInlineEnd: TRACK_END }} />
 
         {ticks.map((x) => {
-          const weight = max > 0 ? Math.sqrt(x.count / max) : 0;
-          const size = 6 + Math.round(weight * 6);
-          const selected = x.key === selectedKey;
+          const long = busy.has(x.key);
+          const width = long ? 12 : 7;
           return (
             <span
               key={x.key}
               aria-hidden
               data-tick={x.key}
-              data-selected={selected ? '' : undefined}
-              // rtl-ok: mirrored, the dot's centre shift has its rtl: twin on the same element
-              className={`absolute rounded-full bg-foreground -translate-y-1/2 translate-x-1/2 rtl:-translate-x-1/2 ${selected ? 'opacity-100 ring-2 ring-green-700 dark:ring-green-500 ring-offset-1 ring-offset-background' : 'opacity-70'}`}
-              style={{ top: `${x.pos * 100}%`, insetInlineEnd: 17, width: size, height: size }}
+              data-busy={long ? '' : undefined}
+              data-selected={x.key === selectedKey ? '' : undefined}
+              className="absolute h-px -translate-y-1/2 bg-muted-foreground/45"
+              style={{ top: `${x.pos * 100}%`, insetInlineEnd: TRACK_MID - width / 2, width }}
             />
           );
         })}
+
+        {plan.gaps.map((g) => (
+          <span
+            key={`${g.newer}-${g.older}`}
+            aria-hidden
+            data-gap={`${g.newer}-${g.older}`}
+            className="absolute end-5 -translate-y-full pb-0.5 text-[10px] leading-none tracking-widest text-muted-foreground/70"
+            style={{ top: `${g.at * 100}%` }}
+          >
+            ···
+          </span>
+        ))}
 
         {plan.years.map((x) => (
           <span
             key={x.year}
             aria-hidden
             data-year={x.year}
-            className={`absolute end-7 -translate-y-1/2 text-[13px] leading-none font-semibold tabular-nums ${x.year === currentYear ? 'text-green-700 dark:text-green-400' : 'text-foreground'}`}
-            style={{ top: `${x.pos * 100}%` }}
+            className={`absolute end-5 text-[12px] leading-none font-semibold tabular-nums ${x.year === currentYear ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'}`}
+            style={{ top: `${x.top * 100}%` }}
           >
             {x.year}
-          </span>
-        ))}
-
-        {plan.months.filter((x) => !box || Math.abs(x.pos - marker.pos) * box.height >= LABEL_GAP_PX).map((x) => (
-          <span
-            key={x.key}
-            aria-hidden
-            data-month-label={x.key}
-            className="absolute end-7 -translate-y-1/2 text-[11px] leading-none text-muted-foreground whitespace-nowrap"
-            style={{ top: `${x.pos * 100}%` }}
-          >
-            {shortMonth(x.key)}
           </span>
         ))}
 
@@ -317,30 +364,27 @@ export function YearBar({ counts, kind, current, onJump }: YearBarProps) {
           aria-hidden
           data-testid="year-bar-marker"
           data-at={marker.key}
-          className="absolute end-1 h-1 w-7 -translate-y-1/2 rounded-full bg-green-500 transition-[top] duration-150 motion-reduce:transition-none"
-          style={{ top: `${marker.pos * 100}%` }}
+          className="absolute h-[22px] w-2 -translate-y-1/2 rounded-full bg-green-600 ring-2 ring-background shadow-sm transition-[top] duration-150 motion-reduce:transition-none dark:bg-green-500"
+          style={{ top: `clamp(11px, ${marker.pos * 100}%, calc(100% - 11px))`, insetInlineEnd: TRACK_MID - 4 }}
         />
-        {/* The marker's month, always shown, over the label column (the hover label takes over while pointing). */}
-        {!hovered && (
-          <span
-            aria-hidden
-            data-testid="year-bar-marker-label"
-            className="pointer-events-none absolute end-7 z-10 -translate-y-1/2 whitespace-nowrap rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-semibold leading-tight text-white shadow-sm transition-[top] duration-150 motion-reduce:transition-none"
-            style={{ top: `${marker.pos * 100}%` }}
-          >
-            {shortMonthYear(marker.key)}
-          </span>
-        )}
 
-        {hovered && hover && (
-          <span
-            data-testid="year-bar-label"
-            aria-hidden
-            className="pointer-events-none absolute end-full me-2 -translate-y-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md"
-            style={{ top: hover.y }}
-          >
-            {monthLabel(hovered.key)} · <span className="tabular-nums">{plural(kind, hovered.count)}</span>
-          </span>
+        {readout && (
+          <>
+            <span
+              aria-hidden
+              data-testid="year-bar-readout-line"
+              className="pointer-events-none absolute h-px -translate-y-1/2 bg-neutral-900/70 dark:bg-neutral-300/60"
+              style={{ top: readout.top, insetInlineEnd: TRACK_MID, width: READOUT_END - TRACK_MID }}
+            />
+            <span
+              data-testid="year-bar-label"
+              aria-hidden
+              className="pointer-events-none absolute z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-neutral-900 px-2 py-1 text-xs font-medium text-white shadow-md dark:bg-neutral-800 dark:ring-1 dark:ring-white/10"
+              style={{ top: readout.top, insetInlineEnd: READOUT_END }}
+            >
+              {monthLabel(readout.tick.key)} · <span className="tabular-nums">{plural(kind, readout.tick.count)}</span>
+            </span>
+          </>
         )}
       </div>
     </div>

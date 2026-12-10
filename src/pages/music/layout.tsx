@@ -3,8 +3,15 @@
 // now, Playlists, Albums, Artists and Songs, each through <Outlet />. The
 // detail pages (/music/lists/:id, /music/albums/tags/:key, /music/artists/:key,
 // /music/now-playing) have no tab of their own; the tab they belong to stays
-// lit. There is no first-visit screen. The player bar is pinned to the bottom
-// of the section and keeps playing from page to page.
+// lit. The player bar is pinned to the bottom of the section and keeps playing
+// from page to page.
+//
+// The intro (components/music/music-onboarding, the Vault intro's sibling)
+// shows in place of the tabs on the way in (/music, /music/listen) until its
+// Listen now is pressed once in this workspace on this device
+// (lib/music-intro-seen.ts), whatever the library holds. A deep link to any
+// other Music page opens that page. `?intro=1` (the empty tabs' "Get started")
+// opens it on purpose.
 //
 // Music that is not open here (switch off, encrypted workspace, role without
 // access_music) says so rather than rendering pages whose every request would
@@ -14,11 +21,20 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Music } from 'lucide-react';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { PlayerBar } from '@/components/music/player-bar';
+import { MusicOnboarding } from '@/components/music/music-onboarding';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMusicStatus } from '@/hooks/use-music-enabled';
 import { filterNavParams, groupNavParams } from '@/lib/files-params';
 import { useT } from '@/lib/i18n';
+import { useMusicIntroSeen } from '@/lib/music-intro-seen';
 import type { MessageKey } from '@/i18n/keys';
+import { useWorkspace } from '@/stores/workspace';
+
+/** Whether this location is the way into Music (where the getting-started screen may show). */
+export function isMusicEntry(pathname: string): boolean {
+  const p = pathname.replace(/\/+$/, '');
+  return p === '/music' || p === '/music/listen';
+}
 
 export const MUSIC_TABS: { to: string; labelKey: MessageKey; /** Other path prefixes that keep this tab lit. */ also?: string[] }[] = [
   { to: '/music/listen', labelKey: 'music.label.listenNow' },
@@ -31,14 +47,27 @@ export const MUSIC_TABS: { to: string; labelKey: MessageKey; /** Other path pref
 export default function MusicLayout() {
   const t = useT();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const status = useMusicStatus();
+  const wsId = useWorkspace((s) => s.activeId);
+  const [seen, markSeen] = useMusicIntroSeen(wsId);
+  const entry = isMusicEntry(pathname);
+  const asked = entry && new URLSearchParams(search).get('intro') === '1';
+  const showIntro = status === 'on' && !!wsId && entry && (asked || !seen);
+
+  // Listen now is the one way out: it counts as seen and lands on Listen now.
+  const listenNow = () => {
+    markSeen();
+    if (asked) navigate('/music/listen', { replace: true });
+  };
 
   let body;
   if (status === 'loading') {
     body = <div className="p-6" aria-busy="true" data-music-loading />;
   } else if (status === 'off') {
     body = <EmptyState icon={Music} title={t('music.empty.musicIsNotAvailableInThisWorkspace')} />;
+  } else if (showIntro) {
+    body = <MusicOnboarding key={wsId} wsId={wsId} onListenNow={listenNow} />;
   } else {
     body = (
       <div className="flex flex-col min-h-full">

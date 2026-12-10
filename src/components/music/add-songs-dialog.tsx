@@ -2,20 +2,24 @@
  * Add songs to a playlist: a search over the workspace's audio (the same
  * list Files holds, read through the Music library) with tick boxes, and one
  * button that adds the ticked songs as pointers. Nothing is moved or copied.
- * Songs already in the playlist are marked and cannot be ticked.
+ * Songs already in the playlist are marked and cannot be ticked. "Select all"
+ * ticks every song of the current search that is not in the list, reading the
+ * pages not shown yet, up to the list's song limit.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Music, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Loader2, Minus, Music, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAddMusicItems, useMusicLibrary } from '@/hooks/use-music';
-import { ListFullError, type LibrarySong } from '@/lib/music-api';
+import { getLibrary, ListFullError, type LibrarySong } from '@/lib/music-api';
 import { useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
+import { useWorkspace } from '@/stores/workspace';
 import { mmss } from '@dosya-dev/audio-player';
+import { readRemainingSongs, selectAllModel } from './select-all';
 
 export interface AddSongsDialogProps {
   open: boolean;
@@ -47,8 +51,75 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
     return () => clearTimeout(id);
   }, [query]);
 
+  const ws = useWorkspace((s) => s.activeId);
   const lib = useMusicLibrary({ view: 'songs', ...(q ? { q } : {}), limit: 200 });
-  const songs = (lib.data?.items ?? []) as LibrarySong[];
+  const songs = useMemo(() => (lib.data?.items ?? []) as LibrarySong[], [lib.data]);
+  const nextCursor = lib.data?.next_cursor ?? null;
+
+  // What "Select all" read beyond the shown page for one search, and whether the list's limit cut it short.
+  const [bulk, setBulk] = useState<{ q: string; ids: string[]; complete: boolean; capped: boolean } | null>(null);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const bulkHere = bulk && bulk.q === q ? bulk : null;
+  const matchIds = useMemo(() => {
+    const ids = songs.filter((s) => !existingIds.has(s.file_id)).map((s) => s.file_id);
+    const known = new Set(ids);
+    for (const id of bulkHere?.ids ?? []) if (!known.has(id) && !existingIds.has(id)) { known.add(id); ids.push(id); }
+    return ids;
+  }, [songs, bulkHere, existingIds]);
+  const complete = !nextCursor || !!bulkHere?.complete;
+  const matchSet = useMemo(() => new Set(matchIds), [matchIds]);
+  let selectedElsewhere = 0;
+  for (const id of selected) if (!matchSet.has(id) && !existingIds.has(id)) selectedElsewhere++;
+  const all = selectAllModel(matchIds, complete, (id) => selected.has(id), selectedElsewhere, existingIds.size);
+  const selectAllDisabled = bulkLoading || songs.length === 0 || (complete && matchIds.length === 0) || (all.state === 'none' && all.room === 0);
+
+  const tickAll = (ids: readonly string[]) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const fits = Math.max(0, all.room - all.ticked);
+      for (const id of ids.filter((x) => !next.has(x)).slice(0, fits)) next.add(id);
+      return next;
+    });
+  };
+
+  const onSelectAll = async () => {
+    if (selectAllDisabled) return;
+    if (all.state === 'all') {
+      setSelected((prev) => new Set([...prev].filter((id) => !matchSet.has(id))));
+      return;
+    }
+    for (const s of songs) seen.current.set(s.file_id, s);
+    const need = all.room - all.ticked;
+    const fresh = matchIds.filter((id) => !selected.has(id));
+    if (complete || fresh.length > need) {
+      setBulk({ q, ids: matchIds, complete, capped: fresh.length > need });
+      tickAll(matchIds);
+      return;
+    }
+    const searched = q;
+    setBulkLoading(true);
+    try {
+      const known = new Set(matchIds);
+      const rest = await readRemainingSongs(
+        nextCursor,
+        (cursor) => getLibrary(ws, { view: 'songs', ...(searched ? { q: searched } : {}), cursor, limit: 500 }),
+        (s) => !known.has(s.file_id) && !existingIds.has(s.file_id) && !selected.has(s.file_id),
+        need,
+        fresh.length,
+      );
+      if (!alive.current) return;
+      for (const s of rest.songs) seen.current.set(s.file_id, s);
+      const ids = [...matchIds, ...rest.songs.map((s) => s.file_id)];
+      setBulk({ q: searched, ids, complete: rest.exhausted, capped: fresh.length + rest.songs.length > need });
+      tickAll(ids);
+    } catch {
+      if (alive.current) toast.error(t('common.error.somethingWentWrong'));
+    } finally {
+      if (alive.current) setBulkLoading(false);
+    }
+  };
 
   const toggle = (id: string) => {
     const song = songs.find((s) => s.file_id === id);
@@ -100,6 +171,29 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
           ) : songs.length === 0 ? (
             <EmptyState icon={Music} title={t('music.empty.noSongsFound')} />
           ) : (
+            <>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={all.state === 'all' ? true : all.state === 'some' ? 'mixed' : false}
+              aria-busy={bulkLoading || undefined}
+              disabled={selectAllDisabled}
+              onClick={() => void onSelectAll()}
+              data-testid="add-songs-select-all"
+              className="mb-1 flex w-full items-center gap-3 rounded-lg border-b px-2 py-2 text-start text-sm font-medium hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
+            >
+              <span className={`flex size-5 shrink-0 items-center justify-center rounded border ${all.state !== 'none' && !bulkLoading ? 'border-primary bg-primary text-primary-foreground' : ''}`}>
+                {bulkLoading ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  : all.state === 'all' ? <Check className="size-3.5" aria-hidden="true" />
+                    : all.state === 'some' ? <Minus className="size-3.5" aria-hidden="true" /> : null}
+              </span>
+              <span className="flex-1">{t('common.action.selectAll')}</span>
+            </button>
+            {bulkHere?.capped && all.state !== 'none' && (
+              <p role="status" className="px-2 pb-2 text-xs text-muted-foreground" data-testid="add-songs-room-note">
+                {t('music.label.onlyCountMoreSongsFit', { count: all.room })}
+              </p>
+            )}
             <ul className="flex flex-col" data-testid="add-songs-list">
               {songs.map((s) => {
                 const inList = existingIds.has(s.file_id);
@@ -130,6 +224,7 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
                 );
               })}
             </ul>
+            </>
           )}
           {!lib.isLoading && songs.length > 0 && (lib.data?.total ?? 0) > songs.length && (
             <p className="px-2 pt-3 text-xs text-muted-foreground" data-testid="add-songs-truncated">{t('music.label.showingFirstCountSongs', { count: songs.length })}</p>
@@ -137,7 +232,7 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={add.isPending}>{t('common.action.cancel')}</Button>
-          <Button onClick={onAdd} disabled={selected.size === 0 || add.isPending} data-action="confirm-add-songs">
+          <Button onClick={onAdd} disabled={selected.size === 0 || add.isPending || bulkLoading} data-action="confirm-add-songs">
             {add.isPending && <Loader2 className="size-4 animate-spin" />}
             {t('music.action.addCountSongs', { count: selected.size })}
           </Button>

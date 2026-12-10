@@ -140,7 +140,7 @@ export function ShareDialog({ list, open, onOpenChange }: ShareDialogProps) {
                         data-invite={m.user_id}
                         aria-label={t('music.accessibility.addPersonName', { name: m.name })}
                         onClick={() => invite(m.user_id)}
-                        className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-green-500"
+                        className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">{initialsOf(m.name)}</span>
                         <span className="min-w-0">
@@ -211,9 +211,9 @@ export function ShareDialog({ list, open, onOpenChange }: ShareDialogProps) {
               data-testid="share-everyone-switch"
               disabled={!ready}
               onClick={() => setEveryone((v) => !v)}
-              className={`relative h-6 w-[42px] shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-500 disabled:opacity-50 ${everyone ? 'bg-primary' : 'bg-muted-foreground/30'}`}
+              className={`relative h-6 w-[42px] shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 ${everyone ? 'bg-primary' : 'bg-muted-foreground/30'}`}
             >
-              <span className={`absolute top-[3px] size-[18px] rounded-full bg-white shadow transition-[inset-inline-start] ${everyone ? 'start-[21px]' : 'start-[3px]'}`} />
+              <span className={`absolute top-[3px] size-[18px] rounded-full bg-background shadow transition-[inset-inline-start] ${everyone ? 'start-[21px]' : 'start-[3px]'}`} />
             </button>
           </span>
         </div>

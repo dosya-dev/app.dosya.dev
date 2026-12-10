@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListCard } from '@/components/music/list-card';
 import { CreatePlaylistDialog } from '@/components/music/create-playlist-dialog';
+import { MusicEmptyLibrary, useMusicLibraryEmpty } from '@/components/music/music-onboarding';
 import { isOnlyMine } from '@/components/music/chips';
 import { useMusicLists } from '@/hooks/use-music';
 import type { MusicList } from '@/lib/music-api';
@@ -32,6 +33,7 @@ export default function MusicPlaylistsPage() {
   const t = useT();
   const navigate = useNavigate();
   const lists = useMusicLists('playlist');
+  const libraryEmpty = useMusicLibraryEmpty();
   const [tab, setTab] = useState<PlaylistsTab>('all');
   const [creating, setCreating] = useState(false);
 
@@ -59,7 +61,7 @@ export default function MusicPlaylistsPage() {
             aria-selected={tab === x.id}
             data-tab={x.id}
             onClick={() => setTab(x.id)}
-            className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-green-500 ${tab === x.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+            className={`h-9 shrink-0 rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${tab === x.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
           >
             {t(x.labelKey)}
           </button>
@@ -70,6 +72,8 @@ export default function MusicPlaylistsPage() {
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-5" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-2xl" />)}
         </div>
+      ) : all.length === 0 && libraryEmpty ? (
+        <MusicEmptyLibrary />
       ) : shown.length === 0 ? (
         <EmptyState
           icon={ListMusic}

@@ -134,10 +134,10 @@ export default function AlbumLayout() {
     if (status === 'on' && !entry && wsId && !readOnboarded(wsId)) writeOnboarded(wsId);
   }, [status, entry, wsId]);
 
-  const finish = (goToPhotos: boolean) => {
+  const finish = () => {
     writeOnboarded(wsId);
     setSeen((n) => n + 1);
-    if (goToPhotos) navigate('/album/photos');
+    navigate('/album/photos');
   };
 
   let body;
@@ -146,7 +146,7 @@ export default function AlbumLayout() {
   } else if (status === 'off') {
     body = <EmptyState icon={Images} title={t('album.empty.albumIsNotAvailableInThisWorkspace')} />;
   } else if (showIntro) {
-    body = <AlbumOnboarding key={wsId} wsId={wsId} onShow={() => finish(true)} onDismiss={() => finish(false)} />;
+    body = <AlbumOnboarding key={wsId} wsId={wsId} onShow={finish} />;
   } else {
     body = (
       <div className="flex flex-col min-h-full">

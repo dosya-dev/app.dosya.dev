@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 const { FilesSidebar } = await import('./files-sidebar');
 const { useWorkspace } = await import('@/stores/workspace');
 const { useSession } = await import('@/stores/session');
+const { useMusicPlayer } = await import('@/stores/music-player');
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -357,7 +358,9 @@ describe('FilesSidebar Music row', () => {
       root!.render(
         <QueryClientProvider client={queryClient}>
           <MemoryRouter initialEntries={[path]}>
-            <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+            <Profiler id="sidebar" onRender={() => { sidebarRenders += 1; }}>
+              <FilesSidebar onFilterChange={() => {}} onFavouriteClick={() => {}} onGroupClick={() => {}} />
+            </Profiler>
           </MemoryRouter>
         </QueryClientProvider>,
       );
@@ -365,6 +368,7 @@ describe('FilesSidebar Music row', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
   }
+  let sidebarRenders = 0;
 
   const rowLabels = () => [...container!.querySelectorAll('nav button')].map((b) => b.querySelector('span.truncate')?.textContent?.trim());
   const musicRow = () => [...container!.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.querySelector('span.truncate')?.textContent?.trim() === 'Music');
@@ -397,5 +401,60 @@ describe('FilesSidebar Music row', () => {
     }
     await render('/album');
     expect(isActive(musicRow()!)).toBe(false);
+  });
+
+  // The now-playing equaliser rides at the inline end of the Music row.
+  describe('now playing', () => {
+    const track = { fileId: 'f1', name: 'a.mp3', title: 'Song', artist: 'A', durationMs: 1000 } as never;
+    afterEach(() => {
+      useMusicPlayer.setState({ queue: [], index: 0, playing: false, position: 0 });
+      document.documentElement.removeAttribute('dir');
+    });
+    const bars = () => musicRow()!.querySelector<HTMLElement>('[data-testid="now-playing-bars"]');
+
+    it('is absent with nothing loaded, bouncing while playing, still while paused', async () => {
+      await render('/files');
+      expect(bars()).toBeNull();
+      await act(async () => { useMusicPlayer.setState({ queue: [track], index: 0, playing: true }); });
+      expect(bars()!.dataset.state).toBe('playing');
+      expect(musicRow()!.querySelector('.sr-only')!.textContent).toBe('Playing');
+      await act(async () => { useMusicPlayer.setState({ playing: false }); });
+      expect(bars()!.dataset.state).toBe('paused');
+      expect(musicRow()!.textContent!.trim()).toBe('Music');
+    });
+
+    it('sits after the label at the inline end, with logical classes only, in RTL too', async () => {
+      document.documentElement.setAttribute('dir', 'rtl');
+      useMusicPlayer.setState({ queue: [track], index: 0, playing: true });
+      await render('/files');
+      const row = musicRow()!;
+      expect(row.lastElementChild).toBe(bars());
+      expect(row.querySelector('span.truncate')!.className).toContain('flex-1');
+      const classes = [row, ...row.querySelectorAll('*')].map((el) => el.getAttribute('class') ?? '').join(' ');
+      expect(classes).not.toMatch(/(^|\s)(left|right|ml|mr|pl|pr)-/);
+    });
+
+    it('keeps its place in the icon rail without renaming the row', async () => {
+      localStorage.setItem('dosya_fs_sidebar_collapsed', '1');
+      useMusicPlayer.setState({ queue: [track], index: 0, playing: true });
+      await render('/files');
+      const row = [...container!.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.title === 'Music')!;
+      const b = row.querySelector<HTMLElement>('[data-testid="now-playing-bars"]')!;
+      expect(b.className).toContain('absolute');
+      expect(b.className).toContain('end-1');
+      expect(row.className).toContain('relative');
+      // Accessible name: "Music", then "Playing" - not "Playing" alone.
+      expect([...row.querySelectorAll('.sr-only')].map((s) => s.textContent)).toEqual(['Music', 'Playing']);
+    });
+
+    it('does not re-render the sidebar on playback time updates', async () => {
+      useMusicPlayer.setState({ queue: [track], index: 0, playing: true });
+      await render('/files');
+      const before = sidebarRenders;
+      await act(async () => {
+        for (let i = 1; i <= 50; i++) useMusicPlayer.setState({ position: i, duration: 100 });
+      });
+      expect(sidebarRenders).toBe(before);
+    });
   });
 });

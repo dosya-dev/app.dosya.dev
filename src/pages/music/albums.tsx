@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AlbumDialog } from '@/components/music/album-dialog';
 import { ListCard } from '@/components/music/list-card';
 import { ListCover } from '@/components/music/list-cover';
+import { MusicEmptyLibrary, useMusicLibraryEmpty } from '@/components/music/music-onboarding';
 import { useMusicLibraryPaged, useMusicLists } from '@/hooks/use-music';
 import { usePermissions } from '@/hooks/use-permissions';
 import { useT } from '@/lib/i18n';
@@ -24,7 +25,7 @@ export function TagAlbumCard({ album }: { album: TagAlbum }) {
     <Link
       to={`/music/albums/tags/${encodeURIComponent(album.key)}`}
       data-tag-album={album.key}
-      className="group flex flex-col gap-2.5 rounded-2xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-green-500"
+      className="group flex flex-col gap-2.5 rounded-2xl focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <div className="transition-[filter] group-hover:brightness-105">
         <ListCover fileIds={[album.cover_file_id]} size="card" kind="album" />
@@ -54,6 +55,7 @@ export default function MusicAlbumsPage() {
   // 100 tag albums at a time, the rest behind "Load more" (next_cursor).
   const tags = useMusicLibraryPaged({ view: 'albums' });
   const [creating, setCreating] = useState(false);
+  const libraryEmpty = useMusicLibraryEmpty();
 
   const canCreate = can('create_folders');
   const lists: MusicList[] = mine.data ?? [];
@@ -76,35 +78,40 @@ export default function MusicAlbumsPage() {
         </Button>
       </header>
 
-      <section className="flex flex-col gap-4" aria-labelledby="your-albums" data-section="your-albums">
-        <h2 id="your-albums" className="text-xl font-semibold">{t('music.heading.yourAlbums')}</h2>
-        {mine.isLoading ? (
-          <Skeletons />
-        ) : lists.length === 0 ? (
-          <EmptyState icon={Disc3} title={t('music.empty.noAlbumsYet')} description={t('music.description.noAlbumsYet')} />
-        ) : (
-          <div className={GRID} data-testid="album-grid">{lists.map((l) => <ListCard key={l.id} list={l} />)}</div>
-        )}
-      </section>
+      {/* No songs and no albums: one pointer back to Listen now's getting started, not two empty sections. */}
+      {libraryEmpty && !mine.isLoading && lists.length === 0 ? <MusicEmptyLibrary /> : (
+        <>
+          <section className="flex flex-col gap-4" aria-labelledby="your-albums" data-section="your-albums">
+            <h2 id="your-albums" className="text-xl font-semibold">{t('music.heading.yourAlbums')}</h2>
+            {mine.isLoading ? (
+              <Skeletons />
+            ) : lists.length === 0 ? (
+              <EmptyState icon={Disc3} title={t('music.empty.noAlbumsYet')} description={t('music.description.noAlbumsYet')} />
+            ) : (
+              <div className={GRID} data-testid="album-grid">{lists.map((l) => <ListCard key={l.id} list={l} />)}</div>
+            )}
+          </section>
 
-      <section className="flex flex-col gap-4" aria-labelledby="tag-albums" data-section="tag-albums">
-        <h2 id="tag-albums" className="text-xl font-semibold">{t('music.heading.fromYourSongTags')}</h2>
-        {tags.isLoading ? (
-          <Skeletons />
-        ) : tagAlbums.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('music.description.noAlbumsInYourSongTags')}</p>
-        ) : (
-          <div className={GRID} data-testid="tag-album-grid">{tagAlbums.map((a) => <TagAlbumCard key={a.key} album={a} />)}</div>
-        )}
-        {(tags.hasMore || tags.loadMoreFailed) && (
-          <div className="flex flex-col items-center gap-2">
-            {tags.loadMoreFailed && <p role="alert" className="text-sm text-muted-foreground">{t('common.error.somethingWentWrong')}</p>}
-            <Button variant="outline" onClick={tags.loadMore} disabled={tags.loadingMore} data-testid="more-tag-albums">
-              {tags.loadMoreFailed ? t('common.action.tryAgain') : t('common.action.loadMore')}
-            </Button>
-          </div>
-        )}
-      </section>
+          <section className="flex flex-col gap-4" aria-labelledby="tag-albums" data-section="tag-albums">
+            <h2 id="tag-albums" className="text-xl font-semibold">{t('music.heading.fromYourSongTags')}</h2>
+            {tags.isLoading ? (
+              <Skeletons />
+            ) : tagAlbums.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('music.description.noAlbumsInYourSongTags')}</p>
+            ) : (
+              <div className={GRID} data-testid="tag-album-grid">{tagAlbums.map((a) => <TagAlbumCard key={a.key} album={a} />)}</div>
+            )}
+            {(tags.hasMore || tags.loadMoreFailed) && (
+              <div className="flex flex-col items-center gap-2">
+                {tags.loadMoreFailed && <p role="alert" className="text-sm text-muted-foreground">{t('common.error.somethingWentWrong')}</p>}
+                <Button variant="outline" onClick={tags.loadMore} disabled={tags.loadingMore} data-testid="more-tag-albums">
+                  {tags.loadMoreFailed ? t('common.action.tryAgain') : t('common.action.loadMore')}
+                </Button>
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       <AlbumDialog mode="create" open={creating} onOpenChange={setCreating} onSaved={open} />
     </div>

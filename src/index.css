@@ -607,6 +607,25 @@ body {
 .animate-indeterminate { animation: indeterminate-slide 1.2s ease-in-out infinite; }
 [dir="rtl"] .animate-indeterminate { animation-name: indeterminate-slide-rtl; }
 
+/* Now playing (components/music/now-playing-bars.tsx): three thin bars beside
+   Music in the sidebar. At rest each stands at its own low height - that is
+   the paused look, and the playing look under reduced motion. Bouncing is a
+   scaleY from the bottom edge, at three different speeds so the bars never
+   line up, and only for people who have not asked for less motion. */
+.now-playing-bar { transform-origin: bottom; transform: scaleY(var(--np-rest)); }
+.now-playing-bar:nth-child(1) { --np-rest: 0.45; --np-dur: 0.9s; --np-delay: -0.3s; }
+.now-playing-bar:nth-child(2) { --np-rest: 0.8; --np-dur: 1.2s; --np-delay: -0.75s; }
+.now-playing-bar:nth-child(3) { --np-rest: 0.6; --np-dur: 1.05s; --np-delay: -0.5s; }
+@keyframes now-playing-bounce {
+  0%, 100% { transform: scaleY(0.3); }
+  50%      { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .now-playing[data-state="playing"] .now-playing-bar {
+    animation: now-playing-bounce var(--np-dur) ease-in-out var(--np-delay) infinite;
+  }
+}
+
 /* Album memory story: the current photo's bar fills over its 5 s. Width, not
    a transform, so it grows from the inline-start edge in both directions.
    The story never auto-advances under reduced motion, so the bar is drawn

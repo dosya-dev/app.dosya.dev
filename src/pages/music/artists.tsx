@@ -5,6 +5,7 @@ import { Mic2 } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListCover } from '@/components/music/list-cover';
+import { MusicEmptyLibrary, useMusicLibraryEmpty } from '@/components/music/music-onboarding';
 import { Button } from '@/components/ui/button';
 import { useMusicLibraryPaged } from '@/hooks/use-music';
 import { useT } from '@/lib/i18n';
@@ -13,6 +14,7 @@ import type { TagArtist } from '@/lib/music-api';
 export default function MusicArtistsPage() {
   const t = useT();
   const artists = useMusicLibraryPaged({ view: 'artists' });
+  const libraryEmpty = useMusicLibraryEmpty();
   // Songs with no artist tag have no artist (the server skips them); they are still on the Songs tab.
   const items = (artists.items as TagArtist[]).filter((a) => a.key);
 
@@ -26,6 +28,8 @@ export default function MusicArtistsPage() {
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-5" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-full" />)}
         </div>
+      ) : items.length === 0 && libraryEmpty ? (
+        <MusicEmptyLibrary />
       ) : items.length === 0 ? (
         <EmptyState icon={Mic2} title={t('music.empty.noArtistsYet')} description={t('music.description.noArtistsYet')} />
       ) : (
@@ -35,7 +39,7 @@ export default function MusicArtistsPage() {
               key={a.key}
               to={`/music/artists/${encodeURIComponent(a.key)}`}
               data-artist={a.key}
-              className="group flex flex-col items-center gap-2.5 rounded-2xl text-center focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-green-500"
+              className="group flex flex-col items-center gap-2.5 rounded-2xl text-center focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring"
             >
               <div className="w-full overflow-hidden rounded-full transition-[filter] group-hover:brightness-105 [&>*]:rounded-full">
                 <ListCover fileIds={[a.cover_file_id]} size="card" kind="album" />

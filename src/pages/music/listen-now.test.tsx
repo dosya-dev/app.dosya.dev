@@ -58,6 +58,18 @@ describe('Listen now', () => {
     expect(c.querySelector('[data-tag-album="a|b"]')).not.toBeNull();
   });
 
+  it('an empty library shows the compact empty state, not the empty sections', async () => {
+    const base = apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((p: unknown) => String(p).startsWith('/api/music/home')
+      ? Promise.resolve({ ok: true, recent: [], counts: { songs: 0, favourites: 0, recently_added: 0, most_played: 0, missing_tags: 0 } })
+      : base(p));
+    const c = await mount();
+    expect(c.querySelector('[data-music-empty-library]')).not.toBeNull();
+    expect(c.textContent).toContain('No songs yet');
+    expect(c.querySelector('[data-testid="music-get-started"]')!.getAttribute('href')).toBe('/music/listen?intro=1');
+    for (const s of ['Nothing played yet', 'Jump back in', 'Made for you', 'Your albums']) expect(c.textContent).not.toContain(s);
+  });
+
   it('listen-now tile plays its list', async () => {
     const c = await mount();
     const tile = c.querySelector<HTMLElement>('[data-recent="list:l1"]')!;

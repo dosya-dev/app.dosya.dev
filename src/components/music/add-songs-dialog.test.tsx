@@ -18,10 +18,42 @@ let el: HTMLDivElement | null = null;
 beforeEach(() => { useWorkspace.setState({ activeId: 'ws_1' }); apiMock.mockReset(); });
 afterEach(() => { if (root) act(() => root!.unmount()); el?.remove(); root = null; el = null; });
 
+const song = (id: string) => ({ file_id: id, name: `${id}.mp3`, folder_id: null, extension: 'mp3', size_bytes: 1, created_at: 1 });
+const ids = (prefix: string, from: number, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${from + i}`);
+
+/** Library pages by search, then by cursor ('' = the first page). */
+type Pages = Record<string, Record<string, { items: string[]; next: string | null }>>;
+
+async function settle() {
+  await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); });
+}
+
+async function mountPages(pages: Pages, existing: Iterable<string> = []) {
+  apiMock.mockImplementation(async (url: string, init?: { method?: string }) => {
+    if (init?.method === 'POST') return { ok: true, added: 1 };
+    const u = new URL(url, 'http://x');
+    const byCursor = pages[u.searchParams.get('q') ?? ''] ?? { '': { items: [], next: null } };
+    const page = byCursor[u.searchParams.get('cursor') ?? ''] ?? { items: [], next: null };
+    const total = Object.values(byCursor).reduce((n, p) => n + p.items.length, 0);
+    return { ok: true, view: 'songs', total, next_cursor: page.next, truncated: false, items: page.items.map(song) };
+  });
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => {
+    root!.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AddSongsDialog open listId="l1" existingIds={new Set(existing)} onOpenChange={() => {}} />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+}
+
 async function mount(total: number, shown: number) {
   apiMock.mockResolvedValue({
     ok: true, view: 'songs', total, next_cursor: null, truncated: false,
-    items: Array.from({ length: shown }, (_, i) => ({ file_id: `f${i}`, name: `s${i}.mp3`, folder_id: null, extension: 'mp3', size_bytes: 1, created_at: 1 })),
+    items: Array.from({ length: shown }, (_, i) => song(`f${i}`)),
   });
   el = document.createElement('div');
   document.body.appendChild(el);
@@ -33,16 +65,136 @@ async function mount(total: number, shown: number) {
       </QueryClientProvider>,
     );
   });
-  await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); });
+  await settle();
+}
+
+const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.body.querySelector<T>(sel);
+const selectAll = () => q<HTMLButtonElement>('[data-testid="add-songs-select-all"]')!;
+const addBtn = () => q<HTMLButtonElement>('[data-action="confirm-add-songs"]')!;
+const row = (id: string) => q<HTMLButtonElement>(`[data-song="${id}"]`)!;
+const click = async (b: HTMLElement) => { await act(async () => { b.click(); }); await settle(); };
+
+async function search(text: string) {
+  const input = q<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  await settle();
 }
 
 describe('AddSongsDialog', () => {
   it('says so when more songs exist than are shown', async () => {
     await mount(450, 200);
-    expect(document.body.querySelector('[data-testid="add-songs-truncated"]')?.textContent).toContain('first 200 songs');
+    expect(q('[data-testid="add-songs-truncated"]')?.textContent).toContain('first 200 songs');
   });
   it('shows no hint when everything is shown', async () => {
     await mount(3, 3);
-    expect(document.body.querySelector('[data-testid="add-songs-truncated"]')).toBeNull();
+    expect(q('[data-testid="add-songs-truncated"]')).toBeNull();
+  });
+});
+
+describe('AddSongsDialog: Select all', () => {
+  it('ticks only the songs not in the playlist and counts them on the button', async () => {
+    await mountPages({ '': { '': { items: ['f0', 'f1', 'f2'], next: null } } }, ['f1']);
+    expect(selectAll().getAttribute('role')).toBe('checkbox');
+    expect(selectAll().textContent).toContain('Select all');
+    expect(selectAll().getAttribute('aria-checked')).toBe('false');
+    await click(selectAll());
+    expect(row('f0').getAttribute('aria-checked')).toBe('true');
+    expect(row('f2').getAttribute('aria-checked')).toBe('true');
+    expect(selectAll().getAttribute('aria-checked')).toBe('true');
+    expect(addBtn().textContent).toContain('Add 2 songs');
+  });
+
+  it('is none, mixed, all, and unticking clears the search', async () => {
+    await mountPages({ '': { '': { items: ['f0', 'f1', 'f2'], next: null } } });
+    await click(row('f1'));
+    expect(selectAll().getAttribute('aria-checked')).toBe('mixed');
+    await click(selectAll());
+    expect(selectAll().getAttribute('aria-checked')).toBe('true');
+    expect(addBtn().textContent).toContain('Add 3 songs');
+    await click(selectAll());
+    expect(selectAll().getAttribute('aria-checked')).toBe('false');
+    expect(addBtn().disabled).toBe(true);
+  });
+
+  it('keeps manual ticks across a search and applies to the new results', async () => {
+    await mountPages({
+      '': { '': { items: ['f0', 'f1'], next: null } },
+      b: { '': { items: ['b0', 'b1'], next: null } },
+    });
+    await click(row('f0'));
+    await search('b');
+    expect(row('b0')).toBeTruthy();
+    expect(selectAll().getAttribute('aria-checked')).toBe('false');
+    await click(selectAll());
+    expect(selectAll().getAttribute('aria-checked')).toBe('true');
+    expect(addBtn().textContent).toContain('Add 3 songs');
+    await click(selectAll());
+    expect(addBtn().textContent).toContain('Add 1 song');
+  });
+
+  it('reads the pages not shown and ticks every matching song', async () => {
+    await mountPages({ '': {
+      '': { items: ids('f', 0, 200), next: '200' },
+      '200': { items: ids('f', 200, 250), next: '450' },
+      '450': { items: ids('f', 450, 10), next: null },
+    } }, ['f3']);
+    expect(selectAll().getAttribute('aria-checked')).toBe('false');
+    await click(selectAll());
+    expect(apiMock.mock.calls.some(([u]) => String(u).includes('cursor=200'))).toBe(true);
+    expect(apiMock.mock.calls.some(([u]) => String(u).includes('cursor=450'))).toBe(true);
+    expect(addBtn().textContent).toContain('Add 459 songs');
+    expect(selectAll().getAttribute('aria-checked')).toBe('true');
+    expect(q('[data-testid="add-songs-room-note"]')).toBeNull();
+  });
+
+  it('ticks only as many as still fit and says so', async () => {
+    const existing = ids('x', 0, 4990);
+    await mountPages({ '': { '': { items: ids('f', 0, 20), next: null } } }, existing);
+    await click(selectAll());
+    expect(addBtn().textContent).toContain('Add 10 songs');
+    expect(selectAll().getAttribute('aria-checked')).toBe('true');
+    expect(q('[data-testid="add-songs-room-note"]')?.textContent).toBe('Only 10 more songs fit.');
+    await click(selectAll());
+    expect(q('[data-testid="add-songs-room-note"]')).toBeNull();
+  });
+
+  it('stops reading pages once the room is filled', async () => {
+    await mountPages({ '': {
+      '': { items: ids('f', 0, 200), next: '200' },
+      '200': { items: ids('f', 200, 250), next: '450' },
+      '450': { items: ids('f', 450, 500), next: null },
+    } }, ids('x', 0, 4700));
+    await click(selectAll());
+    expect(apiMock.mock.calls.some(([u]) => String(u).includes('cursor=450'))).toBe(false);
+    expect(addBtn().textContent).toContain('Add 300 songs');
+    expect(q('[data-testid="add-songs-room-note"]')?.textContent).toBe('Only 300 more songs fit.');
+  });
+
+  it('is disabled when every result is already in the playlist', async () => {
+    await mountPages({ '': { '': { items: ['f0', 'f1'], next: null } } }, ['f0', 'f1']);
+    expect(selectAll().disabled).toBe(true);
+  });
+
+  it('adds every ticked song', async () => {
+    await mountPages({ '': { '': { items: ['f0', 'f1'], next: null } } });
+    await click(selectAll());
+    await click(addBtn());
+    const post = apiMock.mock.calls.find(([, init]) => (init as { method?: string } | undefined)?.method === 'POST');
+    expect(JSON.parse((post![1] as { body: string }).body).file_ids).toEqual(['f0', 'f1']);
+  });
+});
+
+describe('AddSongsDialog strings', () => {
+  const catalogs = import.meta.glob<Record<string, string>>('../../i18n/messages/*.json', { eager: true, import: 'default' });
+  it('every shipped language has Select all and the room note, with its count', () => {
+    expect(Object.keys(catalogs).length).toBe(40);
+    for (const [file, messages] of Object.entries(catalogs)) {
+      expect(messages['common.action.selectAll'], file).toBeTruthy();
+      expect(messages['music.label.onlyCountMoreSongsFit'], file).toMatch(/^\{count, plural, .*#/);
+    }
   });
 });

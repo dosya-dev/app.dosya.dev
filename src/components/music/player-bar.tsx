@@ -135,7 +135,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
             type="button"
             onClick={() => player().toggle()}
             aria-label={playing ? t('common.accessibility.pause') : t('common.accessibility.play')}
-            className="inline-flex size-10 items-center justify-center rounded-full bg-foreground text-background transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {playing ? <Pause className="size-4 fill-current" aria-hidden /> : <Play className="size-4 fill-current rtl:-scale-x-100" aria-hidden />}
           </button>
@@ -183,7 +183,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
         </button>
         <span
           title={t('music.tooltip.playingOnThisBrowser')}
-          className="mx-1 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 text-xs text-primary"
+          className="mx-1 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-2.5 text-xs font-medium text-primary-foreground"
         >
           <MonitorSpeaker className="size-3.5" aria-hidden />
           {t('music.label.thisBrowser')}
@@ -204,7 +204,7 @@ function PlayerBarInner({ track }: { track: QueueTrack }) {
           value={effectiveVolume}
           onChange={(e) => player().setVolume(Number(e.target.value))}
           aria-label={t('common.accessibility.volume')}
-          className="h-1 w-20 cursor-pointer accent-foreground"
+          className="h-1 w-20 cursor-pointer accent-primary"
         />
       </div>
     </div>

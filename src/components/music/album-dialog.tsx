@@ -278,7 +278,7 @@ function Form({ mode, list, onOpenChange, onSaved }: AlbumDialogProps) {
                 ) : showExisting ? (
                   <ListCover fileIds={list.cover_file_ids} coverFileId={list.cover_file_id} size="card" kind="album" />
                 ) : (
-                  <button type="button" onClick={() => coverInput.current?.click()} className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-green-500">
+                  <button type="button" onClick={() => coverInput.current?.click()} className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
                     <ImagePlus className="size-6" aria-hidden="true" />
                     {t('music.description.dropAnImageHere')}
                   </button>
@@ -367,7 +367,7 @@ function Form({ mode, list, onOpenChange, onSaved }: AlbumDialogProps) {
                           if (e.key === 'ArrowUp') { e.preventDefault(); move(i, i - 1); }
                           if (e.key === 'ArrowDown') { e.preventDefault(); move(i, i + 1); }
                         }}
-                        className="cursor-grab text-muted-foreground focus-visible:outline-2 focus-visible:outline-green-500"
+                        className="cursor-grab text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <GripVertical className="size-4" aria-hidden="true" />
                       </button>
@@ -384,7 +384,7 @@ function Form({ mode, list, onOpenChange, onSaved }: AlbumDialogProps) {
                         type="button"
                         aria-label={t('music.accessibility.removeSongFromAlbum', { title: en.title })}
                         onClick={() => setEntries((prev) => prev.filter((x) => x.key !== en.key))}
-                        className="rounded p-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-green-500"
+                        className="rounded p-1 text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                       </button>

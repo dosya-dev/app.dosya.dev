@@ -21,11 +21,11 @@ export function ListChips({ list }: { list: MusicList }) {
   return (
     <span className="inline-flex items-center gap-1.5" data-tag="shared">
       {list.access !== 'owner' && list.owner_name && (
-        <span className="flex size-5 items-center justify-center rounded-full bg-blue-500/15 text-[10px] font-semibold text-blue-700 dark:text-blue-300" title={list.owner_name}>
+        <span className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary-text" title={list.owner_name}>
           {initialsOf(list.owner_name)}
         </span>
       )}
-      <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-xs font-semibold text-blue-800 dark:text-blue-200">
+      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary-text">
         {t('music.label.shared')}{list.member_count > 0 ? ` · ${formatNumber(list.member_count)}` : ''}
       </span>
     </span>

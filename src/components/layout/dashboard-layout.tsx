@@ -23,6 +23,7 @@ import { prefetchDashboard } from '@/lib/dashboard-query';
 import { MaintenanceScreen } from '@/components/maintenance-screen';
 import { clearClientSession, logoutAndRedirect } from '@/lib/logout';
 import { watchSessionExpiry } from '@/lib/session-expiry';
+import { startAccountLocaleSync } from '@/lib/account-locale-sync';
 import type { MaintenanceInfo } from '@/lib/maintenance-signal';
 import { beginLoading } from '@/lib/loading-bar';
 import { Hairline } from '@/components/ui/hairline';
@@ -167,6 +168,13 @@ export function DashboardLayout() {
         });
       },
     });
+  }, [authed]);
+
+  // Tell the server which language this browser shows, so notifications are
+  // written in it.
+  useEffect(() => {
+    if (!authed) return;
+    return startAccountLocaleSync();
   }, [authed]);
 
   // The content area is a stable scroll container now (see below), so a
