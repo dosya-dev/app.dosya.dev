@@ -243,7 +243,7 @@ describe('SupportChatPanel', () => {
     });
 
     it('shows the empty state when there are no conversations', async () => {
-      await mount({ conversation: conv(), persona: ADA, loadHistory: async () => {}, history: [] });
+      await mount({ conversation: conv(), persona: ADA, loadHistory: async () => {}, history: [], historyLoaded: true });
       await click(byText('Conversations'));
       expect(dialog()!.textContent).toContain('No conversations yet');
     });

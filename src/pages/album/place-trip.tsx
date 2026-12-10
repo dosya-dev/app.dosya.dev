@@ -7,9 +7,9 @@
 // section heading carries its number.
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertCircle, Archive, ArrowLeft, ImagePlus, Images, MapPin, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Archive, ArrowLeft, ImagePlus, Images, MapPin } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FileViewer } from '@/components/file-viewer';
 import { Timeline } from '@/components/album/timeline';
@@ -116,14 +116,10 @@ function Trip({ wsId, tripId }: { wsId: string; tripId: string }) {
   } else if (off) {
     body = <EmptyState icon={Images} title={t('album.empty.albumIsNotAvailableInThisWorkspace')} />;
   } else if (gone || (trip.data && sections.length === 0)) {
-    body = <EmptyState icon={MapPin} title={t('album.empty.thisTripIsNoLongerHere')} />;
+    body = <EmptyState icon={MapPin} cards="photos" title={t('album.empty.thisTripIsNoLongerHere')} primary={{ label: t('album.label.places'), to: '/album/places' }} />;
   } else if (trip.error || !trip.data) {
     body = (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p className="mb-3 text-sm font-medium">{t('common.error.somethingWentWrong')}</p>
-        <Button variant="outline" size="sm" onClick={() => void trip.refetch()}><RefreshCw className="size-3" /> {t('common.action.tryAgain')}</Button>
-      </div>
+      <ErrorState icon={MapPin} cards="photos" onRetry={() => void trip.refetch()} />
     );
   } else {
     const info = trip.data.trip;

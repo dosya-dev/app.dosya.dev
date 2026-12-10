@@ -8,6 +8,7 @@ import { Images, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Timeline } from '@/components/album/timeline';
 import { useLibrary } from '@/hooks/use-library';
@@ -69,8 +70,10 @@ function Picker({ albumId, albumTitle, onOpenChange }: AddPhotosDialogProps) {
             <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1" aria-busy="true">
               {Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-md" />)}
             </div>
+          ) : lib.error && lib.months.length === 0 ? (
+            <ErrorState compact icon={Images} cards="photos" description={lib.error} onRetry={lib.refresh} />
           ) : lib.months.length === 0 ? (
-            <EmptyState icon={Images} title={KIND_COPY.photos.emptyTitle} />
+            <EmptyState size="compact" icon={Images} cards="photos" title={KIND_COPY.photos.emptyTitle} description={KIND_COPY.photos.emptyDescription} />
           ) : (
             <>
               <Timeline

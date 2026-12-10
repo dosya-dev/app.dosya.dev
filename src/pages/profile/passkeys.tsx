@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   browserSupportsWebAuthn, startRegistration, type PublicKeyCredentialCreationOptionsJSON,
 } from '@simplewebauthn/browser';
@@ -10,12 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { KeyRound, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { KeyRound, Loader2, Pencil, Trash2, Fingerprint } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
 import { formatDate } from '@/lib/format-locale';
 import { isPasskeyCeremonyCancelled } from '@/lib/passkey-sign-in';
 import { richText } from '@/lib/rich-text';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { SectionSkeleton, SettingRow, type Passkey, type PasskeyProof } from './shared';
 
 const MAX_NAME_LENGTH = 60;
@@ -42,11 +44,17 @@ export function PasskeysSection() {
   const [starting, setStarting] = useState(false);
   const [renaming, setRenaming] = useState<Passkey | null>(null);
   const [removing, setRemoving] = useState<Passkey | null>(null);
+  // A failed first load used to toast and then show "No passkeys yet". Now it
+  // shows the error with Try again; a failed reload keeps the list and toasts.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     const res = await req<{ ok: boolean; passkeys: Passkey[]; proof: PasskeyProof; error?: string }>('/api/me/passkeys');
-    if (res.ok) { setPasskeys(res.passkeys ?? []); setProof(res.proof ?? null); }
-    else { setPasskeys((p) => p ?? []); toast.error(t('profile.error.yourPasskeysCouldNotBeLoaded'), res.error); }
+    if (res.ok) { setPasskeys(res.passkeys ?? []); setProof(res.proof ?? null); hasLoaded.current = true; }
+    else if (hasLoaded.current) toast.error(t('profile.error.yourPasskeysCouldNotBeLoaded'), res.error);
+    else setLoadError(res.error ?? '');
   }, [t]);
 
   useEffect(() => { void load(); }, [load]);
@@ -63,6 +71,9 @@ export function PasskeysSection() {
     setAdding(true);
   };
 
+  if (passkeys === null && loadError !== null) {
+    return <ErrorState inline icon={Fingerprint} title={t('profile.error.yourPasskeysCouldNotBeLoaded')} description={loadError} onRetry={() => { void load(); }} />;
+  }
   if (passkeys === null) return <SectionSkeleton />;
 
   return (
@@ -79,7 +90,7 @@ export function PasskeysSection() {
             <p role="alert" className="py-4 text-xs text-muted-foreground">{t('sign-in.error.thisBrowserDoesNotSupportPasskeys')}</p>
           )}
           {passkeys.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">{t('profile.label.noPasskeysYet')}</p>
+            <EmptyState size="inline" icon={Fingerprint} className="my-3" title={t('profile.label.noPasskeysYet')} description={t('profile.empty.addOneToSignInWithYourFaceFingerprintOrScreenLock')} />
           ) : passkeys.map((p) => (
             <SettingRow
               key={p.id}

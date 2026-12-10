@@ -1,7 +1,9 @@
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import { localDigits } from '@/lib/format-locale';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { api } from '@/api/client';
+import { api, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { fileIconSrc } from '@/lib/helpers';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { useWorkspace } from '@/stores/workspace';
@@ -94,6 +96,10 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('dosya_fs_sidebar_collapsed') === '1');
   const [favourites, setFavourites] = useState<FavFile[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [favLoaded, setFavLoaded] = useState(false);
+  const [favError, setFavError] = useState<string | null>(null);
+  const [groupsLoaded, setGroupsLoaded] = useState(false);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
   const [fileRequestCount, setFileRequestCount] = useState(0);
 
   // Group modal
@@ -116,21 +122,39 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
     });
   };
 
+  // A failed load is not "no favourites yet" / "no groups yet": each section
+  // keeps its error and shows a one-line Try again instead of the empty copy.
   const loadFavourites = useCallback(async () => {
     if (!wsId) return;
     try {
-      const data = await api<{ ok: boolean; files?: FavFile[] }>(`/api/favourites?workspace_id=${wsId}`);
-      if (data.ok && data.files) setFavourites(data.files);
-    } catch {}
-  }, [wsId]);
+      const data = await api<{ ok: boolean; files?: FavFile[]; error?: string }>(`/api/favourites?workspace_id=${wsId}`);
+      if (data.ok) {
+        if (data.files) setFavourites(data.files);
+        setFavError(null);
+      } else {
+        setFavError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
+      }
+    } catch (err) {
+      setFavError(apiErrorMessage(err));
+    }
+    setFavLoaded(true);
+  }, [wsId, t]);
 
   const loadGroups = useCallback(async () => {
     if (!wsId) return;
     try {
-      const data = await api<{ ok: boolean; groups?: Group[] }>(`/api/groups?workspace_id=${wsId}`);
-      if (data.ok && data.groups) setGroups(data.groups);
-    } catch {}
-  }, [wsId]);
+      const data = await api<{ ok: boolean; groups?: Group[]; error?: string }>(`/api/groups?workspace_id=${wsId}`);
+      if (data.ok) {
+        if (data.groups) setGroups(data.groups);
+        setGroupsError(null);
+      } else {
+        setGroupsError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
+      }
+    } catch (err) {
+      setGroupsError(apiErrorMessage(err));
+    }
+    setGroupsLoaded(true);
+  }, [wsId, t]);
 
   const loadFileRequestCount = useCallback(async () => {
     if (!wsId) return;
@@ -301,8 +325,10 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                 <Star className="size-3 text-muted-foreground" />
                 <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t('common.label.favourites')}</span>
               </div>
-              {favourites.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground/60 ps-4.5">{t('common.label.noFavouritesYet')}</p>
+              {favError ? (
+                <ErrorState inline icon={Star} description={favError} onRetry={() => { void loadFavourites(); }} />
+              ) : !favLoaded ? null : favourites.length === 0 ? (
+                <EmptyState size="inline" icon={Star} title={t('common.label.noFavouritesYet')} description={t('files.empty.starAFileToKeepItHere')} />
               ) : (
                 <div className="space-y-0.5">
                   {favourites.map((f) => (
@@ -342,8 +368,16 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                   <Plus className="size-3" />
                 </button>
               </div>
-              {groups.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground/60 ps-4.5">{t('common.empty.noGroupsYet')}</p>
+              {groupsError ? (
+                <ErrorState inline title={t('files.error.couldNotLoadYourGroups')} description={groupsError} onRetry={() => { void loadGroups(); }} />
+              ) : !groupsLoaded ? null : groups.length === 0 ? (
+                <EmptyState
+                  size="inline"
+                  icon={FolderOpen}
+                  title={t('common.empty.noGroupsYet')}
+                  description={t('files.empty.collectFilesFromAnyFolderInOnePlace')}
+                  secondary={{ label: t('common.action.newGroup'), onClick: () => setGroupModalOpen(true) }}
+                />
               ) : (
                 <div className="space-y-0.5">
                   {groups.map((g) => {

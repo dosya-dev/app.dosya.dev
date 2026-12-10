@@ -5,10 +5,10 @@
 // the same key the API files captions under, so a caption never moves between
 // days with the viewer's zone. Owners and editors write the caption in place.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlertCircle, BookOpen, Images, Loader2 } from 'lucide-react';
+import { BookOpen, Images, Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { AlbumBodyError, AlbumEmptyBody } from './empty-body';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { PhotoTile, VideoCard } from '@/components/library/library-view';
@@ -17,7 +17,7 @@ import type { AlbumRow } from '@/lib/album-api';
 import { storyDayKey } from '@/lib/album-layout';
 import { formatDateWith } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
-import { KIND_COPY, isVideoItem, plural, type LibraryItem } from '@/lib/library-request';
+import { isVideoItem, plural, type LibraryItem } from '@/lib/library-request';
 import type { AlbumBodyProps } from './types';
 
 export type StoryBodyProps = AlbumBodyProps & { album: AlbumRow; canEdit: boolean };
@@ -98,7 +98,7 @@ function DayCaption({ albumId, day, caption, canEdit }: { albumId: string; day: 
 }
 
 export function StoryBody({
-  albumId, album, canEdit, items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany: _onSelectMany, onFavourite, onContextMenu, onFilesChange,
+  albumId, album, canEdit, items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany: _onSelectMany, onFavourite, onContextMenu, onFilesChange, onAddPhotos,
 }: StoryBodyProps) {
   const t = useT();
   const captions = useAlbumCaptions(albumId);
@@ -121,13 +121,7 @@ export function StoryBody({
   }, [hasMore, isLoadingMore, loadMore]);
 
   if (items.error && items.months.length === 0) {
-    return (
-      <div className="flex flex-col items-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p dir="auto" className="mb-3 max-w-80 text-sm text-muted-foreground">{items.error}</p>
-        <Button variant="outline" size="sm" onClick={items.refresh}>{t('common.action.tryAgain')}</Button>
-      </div>
-    );
+    return <AlbumBodyError description={items.error} onRetry={items.refresh} />;
   }
   if (items.isLoading && items.months.length === 0) {
     return (
@@ -137,7 +131,7 @@ export function StoryBody({
       </div>
     );
   }
-  if (items.months.length === 0) return <EmptyState icon={Images} title={KIND_COPY.photos.emptyTitle} />;
+  if (items.months.length === 0) return <AlbumEmptyBody onAddPhotos={onAddPhotos} />;
 
   const anySelected = selectable && selected.size > 0;
   const tile = (f: LibraryItem) => {

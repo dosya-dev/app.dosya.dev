@@ -202,6 +202,31 @@ describe('PasskeysSection', () => {
     expect(calls('/api/me/passkeys').filter(([, o]) => !o?.method)).toHaveLength(2);
   });
 
+  it('a failed load shows the error with Try again, not "No passkeys yet", and Try again lists them', async () => {
+    let fail = true;
+    apiMock.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === '/api/me/passkeys' && !options?.method) {
+        if (fail) throw new ApiError(500, JSON.stringify({ ok: false, error: 'Service temporarily unavailable' }));
+        return { ok: true, passkeys, proof };
+      }
+      return { ok: true };
+    });
+    await render();
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(container!.textContent).toContain('Your passkeys could not be loaded.');
+    expect(container!.textContent).toContain('Service temporarily unavailable');
+    expect(container!.textContent).not.toContain('No passkeys yet');
+    expect(toast.error).not.toHaveBeenCalled();
+
+    fail = false;
+    await press('Try again');
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(calls('/api/me/passkeys').filter(([, o]) => !o?.method)).toHaveLength(2);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container!.textContent).toContain('Work laptop');
+  });
+
   it('cannot start adding in a browser without WebAuthn, but can still remove', async () => {
     webauthn.browserSupportsWebAuthn.mockReturnValue(false);
     await render();

@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -20,10 +21,7 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Plus, ArrowLeft, Mail, Copy, Check, Send, Trash2, Loader2,
-  ChevronDown, FolderOpen, Home, X, Search, Inbox,
-} from 'lucide-react';
+import { Plus, ArrowLeft, Mail, Copy, Check, Send, Trash2, Loader2, ChevronDown, FolderOpen, Home, X, Search, Inbox, SearchX, Users } from 'lucide-react';
 import { timeAgo } from '@/lib/helpers';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
@@ -69,6 +67,8 @@ export default function FileRequestsPage() {
   const navigate = useNavigate();
   const [requests, setRequests] = useState<FileRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Set when the list fails to load, so it never reads "no file requests yet". */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [recipientModal, setRecipientModal] = useState<string | null>(null);
   const [editRequest, setEditRequest] = useState<FileRequest | null>(null);
@@ -77,15 +77,21 @@ export default function FileRequestsPage() {
   const loadRequests = useCallback(async () => {
     if (!workspaceId) return;
     try {
-      const data = await api<{ ok: boolean; requests: FileRequest[] }>(
+      const data = await api<{ ok: boolean; requests: FileRequest[]; error?: string }>(
         `/api/file-requests?workspace_id=${workspaceId}`,
       );
-      if (data.ok) setRequests(data.requests);
-    } catch {}
+      if (data.ok) { setRequests(data.requests); setLoadError(null); }
+      else setLoadError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
+    } catch (err) {
+      // A failed load is not "no file requests yet".
+      setLoadError(apiErrorMessage(err));
+    }
     setLoading(false);
-  }, [workspaceId]);
+  }, [workspaceId, t]);
 
   useEffect(() => { loadRequests(); }, [loadRequests]);
+
+  const retryLoad = () => { setLoading(true); setLoadError(null); void loadRequests(); };
 
   const filtered = search
     ? requests.filter((r) => (r.title ?? '').toLowerCase().includes(search.toLowerCase()))
@@ -109,7 +115,7 @@ export default function FileRequestsPage() {
         <div>
           <h1 className="text-xl font-bold">{t('common.heading.fileRequests')}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {loading ? t('common.label.loading') : t('file-requests.description.requestscountPluralOneRequestOtherRequests', { requestsCount: requests.length })}
+            {loading ? t('common.label.loading') : loadError ? '' : t('file-requests.description.requestscountPluralOneRequestOtherRequests', { requestsCount: requests.length })}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -146,15 +152,17 @@ export default function FileRequestsPage() {
               </div>
             ))}
           </div>
+        ) : loadError ? (
+          <ErrorState icon={Inbox} cards="files" description={loadError} onRetry={retryLoad} />
         ) : filtered.length === 0 ? (
           search ? (
-            <div className="py-12 text-center text-muted-foreground text-sm">{t('file-requests.label.noRequestsMatchYourSearch')}</div>
+            <EmptyState icon={SearchX} title={t('file-requests.label.noRequestsMatchYourSearch')} description={t('search.label.tryADifferentSearchTerm')} />
           ) : (
             <EmptyState
               icon={Inbox}
               title={t('file-requests.tooltip.noFileRequestsYet')}
               description={t('file-requests.description.aFileRequestCollectsFilesFromPeopleWhoDoNotHave')}
-              actions={<Button size="sm" className="h-7 text-xs" onClick={() => setCreateOpen(true)}>{t('file-requests.action.createARequest')}</Button>}
+              primary={{ label: t('file-requests.action.createARequest'), onClick: () => setCreateOpen(true) }}
             />
           )
         ) : (
@@ -615,6 +623,7 @@ function RecipientsDialog({ requestId, onClose }: { requestId: string; onClose: 
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [dataTitle, setDataTitle] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
@@ -622,16 +631,24 @@ function RecipientsDialog({ requestId, onClose }: { requestId: string; onClose: 
 
   const load = useCallback(async () => {
     try {
-      const data = await api<{ ok: boolean; recipients: Recipient[]; title: string | null }>(
+      const data = await api<{ ok: boolean; recipients: Recipient[]; title: string | null; error?: string }>(
         `/api/file-requests/${requestId}/recipients`,
       );
       if (data.ok) {
         setRecipients(data.recipients);
         if (data.title) setDataTitle(data.title);
+        setLoadError(null);
+      } else {
+        setLoadError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
       }
-    } catch {}
+    } catch (err) {
+      // A failed load is not "no recipients yet".
+      setLoadError(apiErrorMessage(err));
+    }
     setLoading(false);
-  }, [requestId]);
+  }, [requestId, t]);
+
+  const retryLoad = () => { setLoading(true); setLoadError(null); void load(); };
 
   useEffect(() => { load(); }, [load]);
 
@@ -706,8 +723,10 @@ function RecipientsDialog({ requestId, onClose }: { requestId: string; onClose: 
         <div className="max-h-64 overflow-y-auto -mx-4 px-4">
           {loading ? (
             <div className="space-y-2 py-4">{[1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : loadError ? (
+            <ErrorState inline icon={Users} className="my-2" description={loadError} onRetry={retryLoad} />
           ) : recipients.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">{t('file-requests.description.noRecipientsYetAddOneAbove')}</p>
+            <EmptyState size="inline" icon={Users} className="my-2" title={t('file-requests.empty.noRecipientsYet')} description={t('file-requests.empty.addAnEmailAboveAndWeSendThemTheRequest')} />
           ) : (
             recipients.map((r) => (
               <RecipientRow key={r.id} recipient={r} requestId={requestId} onUpdate={load} />

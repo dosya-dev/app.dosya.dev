@@ -37,7 +37,7 @@ export default function AlbumArchivePage() {
         archived="only"
         mode="unarchive"
         onTotal={setTotal}
-        empty={<EmptyState icon={Archive} title={t('album.empty.nothingArchivedYet')} />}
+        empty={<EmptyState icon={Archive} cards="photos" title={t('album.empty.nothingArchivedYet')} description={t('album.description.archivedPhotosAreHiddenFromYourPhotosTimelineOnly')} />}
       />
     </div>
   );

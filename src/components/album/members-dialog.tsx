@@ -14,7 +14,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Users } from 'lucide-react';
-import { api } from '@/api/client';
+import { api, ApiError, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useSetAlbumMembers } from '@/hooks/use-albums';
@@ -43,7 +44,12 @@ export const MAX_MEMBERS = 100;
 
 export const rosterQueryKey = (ws: string) => ['albums', ws, '__roster'] as const;
 
-/** The workspace's members, or `unavailable` when this role may not list them. */
+/**
+ * The workspace's members. `unavailable` is any failed load (callers fall back
+ * to the stored list); `forbidden` narrows it to a 403 (this role may not list
+ * them), so a screen can tell that apart from a load that failed and offer
+ * Try again (`refetch`) with the reason (`error`).
+ */
 export function useWorkspaceRoster(enabled: boolean) {
   const ws = useWorkspace((s) => s.activeId);
   const q = useQuery({
@@ -53,7 +59,11 @@ export function useWorkspaceRoster(enabled: boolean) {
     retry: false,
     staleTime: 60_000,
   });
-  return { members: q.data ?? [], unavailable: q.isError, isLoading: q.isLoading && enabled, loaded: q.isSuccess };
+  const forbidden = q.error instanceof ApiError && q.error.status === 403;
+  return {
+    members: q.data ?? [], unavailable: q.isError, forbidden, error: q.isError ? apiErrorMessage(q.error) : null,
+    refetch: q.refetch, isLoading: q.isLoading && enabled, loaded: q.isSuccess,
+  };
 }
 
 export function initialsOf(name: string | null | undefined): string {
@@ -162,8 +172,10 @@ export function MembersDialog({ open, onOpenChange, albumId, ownerId, members }:
           </span>
         </div>
 
-        {roster.unavailable ? (
+        {roster.forbidden ? (
           <p className="text-sm text-muted-foreground">{t('album.description.memberListUnavailable')}</p>
+        ) : roster.unavailable ? (
+          <ErrorState compact icon={Users} cards="rows" description={roster.error} onRetry={() => { void roster.refetch(); }} />
         ) : roster.isLoading ? (
           <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
         ) : people.length > 0 && (

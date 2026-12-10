@@ -1,16 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { localDigits } from '@/lib/format-locale';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { api } from '@/api/client';
+import { api, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useWorkspace } from '@/stores/workspace';
 import { Badge } from '@/components/ui/badge';
 import { useLocale, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Search, Share2, FileInput, Grid3X3, List,
-} from 'lucide-react';
+import { Search, Share2, FileInput, Grid3X3, List, SearchX } from 'lucide-react';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import {
   humanSize, timeAgo, fileIconSrc, folderIconSrc, isImage,
@@ -92,6 +92,8 @@ function NameSearch() {
     try { localStorage.setItem(VIEW_STORAGE_KEY, v); } catch { /* private mode: the choice lives for this page only */ }
   };
   const [loading, setLoading] = useState(false);
+  /** Set when /api/search fails, so the page never reads "no results" over it. */
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [files, setFiles] = useState<FileResult[]>([]);
   const [folders, setFolders] = useState<FolderResult[]>([]);
   const [shared, setShared] = useState<SharedResult[]>([]);
@@ -101,9 +103,11 @@ function NameSearch() {
   const doSearch = useCallback(async () => {
     if (!wsId || !query) return;
     setLoading(true);
+    setSearchError(null);
     try {
       const data = await api<{
         ok: boolean;
+        error?: string;
         files: FileResult[];
         folders: FolderResult[];
         shared: SharedResult[];
@@ -121,10 +125,15 @@ function NameSearch() {
           shared: data.pagination.total_shares,
           requests: data.pagination.total_requests,
         });
+      } else {
+        setSearchError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
       }
-    } catch {}
+    } catch (err) {
+      // A failed search is not "no results found".
+      setSearchError(apiErrorMessage(err));
+    }
     setLoading(false);
-  }, [wsId, query]);
+  }, [wsId, query, t]);
 
   useEffect(() => { doSearch(); }, [doSearch]);
 
@@ -243,13 +252,17 @@ function NameSearch() {
               </div>
             ))}
           </div>
+        ) : searchError ? (
+          <ErrorState
+            icon={Search}
+            cards="files"
+            title={t('common.error.couldnTSearchFiles')}
+            description={searchError}
+            onRetry={() => { void doSearch(); }}
+          />
         ) : totalCount === 0 ? (
           contentHits > 0 || contentPending ? null : (
-          <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-            <Search className="size-12 text-muted-foreground/20" />
-            <p className="text-sm font-medium text-muted-foreground">{t('search.label.noResultsFound')}</p>
-            <p className="text-xs text-muted-foreground">{t('search.label.tryADifferentSearchTerm')}</p>
-          </div>
+          <EmptyState icon={SearchX} title={t('search.label.noResultsFound')} description={t('search.label.tryADifferentSearchTerm')} />
           )
         ) : (
           <>

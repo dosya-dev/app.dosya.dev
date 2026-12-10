@@ -370,3 +370,18 @@ describe('ProviderPickerDialog - reset on reopen (IMPORTANT 1 regression guard)'
       .toBe('Home');
   });
 });
+
+describe('ProviderPickerDialog: a failed accounts load', () => {
+  it('ends the spinner in an error with Try again, which lists the accounts again', async () => {
+    listAccountsMock.mockRejectedValueOnce(new Error('offline'));
+    await renderDialog();
+    expect(document.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('No account connected yet');
+
+    listAccountsMock.mockResolvedValueOnce([]);
+    const retry = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); await flush(); });
+    expect(listAccountsMock).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="error-state"]')).toBeNull();
+  });
+});

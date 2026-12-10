@@ -41,6 +41,8 @@ function render(props: Partial<Parameters<typeof VaultSidebar>[0]> = {}) {
         onSelect={props.onSelect ?? onSelect}
         onNewSpace={props.onNewSpace ?? onNewSpace}
         views={props.views}
+        spacesError={props.spacesError}
+        onRetrySpaces={props.onRetrySpaces}
       />,
     );
   });
@@ -139,5 +141,23 @@ describe('VaultSidebar', () => {
     const views = [...container!.querySelectorAll('[data-vault-view]')];
     expect(views.map((v) => v.textContent)).toEqual(['', '', '']);
     expect(views.map((v) => v.getAttribute('aria-label'))).toEqual(['Files', 'Photos', 'Albums']);
+  });
+
+  it('a failed Space list shows a compact error with Try again in place of "No Spaces yet"', () => {
+    const onRetrySpaces = vi.fn();
+    render({ mySpaces: [], spacesError: 'Network error', onRetrySpaces });
+    const alert = container!.querySelector('[data-testid="error-state"]')!;
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toContain('Could not check for shared Spaces.');
+    expect(alert.textContent).toContain('Network error');
+    expect(container!.textContent).not.toContain('No Spaces yet');
+    click([...alert.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!);
+    expect(onRetrySpaces).toHaveBeenCalledTimes(1);
+  });
+
+  it('without an error, an empty list still says "No Spaces yet"', () => {
+    render({ mySpaces: [] });
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container!.textContent).toContain('No Spaces yet');
   });
 });

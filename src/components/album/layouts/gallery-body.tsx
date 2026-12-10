@@ -2,18 +2,17 @@
 // Timeline, in the album's sort, loading more as it scrolls, with the year
 // scrubber on the inline end, as on Photos.
 import { useEffect, useMemo, useRef } from 'react';
-import { AlertCircle, Images, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { AlbumBodyError, AlbumEmptyBody } from './empty-body';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Timeline } from '@/components/album/timeline';
 import { YearBar, useJumpToMonth, useVisibleMonth } from '@/components/album/year-bar';
-import { KIND_COPY } from '@/lib/library-request';
 import { useT } from '@/lib/i18n';
 import type { AlbumBodyProps } from './types';
 
 export function GalleryBody({
-  items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu,
+  items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu, onAddPhotos,
 }: AlbumBodyProps) {
   const t = useT();
   // The scrubber on the inline end, as on Photos.
@@ -33,13 +32,7 @@ export function GalleryBody({
   }, [hasMore, isLoadingMore, loadMore]);
 
   if (items.error && items.months.length === 0) {
-    return (
-      <div className="flex flex-col items-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p dir="auto" className="mb-3 max-w-80 text-sm text-muted-foreground">{items.error}</p>
-        <Button variant="outline" size="sm" onClick={items.refresh}>{t('common.action.tryAgain')}</Button>
-      </div>
-    );
+    return <AlbumBodyError description={items.error} onRetry={items.refresh} />;
   }
   if (items.isLoading && items.months.length === 0) {
     return (
@@ -48,7 +41,7 @@ export function GalleryBody({
       </div>
     );
   }
-  if (items.months.length === 0) return <EmptyState icon={Images} title={KIND_COPY.photos.emptyTitle} />;
+  if (items.months.length === 0) return <AlbumEmptyBody onAddPhotos={onAddPhotos} />;
 
   const counts = items.isPlaceholder ? {} : items.counts;
   return (

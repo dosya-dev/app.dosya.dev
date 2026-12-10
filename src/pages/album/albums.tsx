@@ -6,9 +6,11 @@
 // left, with Take over.
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Clapperboard, Heart, Images, Lock, Plus, ScanLine, Sparkles } from 'lucide-react';
+import { Clapperboard, Heart, Images, Lock, Plus, ScanLine, Sparkles, SquareLibrary } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { CreateAlbumDialog } from '@/components/album/create-album-dialog';
@@ -221,15 +223,15 @@ export default function AlbumsPage() {
           <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-4" aria-busy="true">
             {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />)}
           </div>
+        ) : albums.isError ? (
+          <ErrorState icon={SquareLibrary} cards="photos" description={apiErrorMessage(albums.error)} onRetry={() => { void albums.refetch(); }} />
         ) : shown.length === 0 ? (
           <EmptyState
-            icon={Images}
+            icon={SquareLibrary}
+            cards="photos"
             title={kind ? t('album.empty.noAlbumsOfKind', { kind }) : t('album.empty.noAlbumsYet')}
-            actions={kind && canCreate ? (
-              <Button onClick={() => setCreating(true)} data-testid="new-album-empty">
-                <Plus className="size-4" /> {t('album.action.newAlbum')}
-              </Button>
-            ) : undefined}
+            description={t('album.empty.gatherPhotosFromAnyDayOrTripInOneAlbum')}
+            primary={kind && canCreate ? { label: t('album.action.newAlbum'), onClick: () => setCreating(true), icon: Plus, testId: 'new-album-empty' } : undefined}
           />
         ) : (
           <div className="grid grid-cols-2 gap-x-5 gap-y-7 md:grid-cols-3 xl:grid-cols-4" data-testid="album-grid">

@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
 import { CopyCheck } from '@/components/ui/copy-check';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { apiErrorMessage } from '@/api/client';
 import { Progress } from '@/components/ui/progress';
 import { useT } from '@/lib/i18n';
 import { friendStatusLabel, getReferralSummary, type ReferralSummary } from '@/api/referrals';
@@ -18,10 +21,18 @@ export default function ReferralsPage() {
   const [data, setData] = useState<ReferralSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    getReferralSummary().then(setData).catch(() => {}).finally(() => setLoading(false));
+  const load = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
+    getReferralSummary()
+      .then(setData)
+      .catch((err) => setLoadError(apiErrorMessage(err)))
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const copy = async () => {
     if (!data) return;
@@ -42,7 +53,7 @@ export default function ReferralsPage() {
   if (!data) {
     return (
       <div className="p-6 max-w-2xl mx-auto">
-        <p className="text-sm text-muted-foreground">{t('referrals.error.failedToLoadYourReferralsPleaseTryAgain')}</p>
+        <ErrorState icon={Gift} title={t('referrals.error.failedToLoadYourReferralsPleaseTryAgain')} description={loadError} onRetry={load} />
       </div>
     );
   }
@@ -97,9 +108,7 @@ export default function ReferralsPage() {
           <p className="text-sm font-medium">{t('referrals.label.invitedFriends')}</p>
         </div>
         {data.friends.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted-foreground">
-            {t('referrals.description.noInvitesYetShareYourLinkToGetStarted')}
-          </p>
+          <EmptyState size="inline" icon={Gift} className="m-3" title={t('referrals.empty.noInvitesYet')} description={t('referrals.empty.shareYourLinkToGetStarted')} />
         ) : (
           data.friends.map((f, i) => (
             <div key={i} className="flex items-center justify-between px-5 py-3 border-b last:border-b-0">

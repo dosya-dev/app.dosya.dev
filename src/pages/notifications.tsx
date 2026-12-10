@@ -1,8 +1,12 @@
+import { Bell, Check } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { fetchList } from "../api/notifications";
 import { groupByDay, type NotificationItem } from "../lib/notifications";
 import { NotificationCard } from "../components/notifications/notification-card";
 import { useT } from "../lib/i18n";
+import { apiErrorMessage } from "../api/client";
+import { ErrorState } from "../components/ui/error-state";
+import { EmptyState } from "../components/ui/empty-state";
 
 export default function NotificationsPage() {
   const t = useT();
@@ -10,15 +14,19 @@ export default function NotificationsPage() {
   const [before, setBefore] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const now = Math.floor(Date.now() / 1000);
 
   const load = useCallback(async (cursor?: number) => {
     setLoading(true);
+    setError(null);
     try {
       const { items: page, nextBefore } = await fetchList(cursor);
       setItems((prev) => (cursor ? [...prev, ...page] : page));
       setBefore(nextBefore);
       if (!nextBefore) setDone(true);
+    } catch (e) {
+      setError(apiErrorMessage(e));
     } finally { setLoading(false); }
   }, []);
 
@@ -29,7 +37,16 @@ export default function NotificationsPage() {
   return (
     <div className="max-w-2xl mx-auto p-4">
       <h1 className="text-xl font-semibold mb-4">{t('common.heading.notifications')}</h1>
-      {items.length === 0 && !loading && <p className="text-muted-foreground text-center py-12">{t('notifications.description.nothingHereYet')}</p>}
+      {items.length === 0 && loading && <p className="text-muted-foreground text-center py-12">{t('common.status.loading')}</p>}
+      {items.length === 0 && !loading && error && (
+        <ErrorState icon={Bell} title={t('notifications.error.weCouldNotLoadYourNotifications')} description={error} onRetry={() => load()} />
+      )}
+      {items.length > 0 && !loading && error && (
+        <ErrorState inline icon={Bell} className="mb-3" description={error} onRetry={() => before && load(before)} />
+      )}
+      {items.length === 0 && !loading && !error && (
+        <EmptyState icon={Check} cards="rows" title={t('notifications.empty.youReAllCaughtUp')} description={t('notifications.empty.sharesCommentsAndInvitesShowUpHere')} />
+      )}
       <div className="border rounded-xl overflow-hidden divide-y">
         {groups.map((g) => (
           <div key={g.label}>

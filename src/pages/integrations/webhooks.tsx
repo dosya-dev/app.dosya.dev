@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { IntegrationLayout } from '@/components/integrations/integration-layout';
 import { api, apiErrorMessage } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
@@ -11,6 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -19,7 +21,7 @@ import {
 } from '@/components/ui/table';
 import {
   Plus, Trash2, Loader2, Send, RotateCw, Copy, Check, ChevronDown, ChevronUp,
-  ChevronLeft, ChevronRight, AlertTriangle, KeyRound,
+  ChevronLeft, ChevronRight, AlertTriangle, KeyRound, Webhook,
 } from 'lucide-react';
 import { timeAgo } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
@@ -84,6 +86,11 @@ export default function WebhooksPage() {
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newSecret, setNewSecret] = useState<{ secret: string; url: string } | null>(null);
+  // A failed first load used to toast and then say "No webhook endpoints yet".
+  // Now it shows the error with Try again; a failed reload (after an edit)
+  // keeps the endpoints on screen and toasts.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loaded = useRef(false);
 
   const load = useCallback(async () => {
     if (!workspaceId) return;
@@ -91,12 +98,15 @@ export default function WebhooksPage() {
       const data = await api<{ ok: boolean; webhooks: WebhookEndpoint[] }>(
         `/api/webhooks?workspace_id=${workspaceId}`,
       );
-      if (data.ok) setWebhooks(data.webhooks);
+      if (data.ok) { setWebhooks(data.webhooks ?? []); setLoadError(null); loaded.current = true; }
     } catch (err) {
-      toast.error(t('integrations-webhooks.error.failedToLoadWebhooks'), apiErrorMessage(err));
+      if (loaded.current) toast.error(t('integrations-webhooks.error.failedToLoadWebhooks'), apiErrorMessage(err));
+      else setLoadError(apiErrorMessage(err));
     }
     setLoading(false);
   }, [workspaceId, t]);
+
+  const retry = () => { setLoadError(null); setLoading(true); void load(); };
 
   useEffect(() => { load(); }, [load]);
 
@@ -120,7 +130,7 @@ export default function WebhooksPage() {
 
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          {loading ? t('common.label.loading') : t('integrations-webhooks.description.webhookscountPluralOneEndpointOtherEndpoints', { webhooksCount: webhooks.length })}
+          {loading ? t('common.label.loading') : loadError !== null ? null : t('integrations-webhooks.description.webhookscountPluralOneEndpointOtherEndpoints', { webhooksCount: webhooks.length })}
         </p>
         <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)} disabled={!workspaceId}>
           <Plus className="size-4" /> {t('integrations-webhooks.action.newEndpoint')}
@@ -137,10 +147,16 @@ export default function WebhooksPage() {
             </Card>
           ))}
         </div>
+      ) : loadError !== null ? (
+        <ErrorState icon={Webhook} title={t('integrations-webhooks.error.failedToLoadWebhooks')} description={loadError} onRetry={retry} />
       ) : webhooks.length === 0 ? (
-        <Card className="gap-0 py-12 text-center text-sm text-muted-foreground">
-          {t('integrations-webhooks.description.noWebhookEndpointsYetClickLdquoNewEndpointRdquoToRegisterOne')}
-        </Card>
+        <EmptyState
+          icon={Webhook}
+          cards="rows"
+          title={t('integrations-webhooks.empty.noWebhookEndpointsYet')}
+          description={t('integrations-webhooks.empty.addAnEndpointAndWeSendItEventsAsTheyHappen')}
+          primary={workspaceId ? { label: t('integrations-webhooks.action.newEndpoint'), icon: Plus, onClick: () => setCreateOpen(true) } : undefined}
+        />
       ) : (
         <div className="space-y-3">
           {webhooks.map((w) => (
@@ -345,19 +361,23 @@ function DeliveriesSection({ endpointId }: { endpointId: string }) {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [redeliveringId, setRedeliveringId] = useState<string | null>(null);
+  // A failed load used to toast and then say "No deliveries yet" (or leave the
+  // previous page's rows up). Now the panel shows the error with Try again.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await api<{ ok: boolean; deliveries: Delivery[]; pagination: Pagination }>(
         `/api/webhooks/${endpointId}/deliveries?page=${page}&per_page=10`,
       );
-      if (data.ok) { setDeliveries(data.deliveries); setPagination(data.pagination); }
+      if (data.ok) { setDeliveries(data.deliveries ?? []); setPagination(data.pagination); }
     } catch (err) {
-      toast.error(t('integrations-webhooks.error.failedToLoadDeliveries'), apiErrorMessage(err));
+      setLoadError(apiErrorMessage(err));
     }
     setLoading(false);
-  }, [endpointId, page, t]);
+  }, [endpointId, page]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -386,10 +406,10 @@ function DeliveriesSection({ endpointId }: { endpointId: string }) {
         <div className="space-y-2">
           {[1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}
         </div>
+      ) : loadError !== null ? (
+        <ErrorState inline icon={Send} title={t('integrations-webhooks.error.failedToLoadDeliveries')} description={loadError} onRetry={() => { void load(); }} />
       ) : deliveries.length === 0 ? (
-        <p className="py-6 text-center text-xs text-muted-foreground">
-          {t('integrations-webhooks.description.noDeliveriesYetSendATestEventToSeeOneHere')}
-        </p>
+        <EmptyState size="inline" icon={Send} title={t('integrations-webhooks.empty.noDeliveriesYet')} description={t('integrations-webhooks.empty.sendATestEventToSeeOneHere')} />
       ) : (
         <Table>
           <TableHeader>

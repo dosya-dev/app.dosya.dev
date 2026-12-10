@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import maplibregl from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import { MapPin as MapPinIcon, Loader2 } from 'lucide-react';
@@ -14,9 +14,10 @@ import { fileThumbUrl, fileRawUrl } from '@/lib/file-url';
 import { FileViewer } from '@/components/file-viewer';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { filterNavParams, groupNavParams } from '@/lib/files-params';
-import { Button } from '@/components/ui/button';
 import { useDir, useT } from '@/lib/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 
 let pmtilesRegistered = false;
 function ensurePmtiles() {
@@ -24,6 +25,9 @@ function ensurePmtiles() {
   maplibregl.addProtocol('pmtiles', new Protocol().tile);
   pmtilesRegistered = true;
 }
+
+// The empty and error states float over the map in a card of their own.
+const MAP_CARD = 'pointer-events-auto w-[min(360px,calc(100vw-2rem))] rounded-3xl border bg-background/95 shadow-lg backdrop-blur';
 
 // Lucide's default SVG frame (see lucide-react's defaultAttributes) - matched by
 // hand so the marker icons render without mounting a React tree into imperative
@@ -69,6 +73,8 @@ export default function MapPage() {
   const [pins, setPins] = useState<MapPin[]>([]);
   const [counts, setCounts] = useState({ gps: 0, approximate: 0, pending: 0 });
   const [loading, setLoading] = useState(true);
+  /** Set when the pins fail to load, so the map never reads "no geotagged photos yet" over it. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [viewerFile, setViewerFile] = useState<FilePin | null>(null);
   const [showApprox, setShowApprox] = useState(true);
   const [filters, setFilters] = useState<MapFilters>({});
@@ -94,12 +100,17 @@ export default function MapPage() {
   const loadPins = useCallback(async () => {
     if (!wsId) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await fetchMapPins(wsId, filters);
       if (data.ok) { setPins(data.pins); setCounts(data.counts); }
-    } catch { /* leave empty state */ }
+      else setLoadError((data as { error?: string }).error || t('common.error.somethingWentWrongPleaseTryAgain'));
+    } catch (err) {
+      // A failed load is not "no geotagged photos yet".
+      setLoadError(apiErrorMessage(err));
+    }
     setLoading(false);
-  }, [wsId, filters]);
+  }, [wsId, filters, t]);
 
   useEffect(() => { loadPins(); }, [loadPins]);
   useEffect(() => subscribeThemeChange(() => setDark(document.documentElement.classList.contains('dark'))), []);
@@ -369,32 +380,44 @@ export default function MapPage() {
         </div>
       )}
 
-      {!loading && visiblePins.length === 0 && (
+      {!loading && loadError && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+          <div className={MAP_CARD}>
+            <ErrorState compact icon={MapPinIcon} cards="photos" description={loadError} onRetry={() => { void loadPins(); }} />
+          </div>
+        </div>
+      )}
+
+      {!loading && !loadError && visiblePins.length === 0 && (
         pins.length === 0 && counts.pending === 0 ? (
           // Genuinely no located items anywhere - distinct from the two cases
           // below, which just hide what's already there (approximate filter)
           // or are still finding out (scan in progress).
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-            <div className="pointer-events-auto">
+            <div className={MAP_CARD}>
               <EmptyState
+                size="compact"
                 icon={MapPinIcon}
+                cards="photos"
                 title={t('map.tooltip.noGeotaggedPhotosYet')}
                 description={t('map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome')}
-                actions={<Button size="sm" className="h-7 text-xs" render={<Link to="/files" />} nativeButton={false} role={undefined}>{t('common.action.goToFiles')}</Button>}
+                primary={{ label: t('common.action.goToFiles'), to: '/files' }}
               />
             </div>
           </div>
         ) : (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-center pointer-events-none">
-            <MapPinIcon className="size-12 text-muted-foreground/30 mb-4" />
-            <p className="text-sm font-medium text-muted-foreground mb-1">
-              {pins.length > 0 ? t('map.label.noPinsToShow') : t('map.empty.noFilesOrFoldersWithALocationYet')}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {pins.length > 0
-                ? t('map.description.allLocatedItemsAreApproximateEnableTheToggleAbove')
-                : t('map.status.scanningYourFilesForLocation')}
-            </p>
+          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+            <div className={MAP_CARD}>
+              <EmptyState
+                size="compact"
+                icon={MapPinIcon}
+                cards="photos"
+                title={pins.length > 0 ? t('map.label.noPinsToShow') : t('map.empty.noFilesOrFoldersWithALocationYet')}
+                description={pins.length > 0
+                  ? t('map.description.allLocatedItemsAreApproximateEnableTheToggleAbove')
+                  : t('map.status.scanningYourFilesForLocation')}
+              />
+            </div>
           </div>
         )
       )}

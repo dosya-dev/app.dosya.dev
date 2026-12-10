@@ -11,9 +11,9 @@
 // YYYY-MM-DD already in the viewer's zone (from_day/to_day); they are read as
 // calendar dates, never shifted by a time zone.
 import { Link } from 'react-router-dom';
-import { AlertCircle, MapPin, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { MapPin } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { TripMiniMap } from '@/components/album/trip-mini-map';
@@ -149,14 +149,10 @@ export default function PlacesPage() {
     );
   } else if (trips.error) {
     body = (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p className="mb-3 text-sm font-medium">{t('common.error.somethingWentWrong')}</p>
-        <Button variant="outline" size="sm" onClick={() => void trips.refetch()}><RefreshCw className="size-3" /> {t('common.action.tryAgain')}</Button>
-      </div>
+      <ErrorState icon={MapPin} cards="photos" onRetry={() => void trips.refetch()} />
     );
   } else if (list.length === 0) {
-    body = <EmptyState icon={MapPin} title={t('album.empty.noTripsYet')} description={t('album.empty.photosWithALocationShowUpHere')} />;
+    body = <EmptyState icon={MapPin} cards="photos" title={t('album.empty.noTripsYet')} description={t('album.empty.photosWithALocationShowUpHere')} />;
   } else {
     body = (
       <div className="grid grid-cols-2 gap-x-5 gap-y-7 md:grid-cols-3 xl:grid-cols-4" data-testid="trip-grid">

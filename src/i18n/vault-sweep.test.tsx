@@ -286,7 +286,8 @@ describe('Vault browser in Turkish', () => {
     apiMock.mockResolvedValue({ user: { id: 'u1' } });
     useE2ee.getState().__setEngine(fakeEngine());
     const r = await show(<EncryptedBrowser />);
-    expect(text()).toContain(tr['vault.description.noFilesYetUploadToGetStarted']);
+    expect(text()).toContain(tr['files.tooltip.thisFolderIsEmpty']);
+    expect(text()).toContain(tr['vault.empty.filesYouAddHereAreEncryptedInThisBrowserFirst']);
     expect(text()).toContain(tr['vault.error.couldNotLoadFolder']);
     expect(r.leftover()).toEqual([]);
     await clickText(tr['common.action.members']);

@@ -16,6 +16,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ImageMinus, ImagePlus, Images, LayoutGrid, Link2, Loader2, Lock, MessageSquare, MoreHorizontal, Pencil, Share2, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -186,10 +188,18 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
     }],
   });
 
+  // Only a 404/403 means the album is gone or not ours; anything else (offline, a 500) gets Try again.
+  if (detail.isError && !(detail.error instanceof ApiError && (detail.error.status === 404 || detail.error.status === 403))) {
+    return (
+      <div className="px-4 pt-6 sm:px-6 lg:px-10">
+        <ErrorState icon={Images} cards="photos" description={apiErrorMessage(detail.error)} onRetry={() => { void detail.refetch(); }} />
+      </div>
+    );
+  }
   if (detail.isError) {
     return (
       <div className="px-4 pt-6 sm:px-6 lg:px-10">
-        <EmptyState icon={Images} title={t('album.empty.albumNotFound')} />
+        <EmptyState icon={Images} cards="photos" title={t('album.empty.albumNotFound')} description={t('share-analytics.error.itMayHaveBeenDeletedOrYouMayNotHavePermission')} primary={{ label: t('album.label.albums'), to: '/album' }} />
       </div>
     );
   }
@@ -286,6 +296,7 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
     onFavourite: (fid) => { favourites.toggle(fid).catch(() => toast.error(t('common.error.somethingWentWrong'))); },
     onContextMenu: menu.onContextMenu,
     onFilesChange,
+    onAddPhotos: canAdd ? () => setAdding(true) : undefined,
   };
   const body = layout === 'trip' ? <TripBody {...bodyProps} />
     : layout === 'board' ? <BoardBody {...bodyProps} />

@@ -377,6 +377,25 @@ describe('ArchiveViewer', () => {
     expect(text.match(/This archive could not be opened/g)!.length).toBe(1);
   });
 
+  it('offers Try again on a failure that a second request can fix, and refetches the index', async () => {
+    apiMock.mockRejectedValueOnce(new Error('offline'));
+    await render(zipFile());
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    apiMock.mockResolvedValue(INDEX);
+    const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); await flush(40); });
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container!.textContent).toContain('README.md');
+  });
+
+  it.each([422, 413, 404, 403])('offers no Try again for a %i, which a second request would not change', async (status) => {
+    const { ApiError } = await import('@/api/client');
+    apiMock.mockRejectedValue(new ApiError(status, JSON.stringify({ error: 'no' })));
+    await render(zipFile());
+    expect([...container!.querySelectorAll('button')].some((b) => b.textContent?.includes('Try again'))).toBe(false);
+  });
+
   it('teaches the empty state when every entry name neutralises away', async () => {
     // The count is non-zero and the tree is still empty: names made only of
     // control or bidi characters are dropped by archive-tree.ts. Keying the

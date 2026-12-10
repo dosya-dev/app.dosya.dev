@@ -300,4 +300,31 @@ describe('GlobalSearch', () => {
     expect(link.href).toBe('https://help.dosya.dev/search?q=xyzzy');
     expect(link.target).toBe('_blank');
   });
+
+  it('a failed file search shows the reason with Try again, not "No results", and Try again searches again', async () => {
+    const { ApiError } = await import('@/api/client');
+    let fail = true;
+    searchResponse = async () => {
+      if (fail) throw new ApiError(500, JSON.stringify({ error: 'Search is unavailable' }));
+      return FILES;
+    };
+    await mount();
+    await focus();
+    await type('zzqq');
+    await flush(300);
+    expect(container.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(container.textContent).toContain("Couldn't search files");
+    expect(container.textContent).toContain('Search is unavailable');
+    expect(container.textContent).not.toContain('No results for');
+
+    fail = false;
+    const searches = () => apiMock.mock.calls.filter(([p]) => String(p).startsWith('/api/search')).length;
+    const before = searches();
+    const retry = [...container.querySelectorAll('[data-testid="error-state"] button')][0] as HTMLButtonElement;
+    await act(async () => { retry.click(); });
+    await flush();
+    expect(searches()).toBe(before + 1);
+    expect(container.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container.textContent).toContain('wordpress-backup.zip');
+  });
 });

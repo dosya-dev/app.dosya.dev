@@ -120,3 +120,18 @@ describe('ConnectedAccountsCard', () => {
     expect([...container!.querySelectorAll('button')].some((b) => b.textContent === 'Import')).toBe(false);
   });
 });
+
+describe('ConnectedAccountsCard: a failed load', () => {
+  it('shows a compact error with Try again instead of hiding, and Try again shows the accounts', async () => {
+    listAccountsMock.mockRejectedValueOnce(new Error('offline'));
+    await render('google');
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(container!.querySelector('[data-testid="connected-accounts-card"]')).toBeNull();
+
+    const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); await flush(); });
+    expect(listAccountsMock).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container!.textContent).toContain('g@example.com');
+  });
+});

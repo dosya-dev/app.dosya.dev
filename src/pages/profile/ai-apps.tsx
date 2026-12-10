@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { req } from '@/api/req';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
 import { Bot, Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
@@ -65,7 +66,9 @@ export default function AiAppsPage() {
       </p>
       <Card>
         <CardContent>
-          {loadError !== null && <p role="alert" className="py-3 text-xs text-destructive">{loadError || t('profile.error.connectedAppsCouldNotBeLoaded')}</p>}
+          {loadError !== null && (
+            <ErrorState inline className="my-2" title={t('profile.error.connectedAppsCouldNotBeLoaded')} description={loadError} onRetry={() => { void load(); }} />
+          )}
           {connections.length === 0 && loadError === null ? (
             <p className="py-4 text-center text-xs text-muted-foreground">
               {richText(t('profile.description.noAiAppsAreConnectedConnectOneFromClaudeOrChatgpt', { MCP_SERVER_URL: '{MCP_SERVER_URL}' }), { MCP_SERVER_URL: <span dir="ltr" className="font-mono">{MCP_SERVER_URL}</span> })}

@@ -9,7 +9,7 @@
  * left in the album file as it is.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { AlertCircle, ArrowLeft, Images, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Images, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -153,14 +153,16 @@ export function VaultAlbumPage({ albumId, onBack }: { albumId: string; onBack: (
   }
   if (albumQ.isError || index.isError || !album) {
     return (
-      <div className="flex flex-col items-center py-16 text-center">
-        <AlertCircle className="mb-3 size-10 text-destructive/40" />
-        <p className="mb-3 text-sm text-muted-foreground">{t('vault.album.loadError')}</p>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onBack}>{t('common.back')}</Button>
-          <Button variant="outline" size="sm" onClick={() => { void albumQ.refetch(); void index.refetch(); }}>{t('common.action.tryAgain')}</Button>
-        </div>
-      </div>
+      <EmptyState
+        role="alert"
+        data-testid="error-state"
+        error
+        icon={Images}
+        cards="photos"
+        title={t('vault.album.loadErrorTitle')}
+        primary={{ label: t('common.action.tryAgain'), onClick: () => { void albumQ.refetch(); void index.refetch(); } }}
+        secondary={{ label: t('common.back'), onClick: onBack }}
+      />
     );
   }
 
@@ -169,8 +171,10 @@ export function VaultAlbumPage({ albumId, onBack }: { albumId: string; onBack: (
   const body = entries.length === 0 ? (
     <EmptyState
       icon={Images}
+      cards="photos"
       title={t('vault.album.emptyAlbum')}
-      actions={canWrite ? <Button size="sm" className="gap-1.5" onClick={() => setAdding(true)}><Plus className="size-3.5" /> {t('vault.album.addPhotos')}</Button> : undefined}
+      description={canWrite ? t('vault.album.emptyAlbumHint') : undefined}
+      primary={canWrite ? { label: t('vault.album.addPhotos'), onClick: () => setAdding(true), icon: Plus } : undefined}
     />
   ) : album.layout === 'story' ? (
     <VaultStoryBody

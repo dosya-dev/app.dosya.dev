@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 import { disconnectAccount, listAccounts, type CloudAccount } from '@/api/cloud-import';
 import { PROVIDER_ICONS, PROVIDER_LABELS } from '@/lib/cloud-providers';
 import { timeAgo } from '@/lib/helpers';
@@ -23,15 +25,21 @@ export function ConnectedAccountsCard({ provider, onImport }: {
   const t = useT();
   const [accounts, setAccounts] = useState<CloudAccount[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Hidden while loading on purpose (no flash of a wrong empty state), but a
+  // failed first load used to leave it hidden for good, as if nothing was
+  // connected. It now shows a compact error with Try again.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     try {
       const all = await listAccounts();
       setAccounts(all.filter((a) => a.provider === provider));
       setLoaded(true);
-    } catch {
-      // Leave the card unrendered rather than flashing a wrong empty state.
+    } catch (err) {
+      // A failed reload (after a disconnect) keeps the rows already shown.
+      setLoadError(apiErrorMessage(err));
     }
   }, [provider]);
 
@@ -52,6 +60,11 @@ export function ConnectedAccountsCard({ provider, onImport }: {
     }
   };
 
+  if (!loaded && loadError !== null) {
+    return (
+      <ErrorState inline icon={Plug} className="mt-2" description={loadError} onRetry={() => { void load(); }} />
+    );
+  }
   if (!loaded) return null;
 
   const label = PROVIDER_LABELS[provider] ?? provider;

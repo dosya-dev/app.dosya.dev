@@ -12,13 +12,15 @@ import { usePermissions } from '@/hooks/use-permissions';
 import { useSession } from '@/stores/session';
 import { useWorkspace } from '@/stores/workspace';
 
-export type AlbumStatus = 'loading' | 'on' | 'off';
+export type AlbumStatus = 'loading' | 'on' | 'off' | 'error';
 
 /**
  * The same answer with "not known yet" kept apart: while the workspace list
  * or the permission map is still loading this is `loading`, so a page can
  * show its loading state instead of saying Album is not available. A
- * permission map that failed to load reads as off, as before.
+ * permission map that failed to load is `error`: nobody knows yet whether
+ * Album is open, so a page shows an error with Try again rather than "not
+ * available". The boolean hooks below still read it as not open.
  */
 export function useAlbumStatus(): AlbumStatus {
   const wsId = useWorkspace((s) => s.activeId);
@@ -28,7 +30,7 @@ export function useAlbumStatus(): AlbumStatus {
   const ws = workspaces.find((w) => w.id === wsId);
   if (!ws || ws.album_enabled !== 1 || ws.e2ee_mode) return 'off';
   if (isResolved) return can('access_album') ? 'on' : 'off';
-  return isError ? 'off' : 'loading';
+  return isError ? 'error' : 'loading';
 }
 
 export function useAlbumEnabled(): boolean {

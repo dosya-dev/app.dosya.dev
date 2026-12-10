@@ -5,6 +5,7 @@ import { Users, UserMinus, Mail, Loader2, HardDrive, Plus, AlertTriangle } from 
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
@@ -145,6 +146,16 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
     if (!addr) return;
     void run('invite', async () => { await inviteFamilyMember(addr); setEmail(''); });
   };
+
+  if (!data && error) {
+    // A failed load, not a family plan with nothing in it: say so and retry.
+    const loadFailed = t('billing.error.couldNotLoadFamilyPlan');
+    return (
+      <Card ref={setCardEl} className="p-5 sm:p-6">
+        <ErrorState inline icon={Users} className="border-0 bg-transparent p-0" title={loadFailed} description={error === loadFailed ? undefined : error} onRetry={() => { void load(); }} />
+      </Card>
+    );
+  }
 
   if (!data) {
     return <Card ref={setCardEl} className="p-5 sm:p-6"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Users className="size-4" /> {t('billing.description.familyPlanHaserror', { hasError: error ? 'true' : 'false', error: error ?? '' })}</div></Card>;

@@ -69,7 +69,7 @@ export default function AlbumPhotosPage() {
         filter={view.filter}
         mode="archive"
         onTotal={setTotal}
-        empty={<EmptyState icon={Images} title={copy.emptyTitle} description={chip === 'all' || chip === 'videos' ? copy.emptyDescription : undefined} />}
+        empty={<EmptyState icon={Images} cards="photos" title={copy.emptyTitle} description={chip === 'all' || chip === 'videos' ? copy.emptyDescription : undefined} />}
       />
     </>
   );

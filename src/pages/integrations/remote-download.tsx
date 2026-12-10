@@ -8,6 +8,8 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
 import { Folder, Loader2, X, CloudDownload, RotateCw } from 'lucide-react';
@@ -73,14 +75,18 @@ export default function RemoteDownloadPage() {
   const [folder, setFolder] = useState<{ id: string | null; name: string }>({ id: null, name: '' });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // A failed first load used to fall through to "No remote downloads yet". A
+  // failed poll keeps the rows already on screen.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!workspaceId) return;
     try {
       const data = await api<{ ok: boolean; jobs: Job[] }>(`/api/remote-downloads?workspace_id=${workspaceId}`);
-      setJobs(data.jobs);
-    } catch {
-      setJobs((prev) => prev ?? []);
+      setJobs(data.jobs ?? []);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(apiErrorMessage(err));
     }
   }, [workspaceId]);
 
@@ -212,18 +218,12 @@ export default function RemoteDownloadPage() {
         </div>
       </Card>
 
-      {jobs === null ? (
+      {jobs === null && loadError !== null ? (
+        <ErrorState inline icon={CloudDownload} description={loadError} onRetry={() => { setLoadError(null); void load(); }} />
+      ) : jobs === null ? (
         <Skeleton className="h-24 w-full" />
       ) : jobs.length === 0 ? (
-        <Card className="gap-0 py-12 text-center">
-          <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-muted">
-            <CloudDownload className="size-5 text-muted-foreground" />
-          </div>
-          <p className="mt-3 text-sm font-medium">{t('integrations-remote-download.label.noRemoteDownloadsYet')}</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            {t('integrations-remote-download.description.pasteADirectFileLinkAboveAndDosyaWillDownloadIt')}
-          </p>
-        </Card>
+        <EmptyState size="inline" icon={CloudDownload} title={t('integrations-remote-download.label.noRemoteDownloadsYet')} description={t('integrations-remote-download.description.pasteADirectFileLinkAboveAndDosyaWillDownloadIt')} />
       ) : (
         <>
         {failedJobs.length > 1 && (

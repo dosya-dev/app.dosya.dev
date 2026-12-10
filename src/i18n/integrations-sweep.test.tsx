@@ -375,10 +375,11 @@ describe('webhooks keep their shipped English', () => {
 });
 
 describe('webhooks empty state in English', () => {
-  it('keeps its curly quotes', async () => {
+  it('shows the empty heading and its one line of help', async () => {
     routeWebhooks([]);
     const r = await show(<Webhooks />, 'en');
-    expect(r.container.textContent).toContain('Click \u201cNew endpoint\u201d to register one.');
+    expect(r.container.textContent).toContain('No webhook endpoints yet');
+    expect(r.container.textContent).toContain("Add an endpoint and we'll send it events as they happen.");
   });
 });
 

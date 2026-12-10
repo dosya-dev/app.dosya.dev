@@ -1,9 +1,11 @@
 import { formatDateWith } from '@/lib/format-locale';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { textEditorHref, type TextEditorState } from '@/lib/text-edit';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, API_BASE } from '@/api/client';
+import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useDocumentTitle } from '@/lib/page-title';
 import { FILES_QUERY_ROOT } from '@/lib/files-request';
 import { Button } from '@/components/ui/button';
@@ -17,10 +19,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import {
-  ChevronLeft, ChevronDown, Download, Copy, Check, Lock,
-  FileText, Users, Loader2, Search, Pencil, Trash2, X,
-} from 'lucide-react';
+import { ChevronLeft, ChevronDown, Download, Copy, Check, Lock, Users, Loader2, Search, Pencil, Trash2, X, Inbox, SearchX } from 'lucide-react';
 import { humanSize, timeAgo, fileIconSrc } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
@@ -118,6 +117,7 @@ export default function FileRequestDetailPage() {
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [recipientsOpen, setRecipientsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -147,6 +147,8 @@ export default function FileRequestDetailPage() {
 
   useDocumentTitle(request?.title ? t('file-request-detail.label.requesttitleFileRequest', { requestTitle: request.title }) : t('file-request-detail.label.fileRequest'));
 
+  /** True once the request has loaded, so a failed refresh does not blank the page. */
+  const requestLoadedRef = useRef(false);
   const load = useCallback(async () => {
     if (!id) return;
     try {
@@ -154,19 +156,27 @@ export default function FileRequestDetailPage() {
         ok: boolean; request: RequestMeta; uploads: Upload[]; recipients: Recipient[];
       }>(`/api/file-requests/${id}/uploads`);
       if (data.ok) {
+        requestLoadedRef.current = true;
         setRequest(data.request);
         setUploads(data.uploads);
         setRecipients(data.recipients);
       } else {
         setNotFound(true);
       }
-    } catch {
-      setNotFound(true);
+      setLoadError(null);
+    } catch (err) {
+      // Only a 404/403 means the request is gone or not yours. Anything else
+      // (offline, a 500) is a failed load: show it with Try again. A refresh
+      // that fails after the page has loaded keeps what is on screen.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) setNotFound(true);
+      else setLoadError((prev) => (requestLoadedRef.current ? prev : apiErrorMessage(err)));
     }
     setLoading(false);
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  const retryLoad = () => { setLoading(true); setLoadError(null); void load(); };
+
+  useEffect(() => { requestLoadedRef.current = false; load(); }, [load]);
 
   const handleCopy = async () => {
     if (!request) return;
@@ -314,7 +324,11 @@ export default function FileRequestDetailPage() {
         <ChevronLeft className="size-3.5 rtl:-scale-x-100" /> {t('file-request-detail.action.backToFileRequests')}
       </Link>
 
-      {loading || !request ? (
+      {!loading && loadError && !request ? (
+        <Card className="gap-0 py-0">
+          <ErrorState icon={Inbox} cards="files" description={loadError} onRetry={retryLoad} />
+        </Card>
+      ) : loading || !request ? (
         <div className="space-y-4">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-12 w-full rounded-xl" />
@@ -434,15 +448,12 @@ export default function FileRequestDetailPage() {
           {/* Uploads table */}
           <Card className="gap-0 py-0 overflow-hidden">
             {uploads.length === 0 ? (
-              <div className="py-14 text-center">
-                <FileText className="size-8 text-muted-foreground/20 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground mb-3">{t('common.label.noFilesUploadedYet')}</p>
-                {!revoked && !expired && (
-                  <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={handleCopy}>
-                    <Copy className="size-3" /> {t('file-request-detail.action.copyRequestLink')}
-                  </Button>
-                )}
-              </div>
+              <EmptyState
+                icon={Inbox}
+                title={t('common.label.noFilesUploadedYet')}
+                description={!revoked && !expired ? t('file-request-detail.empty.sendTheRequestLinkAndUploadsShowUpHere') : undefined}
+                primary={!revoked && !expired ? { label: t('file-request-detail.action.copyRequestLink'), onClick: handleCopy, icon: Copy } : undefined}
+              />
             ) : (
               <>
                 {/* Divs laid out as a table, exposed as one. */}
@@ -498,7 +509,7 @@ export default function FileRequestDetailPage() {
                 ))}
                 </div>
                 {visible.length === 0 && (
-                  <p className="py-10 text-center text-xs text-muted-foreground">{t('file-request-detail.label.noUploadsMatchYourSearch')}</p>
+                  <EmptyState size="inline" icon={SearchX} className="m-4" title={t('file-request-detail.label.noUploadsMatchYourSearch')} description={t('search.label.tryADifferentSearchTerm')} />
                 )}
               </>
             )}

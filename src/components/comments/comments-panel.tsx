@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CornerDownRight, Pencil, Trash2, MessageSquare } from 'lucide-react';
 import { api } from '@/api/client';
 import { toast } from '@/lib/toast';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/helpers';
 import { useAnchorTarget, useAnchorMarkers } from './anchor-context';
@@ -151,11 +153,9 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {thread.loading ? null : thread.error ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">{t('common.error.couldnTLoadComments')}</p>
+          <ErrorState compact icon={MessageSquare} className="px-0" title={t('common.error.couldnTLoadComments')} onRetry={() => { void thread.reload(); }} />
         ) : roots.length === 0 ? (
-          <div className="py-8 text-center text-xs text-muted-foreground">
-            <MessageSquare className="mx-auto mb-2 size-5" />{t('common.empty.noCommentsYet')}
-          </div>
+          <EmptyState size="compact" icon={MessageSquare} cards="rows" className="px-0" title={t('common.empty.noCommentsYet')} description={t('comments.description.startTheConversationOnThisFile')} />
         ) : (
           <ul className="space-y-1">
             {roots.flatMap((r) => [row(r, false), ...repliesOf(r.id).map((x) => row(x, true))])}

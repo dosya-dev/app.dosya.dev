@@ -10,12 +10,15 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Mic2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListCover } from '@/components/music/list-cover';
 import { inAlbumOrder } from '@/components/music/queue-tracks';
 import { SongGroup } from '@/components/music/song-group';
-import { useMusicLibraryAll } from '@/hooks/use-music';
+import { MUSIC_QUERY_ROOT, useMusicLibraryAll } from '@/hooks/use-music';
 import { useT } from '@/lib/i18n';
 import type { LibrarySong, TagAlbum } from '@/lib/music-api';
 import { useWorkspace } from '@/stores/workspace';
@@ -25,19 +28,33 @@ export default function MusicArtistPage() {
   const { key = '' } = useParams<{ key: string }>();
   const ws = useWorkspace((s) => s.activeId);
   // Keyed, so nothing carries over from one artist or workspace to the next.
-  return <Artist key={`${ws}|${key}`} artistKey={key} />;
+  return <Artist key={`${ws}|${key}`} artistKey={key} ws={ws} />;
 }
 
-function Artist({ artistKey }: { artistKey: string }) {
+function Artist({ artistKey, ws }: { artistKey: string; ws: string }) {
   const t = useT();
+  const qc = useQueryClient();
+  // useMusicLibraryAll hands back neither the error nor a refetch: both are read from the query by its key.
+  const songsKey = [MUSIC_QUERY_ROOT, ws, 'library-all', { view: 'songs', artist: artistKey }];
+  const albumsKey = [MUSIC_QUERY_ROOT, ws, 'library-all', { view: 'albums', artist: artistKey }];
   const albums = useMusicLibraryAll({ view: 'albums', artist: artistKey });
   const songs = useMusicLibraryAll({ view: 'songs', artist: artistKey });
 
   const albumRows = albums.items as TagAlbum[];
   const ordered = useMemo(() => inAlbumOrder(songs.items as LibrarySong[]), [songs.items]);
 
-  if (songs.isError || (songs.done && ordered.length === 0)) {
-    return <div className="px-4 pt-6 sm:px-6 lg:px-10"><EmptyState icon={Mic2} title={t('music.empty.artistNotFound')} /></div>;
+  const songsError = songs.isError ? qc.getQueryCache().find({ queryKey: songsKey, exact: false })?.state.error : null;
+  // 404/403 keeps "not found" with no retry; any other failure is a failed load with Try again.
+  const notFound = songsError instanceof ApiError && (songsError.status === 404 || songsError.status === 403);
+  if (songs.isError && !notFound) {
+    return (
+      <div className="px-4 pt-6 sm:px-6 lg:px-10">
+        <ErrorState icon={Mic2} cards="rows" description={apiErrorMessage(songsError)} onRetry={() => { void qc.refetchQueries({ queryKey: songsKey }); }} />
+      </div>
+    );
+  }
+  if (notFound || (songs.done && ordered.length === 0)) {
+    return <div className="px-4 pt-6 sm:px-6 lg:px-10"><EmptyState icon={Mic2} cards="rows" title={t('music.empty.artistNotFound')} /></div>;
   }
   if (!songs.done) {
     return (
@@ -65,7 +82,9 @@ function Artist({ artistKey }: { artistKey: string }) {
         </div>
       </header>
 
-      {albumRows.length > 0 && (
+      {albums.isError && albumRows.length === 0 ? (
+        <ErrorState inline icon={Mic2} onRetry={() => { void qc.refetchQueries({ queryKey: albumsKey }); }} />
+      ) : albumRows.length > 0 && (
         <section className="flex flex-col gap-4" aria-labelledby="artist-albums" data-section="artist-albums">
           <h2 id="artist-albums" className="text-xl font-semibold">{t('music.label.albums')}</h2>
           <div className={GRID}>{albumRows.map((a) => <TagAlbumCard key={a.key} album={a} />)}</div>

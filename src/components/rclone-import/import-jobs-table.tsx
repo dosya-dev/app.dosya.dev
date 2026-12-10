@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CloudDownload, FolderOpen } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { isActive, type RcloneBackend, type RcloneJob } from '@/api/rclone-import';
@@ -81,13 +82,7 @@ export function ImportJobsTable({ jobs, backends, onCancel }: {
 
   if (jobs.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed px-6 py-12 text-center">
-        <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted">
-          <CloudDownload aria-hidden className="size-5 text-muted-foreground" />
-        </div>
-        <p className="mt-3 text-[14px] font-medium">{t('profile.label.rcloneEmptyTitle')}</p>
-        <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted-foreground">{t('profile.description.rcloneEmptyBody')}</p>
-      </div>
+      <EmptyState size="inline" icon={CloudDownload} title={t('profile.label.rcloneEmptyTitle')} description={t('profile.description.rcloneEmptyBody')} />
     );
   }
 

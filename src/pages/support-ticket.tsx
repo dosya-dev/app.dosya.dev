@@ -4,10 +4,11 @@ import {
   fetchTicket, replyTicket, closeTicket,
   type TicketDetail, type TicketMessage,
 } from '@/api/support';
-import { api, API_BASE, apiErrorMessage } from '@/api/client';
+import { api, API_BASE, apiErrorMessage, ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -28,6 +29,10 @@ export default function SupportTicketPage() {
   const [messages, setMessages] = useState<TicketMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  /** Any failure other than 404/403: a dropped connection or a 500 is not
+   *  "this ticket does not exist", and it can be retried. */
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [body, setBody] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
@@ -48,18 +53,23 @@ export default function SupportTicketPage() {
     if (!id) return;
     let alive = true;
     (async () => {
+      setLoading(true);
+      setLoadError(null);
+      setNotFound(false);
       try {
         const data = await fetchTicket(id);
         if (!alive) return;
         setTicket(data.ticket);
         setMessages(data.messages);
-      } catch {
-        if (alive) setNotFound(true);
+      } catch (err) {
+        if (!alive) return;
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403)) setNotFound(true);
+        else setLoadError(apiErrorMessage(err));
       }
       if (alive) setLoading(false);
     })();
     return () => { alive = false; };
-  }, [id]);
+  }, [id, attempt]);
 
   // Refresh function for post-action updates
   const refresh = useCallback(async () => {
@@ -113,6 +123,17 @@ export default function SupportTicketPage() {
         {backLink}
         <Card className="gap-0 py-12 text-center text-sm text-muted-foreground">
           {t('support-ticket.description.thisTicketDoesNotExistOrYouDoNotHaveAccess')}
+        </Card>
+      </div>
+    );
+  }
+
+  if (loadError && !loading) {
+    return (
+      <div className="p-6 max-w-2xl mx-auto">
+        {backLink}
+        <Card className="gap-0 py-0">
+          <ErrorState description={loadError} onRetry={() => setAttempt((n) => n + 1)} />
         </Card>
       </div>
     );

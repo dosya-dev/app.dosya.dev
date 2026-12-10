@@ -12,6 +12,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { LinkCounts, LinkStatus } from '@/components/album/links/album-link-dialog';
@@ -92,7 +95,17 @@ function LinkThread({ albumId, link }: { albumId: string; link: AlbumLink }) {
   const writable = link.can.moderate;
 
   if (comments.isLoading) return <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
-  if (comments.isError) return <p role="alert" className="text-sm text-destructive">{t('common.error.somethingWentWrong')}</p>;
+  if (comments.isError && !comments.data) {
+    return (
+      <ErrorState
+        compact
+        icon={MessageSquare}
+        title={t('common.error.couldnTLoadComments')}
+        description={apiErrorMessage(comments.error)}
+        onRetry={() => { void comments.refetch(); }}
+      />
+    );
+  }
   const list = comments.comments;
 
   const onDelete = () => {
@@ -106,9 +119,8 @@ function LinkThread({ albumId, link }: { albumId: string; link: AlbumLink }) {
   return (
     <>
       {list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-10 text-sm text-muted-foreground" data-testid="no-comments">
-          <MessageSquare className="size-5" />
-          {t('album.links.noComments')}
+        <div data-testid="no-comments">
+          <EmptyState size="compact" icon={MessageSquare} cards="rows" title={t('album.links.noComments')} description={t('album.links.noCommentsHint')} />
         </div>
       ) : (
         <>

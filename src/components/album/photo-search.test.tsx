@@ -290,7 +290,7 @@ describe('Album Photos search', () => {
     await mount();
     await type('beach');
     await enter();
-    expect(q('[data-testid="search-error"]')?.textContent).toContain("We couldn't search right now. Try again.");
+    expect(q('[data-testid="search-error"]')?.textContent).toContain("We couldn't search right now");
   });
 
   it('marks archived photos and lists albums', async () => {

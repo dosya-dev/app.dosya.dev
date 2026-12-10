@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ApiError } from '@/api/client';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import {
   chatSocketUrl,
   endConversation as restEndConversation,
@@ -129,6 +129,10 @@ interface SupportChatState {
   personaOnline: boolean;
   /** Past and current conversations, newest first (loaded on demand). */
   history: ConversationListItem[];
+  /** The conversations list has answered at least once (until then the sheet shows a loader, not "no conversations"). */
+  historyLoaded: boolean;
+  /** Why the last conversations list failed; null after one succeeds. */
+  historyError: string | null;
   /** A history conversation shown read-only, or null for the active one. */
   viewing: string | null;
   historyMessages: ChatMessage[];
@@ -182,6 +186,8 @@ const initial = () => ({
   persona: null as Persona | null,
   personaOnline: false,
   history: [] as ConversationListItem[],
+  historyLoaded: false,
+  historyError: null as string | null,
   viewing: null as string | null,
   historyMessages: [] as ChatMessage[],
   lastError: null as ConversationError | null,
@@ -529,9 +535,14 @@ export const useSupportChat = create<SupportChatState>((set, get) => {
     },
 
     loadHistory: async () => {
+      // A failure used to be swallowed, so the sheet said "No conversations
+      // yet". It now keeps the reason for the sheet's error state.
+      set({ historyError: null });
       try {
-        set({ history: await fetchConversations() });
-      } catch { /* the list keeps what it had; the sheet shows its empty state */ }
+        set({ history: await fetchConversations(), historyLoaded: true });
+      } catch (err) {
+        set({ historyError: apiErrorMessage(err) });
+      }
     },
 
     viewConversation: async (id) => {

@@ -5,9 +5,10 @@
  * viewer.
  */
 import { useMemo, useState } from 'react';
-import { AlertCircle, Images, MapPin, X } from 'lucide-react';
+import { Images, MapPin, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/lib/i18n';
 import { formatDateWith } from '@/lib/format-locale';
@@ -79,11 +80,7 @@ export function VaultPhotos() {
   let body: React.ReactNode;
   if (index.isError) {
     body = (
-      <div className="flex flex-col items-center py-16 text-center">
-        <AlertCircle className="mb-3 size-10 text-destructive/40" />
-        <p className="mb-3 text-sm text-muted-foreground">{t('vault.album.loadError')}</p>
-        <Button variant="outline" size="sm" onClick={() => void index.refetch()}>{t('common.action.tryAgain')}</Button>
-      </div>
+      <ErrorState icon={Images} cards="photos" title={t('vault.album.loadErrorTitle')} description={null} onRetry={() => void index.refetch()} />
     );
   } else if (index.isLoading) {
     body = (
@@ -92,7 +89,7 @@ export function VaultPhotos() {
       </div>
     );
   } else if ((index.data ?? []).length === 0) {
-    body = <EmptyState icon={Images} title={t('vault.album.noPhotos')} description={t('vault.album.noPhotosHint')} />;
+    body = <EmptyState icon={Images} cards="photos" title={t('vault.album.noPhotos')} description={t('vault.album.noPhotosHint')} />;
   } else {
     body = (
       <div className="flex flex-col gap-6">

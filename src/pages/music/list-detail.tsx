@@ -20,10 +20,12 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, ListMusic, MoreHorizontal, Pencil, Play, Plus, Share2, Shuffle, Trash2, Upload } from 'lucide-react';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { initialsOf, useWorkspaceRoster } from '@/components/album/members-dialog';
 import { AddSongsDialog } from '@/components/music/add-songs-dialog';
@@ -139,10 +141,20 @@ function ListDetail({ listId, wsId }: { listId: string; wsId: string }) {
   }, [fetched, pendingOrder]);
   const existing = useMemo(() => new Set(items.map((i) => i.file_id)), [items]);
 
-  if (detail.isError || (detail.isSuccess && !list)) {
+  // 404/403: the list is gone or not shared with this member, so "not found" with no retry.
+  // Anything else (offline, 5xx) is a failed load: the error state, with Try again.
+  const notFound = detail.isError && detail.error instanceof ApiError && (detail.error.status === 404 || detail.error.status === 403);
+  if (detail.isError && !notFound && !list) {
     return (
       <div className="px-4 pt-6 sm:px-6 lg:px-10">
-        <EmptyState icon={ListMusic} title={t('music.empty.playlistNotFound')} />
+        <ErrorState icon={ListMusic} cards="rows" description={apiErrorMessage(detail.error)} onRetry={() => void detail.refetch()} />
+      </div>
+    );
+  }
+  if (notFound || (detail.isSuccess && !list)) {
+    return (
+      <div className="px-4 pt-6 sm:px-6 lg:px-10">
+        <EmptyState icon={ListMusic} cards="rows" title={t('music.empty.playlistNotFound')} />
       </div>
     );
   }
@@ -306,11 +318,15 @@ function ListDetail({ listId, wsId }: { listId: string; wsId: string }) {
 
       {itemsQuery.isLoading ? (
         <div className="flex flex-col gap-2" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
+      ) : itemsQuery.isError && !itemsQuery.data ? (
+        <ErrorState icon={ListMusic} cards="rows" description={apiErrorMessage(itemsQuery.error)} onRetry={() => void itemsQuery.refetch()} />
       ) : items.length === 0 && hiddenCount === 0 ? (
         <EmptyState
           icon={ListMusic}
           title={isAlbum ? t('music.empty.noSongsInThisAlbum') : t('music.empty.noSongsInThisPlaylist')}
-          actions={canAdd ? <Button onClick={() => setAdding(true)}><Plus className="size-4" /> {t('music.action.addSongs')}</Button> : undefined}
+          description={t('music.description.songsStayInFiles')}
+          cards="rows"
+          primary={canAdd ? { label: t('music.action.addSongs'), onClick: () => setAdding(true), icon: Plus } : undefined}
         />
       ) : (
         <div className={isAlbum ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]' : undefined}>

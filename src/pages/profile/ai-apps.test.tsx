@@ -66,6 +66,14 @@ describe('Connected AI apps', () => {
     await mount();
     expect(text()).toContain('Service temporarily unavailable');
     expect(text()).not.toContain('No AI apps are connected');
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+
+    reqMock.mockResolvedValueOnce({ ok: true, connections: [CLAUDE] });
+    const retry = Array.from(container!.querySelectorAll('button')).find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); });
+    expect(reqMock).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(text()).toContain('Claude');
   });
 
   it('disconnects exactly the row clicked, then reloads', async () => {

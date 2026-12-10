@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Folder, File as FileIcon, Loader2 } from 'lucide-react';
+import { Folder, File as FileIcon, Loader2, Plug } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
 import { API_BASE, apiErrorMessage } from '@/api/client';
 import { listAccounts, type CloudAccount, type CloudEntryDto } from '@/api/cloud-import';
 import { useCloudImports } from '@/stores/cloud-imports';
@@ -46,6 +48,9 @@ export function ProviderPickerDialog({
 
   const [accounts, setAccounts] = useState<CloudAccount[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
+  // listAccounts had no .catch: a failure left the spinner turning forever.
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [accountsReload, setAccountsReload] = useState(0);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -53,6 +58,7 @@ export function ProviderPickerDialog({
     if (!open) return;
     let cancelled = false;
     setAccountsLoaded(false);
+    setAccountsError(null);
     void listAccounts().then((all) => {
       // If `open`/`provider` changed again before this resolved, this
       // response belongs to a request that's no longer current - applying it
@@ -71,9 +77,11 @@ export function ProviderPickerDialog({
         return mine.some((a) => a.id === current) ? current : mine[0]?.id ?? null;
       });
       setAccountsLoaded(true);
+    }).catch((err) => {
+      if (!cancelled) setAccountsError(apiErrorMessage(err));
     });
     return () => { cancelled = true; };
-  }, [open, provider, initialAccountId]);
+  }, [open, provider, initialAccountId, accountsReload]);
 
   const browser = useCloudBrowser(accountId);
   const connectUrl = `${API_BASE}/api/cloud/connect/${provider}`;
@@ -131,17 +139,25 @@ export function ProviderPickerDialog({
           <DialogTitle>{t('common.heading.importFromProviderlabel', { providerLabel })}</DialogTitle>
         </DialogHeader>
 
-        {!accountsLoaded ? (
+        {!accountsLoaded && accountsError !== null ? (
+          <ErrorState compact icon={Plug} className="px-0" description={accountsError} onRetry={() => setAccountsReload((n) => n + 1)} />
+        ) : !accountsLoaded ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
         ) : accounts.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            <p>{t('common.description.noAccountConnectedYet')}</p>
-            <Button className="mt-3" nativeButton={false} render={<a href={connectUrl} />}>
-              {t('common.action.connectAnAccount')}
-            </Button>
-          </div>
+          <EmptyState
+            size="compact"
+            icon={Plug}
+            className="px-0"
+            title={t('common.description.noAccountConnectedYet')}
+            description={t('common.empty.connectAnAccountToPickFilesFromIt')}
+            actions={(
+              <Button className="h-9 rounded-full px-4 text-[13px]" nativeButton={false} render={<a href={connectUrl} />}>
+                {t('common.action.connectAnAccount')}
+              </Button>
+            )}
+          />
         ) : browser.reconnectRequired ? (
           <div className="py-8 text-center text-sm text-muted-foreground">
             <p>{t('common.description.thisAccountNeedsToBeReconnectedBeforeYouCanImport')}</p>

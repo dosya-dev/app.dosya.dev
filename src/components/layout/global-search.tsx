@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Folder, ArrowUpRight, Clock } from 'lucide-react';
+import { Search, SearchX, Folder, ArrowUpRight, Clock } from 'lucide-react';
 import { localDigits } from '@/lib/format-locale';
 import { CONTENT_DEBOUNCE_MS, searchContentWithRetry, type ContentHit } from '@/lib/ai-search';
 import { personaHref, type PersonaCard } from '@/lib/personas';
 import { usePersonasVisible } from '@/hooks/use-personas-access';
 import { FaceAvatar } from '@/components/personas/face-avatar';
 import { Input } from '@/components/ui/input';
-import { api } from '@/api/client';
+import { api, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -65,6 +67,8 @@ export function GlobalSearch() {
   const [helpWanted, setHelpWanted] = useState(false);
   const [fileResults, setFileResults] = useState<FileSearch | null>(null);
   const [fileState, setFileState] = useState<'idle' | 'loading' | 'error'>('idle');
+  /** Why the file search failed (the server's sentence), shown with Try again. */
+  const [fileError, setFileError] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -166,10 +170,12 @@ export function GlobalSearch() {
       if (seq !== seqRef.current) return;
       setFileResults(data.ok ? { files: data.files ?? [], folders: data.folders ?? [] } : null);
       setFileState(data.ok ? 'idle' : 'error');
-    } catch {
+      setFileError(data.ok ? null : ((data as { error?: string }).error || null));
+    } catch (err) {
       if (seq !== seqRef.current) return;
       setFileResults(null);
       setFileState('error');
+      setFileError(apiErrorMessage(err));
     }
   };
 
@@ -291,7 +297,8 @@ export function GlobalSearch() {
     return () => document.removeEventListener('click', handler);
   }, []);
 
-  const showEmpty = !!q && rows.length === 0 && fileState !== 'loading' && contentState === 'idle';
+  // A failed file search is not "no results": the error line says so instead.
+  const showEmpty = !!q && rows.length === 0 && fileState !== 'loading' && fileState !== 'error' && contentState === 'idle';
   const showDropdown = open && (rows.length > 0 || !!q);
   const optionId = (i: number) => `global-search-opt-${i}`;
 
@@ -364,15 +371,30 @@ export function GlobalSearch() {
             })}
           </ul>
           {q && fileState === 'loading' && !fileResults && <p className="px-3.5 py-2 text-xs text-muted-foreground">{t('common.description.searchingFiles')}</p>}
-          {q && fileState === 'error' && <p className="px-3.5 py-2 text-xs text-muted-foreground">{t('common.error.couldnTSearchFiles')}</p>}
+          {q && fileState === 'error' && (
+            <ErrorState
+              inline
+              icon={Search}
+              className="mx-3.5 my-2"
+              title={t('common.error.couldnTSearchFiles')}
+              description={fileError ?? undefined}
+              onRetry={() => { if (q.length >= 2) void searchFiles(q); }}
+            />
+          )}
           {q && contentState === 'busy' && <p data-content-busy className="px-3.5 py-2 text-xs text-muted-foreground">{t('search.status.contentSearchIsBusyRetrying')}</p>}
           {showEmpty && (
-            <div className="py-5 text-center text-xs text-muted-foreground">
-              <p>{t('common.label.noResultsForQ', { queryParam: q })}</p>
-              <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary-text no-underline">
-                {t('common.action.searchTheHelpCenterForQ', { q })} <ArrowUpRight className="size-3 rtl:-scale-x-100" />
-              </a>
-            </div>
+            <EmptyState
+              size="compact"
+              icon={SearchX}
+              cards="files"
+              title={t('common.label.noResultsForQ', { queryParam: q })}
+              description={t('search.label.tryADifferentSearchTerm')}
+              actions={
+                <a href={helpSearchUrl(q)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary-text no-underline outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  {t('common.action.searchTheHelpCenterForQ', { q })} <ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden="true" />
+                </a>
+              }
+            />
           )}
         </div>
       )}

@@ -1,7 +1,7 @@
 import { formatDateWith, localDigits } from '@/lib/format-locale';
 import { useState, useEffect, useCallback, useId } from 'react';
 import { Link } from 'react-router-dom';
-import { api, apiErrorMessage, API_BASE } from '@/api/client';
+import { api, apiErrorMessage, ApiError, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { usePermissions, permissionsQueryKey } from '@/hooks/use-permissions';
 import { useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -23,7 +24,7 @@ import {
 } from '@/components/ui/select';
 import {
   UserPlus, X, Copy, Check, Loader2, Link2, Mail,
-  Settings, Plus, Users, Clock, Share2, Send, AlertCircle, RefreshCw, Folder,
+  Settings, Plus, Users, Clock, Share2, Send, Folder,
 } from 'lucide-react';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
 import { timeAgo, expiryLabel, avatarColor, initials, actionLabel } from '@/lib/helpers';
@@ -131,6 +132,9 @@ export default function TeamsPage() {
    *  this flag a failed/offline load fell through to the initial `[]` and
    *  rendered the solo-user empty state over a real load failure. */
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The invite links come from their own endpoint, so a failure there is its
+   *  own error - it must not read as "no active invite links". */
+  const [linksError, setLinksError] = useState<string | null>(null);
 
   // Modals
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -151,10 +155,19 @@ export default function TeamsPage() {
   const load = useCallback(async () => {
     if (!wsId) return;
     setLoadError(null);
+    setLinksError(null);
+    // Separate from the team load: a member without invite_members gets a 403
+    // here (reading a live invite token is as good as issuing one), which only
+    // means there are no links for them to see - it is not a failed page.
+    const linksLoad = api<{ ok: boolean; links: InviteLink[] }>(`/api/team/invite-link?workspace_id=${wsId}`)
+      .then((linksRes) => { if (linksRes.ok) setLinks(linksRes.links); })
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) { setLinks([]); return; }
+        setLinksError(apiErrorMessage(err));
+      });
     try {
-      const [teamRes, linksRes, rolesRes] = await Promise.all([
+      const [teamRes, rolesRes] = await Promise.all([
         api<{ ok: boolean; members: TeamMember[]; invites: Invite[]; activity: Activity[]; stats: TeamStats; workspace?: { name: string } }>(`/api/team?workspace_id=${wsId}`),
-        api<{ ok: boolean; links: InviteLink[] }>(`/api/team/invite-link?workspace_id=${wsId}`),
         api<{ ok: boolean; roles: Role[] }>(`/api/roles?workspace_id=${wsId}`),
       ]);
       if (teamRes.ok) {
@@ -162,7 +175,6 @@ export default function TeamsPage() {
         setActivity(teamRes.activity); setStats(teamRes.stats);
         if (teamRes.workspace) setWsName(teamRes.workspace.name);
       }
-      if (linksRes.ok) setLinks(linksRes.links);
       if (rolesRes.ok) setRoles(rolesRes.roles);
     } catch (err) {
       // `/api/team` always returns at least the caller's own owner row, so
@@ -170,6 +182,7 @@ export default function TeamsPage() {
       // workspace is solo. Distinct from the empty state on purpose.
       setLoadError(apiErrorMessage(err, t('teams.error.teamMembersCouldNotBeLoaded')));
     }
+    await linksLoad;
     setLoading(false);
   }, [wsId, t]);
 
@@ -352,24 +365,14 @@ export default function TeamsPage() {
                 /* Distinct from the empty state on purpose - "you are the only
                    member" is a lie when the request failed, and without a
                    retry the only way out was a full page reload. */
-                <div className="flex flex-col items-center justify-center py-10 text-center">
-                  <AlertCircle className="size-8 text-destructive/40 mb-3" />
-                  <p className="text-sm font-medium text-foreground mb-1">{t('teams.error.couldNotLoadTeamMembers')}</p>
-                  <p dir="auto" className="text-xs text-muted-foreground max-w-80 mb-3">{loadError}</p>
-                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={load}>
-                    <RefreshCw className="size-3 me-1" /> {t('common.action.tryAgain')}
-                  </Button>
-                </div>
+                <ErrorState icon={Users} title={t('teams.error.couldNotLoadTeamMembers')} description={loadError} onRetry={load} />
               ) : members.length === 1 ? (
                 <EmptyState
                   icon={Users}
                   title={t('teams.tooltip.youAreTheOnlyMember')}
                   description={t('teams.description.invitePeopleToShareThisWorkspaceRolesControlWhoCanUpload')}
-                  actions={canInvite ? (
-                    <Button size="sm" className="h-7 text-xs" onClick={() => { setInviteOpen(true); setInviteTab('email'); }}>
-                      {t('teams.action.inviteSomeone')}
-                    </Button>
-                  ) : undefined}
+                  cards="rows"
+                  primary={canInvite ? { label: t('teams.action.inviteSomeone'), icon: UserPlus, onClick: () => { setInviteOpen(true); setInviteTab('email'); } } : undefined}
                 />
               ) : members.map((m) => (
                 <div key={m.membership_id} role="row" className="grid grid-cols-[2.2fr_1.6fr_1fr_1fr_80px] px-5 items-center min-h-[58px] border-b last:border-b-0 hover:bg-muted/50 group">
@@ -440,8 +443,17 @@ export default function TeamsPage() {
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('teams.label.pendingInvitesInvitescount', { invitesCount: invites.length })}</p>
           <Card>
             <CardContent className="p-0">
-              {invites.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">{t('teams.label.noPendingInvites')}</p>
+              {loadError ? (
+                <ErrorState inline icon={Mail} className="m-3" description={loadError} onRetry={load} />
+              ) : invites.length === 0 ? (
+                <EmptyState
+                  size="inline"
+                  icon={Mail}
+                  className="m-3"
+                  title={t('teams.label.noPendingInvites')}
+                  description={t('teams.empty.emailInvitesWaitHereUntilTheyAreAccepted')}
+                  secondary={canInvite ? { label: t('teams.action.emailInvite'), onClick: () => { setInviteOpen(true); setInviteTab('email'); } } : undefined}
+                />
               ) : invites.map((inv) => (
                 <div key={inv.id} className="flex items-center gap-3 px-5 py-3 border-b last:border-b-0">
                   <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0"><Mail className="size-3.5 text-muted-foreground" /></div>
@@ -472,8 +484,17 @@ export default function TeamsPage() {
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('teams.label.inviteLinks')}</p>
           <Card>
             <CardContent className="p-0">
-              {links.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">{t('teams.label.noActiveInviteLinks')}</p>
+              {linksError ? (
+                <ErrorState inline icon={Link2} className="m-3" description={linksError} onRetry={load} />
+              ) : links.length === 0 ? (
+                <EmptyState
+                  size="inline"
+                  icon={Link2}
+                  className="m-3"
+                  title={t('teams.label.noActiveInviteLinks')}
+                  description={t('teams.empty.aLinkLetsAnyoneWhoHasItJoinThisWorkspace')}
+                  secondary={canInvite ? { label: t('teams.action.createInviteLink'), onClick: () => { setInviteOpen(true); setInviteTab('link'); } } : undefined}
+                />
               ) : links.map((l) => (
                 <div key={l.id} className="flex items-center gap-3 px-5 py-3 border-b last:border-b-0">
                   <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center shrink-0"><Link2 className="size-3.5 text-muted-foreground" /></div>
@@ -497,8 +518,10 @@ export default function TeamsPage() {
         {/* Activity */}
         <div className="p-4 border-b">
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">{can('view_activity') ? t('team.heading.recentActivity') : t('teams.label.yourRecentActivity')}</p>
-          {activity.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t('common.empty.noActivityYet')}</p>
+          {loadError ? (
+            <ErrorState inline icon={Clock} description={loadError} onRetry={load} />
+          ) : activity.length === 0 ? (
+            <EmptyState size="inline" icon={Clock} title={t('common.empty.noActivityYet')} description={t('activity.empty.uploadsSharesAndChangesShowUpHere')} />
           ) : activity.slice(0, 8).map((a, i) => (
             <div key={i} className="flex gap-2 items-start mb-2.5">
               <UserAvatar url={a.avatar_url} userId={a.user_id ?? ''} name={a.user_name ?? t('common.label.unknown')} className="w-5 h-5 text-[8px] mt-0.5" />

@@ -182,10 +182,18 @@ const EN_BASELINE: Record<string, string> = {
   // Back to the pre-Personas value: the Personas row renders only when the
   // owner's plan includes Personas or it is on (R66), and this sweep mocks
   // neither. With the row it read "6f197352048c".
-  "files sidebar": "f633ee6064e0",
+  // Re-recorded for the error-state pass (2026-12-10): this sweep answers
+  // every list call with { ok: false }, so the favourites/groups sections and
+  // the detail panel's versions/share links now render the compact ErrorState
+  // (gap-2, start-aligned) instead of the empty copy or nothing. Before: files
+  // sidebar "f633ee6064e0", file detail panel "506c87356a5e".
+  // Re-recorded for the Vault-style empty/error pass (2026-12-10): those
+  // sections now render the INLINE row card (tile + text + outline Try again).
+  // Before: files sidebar "7542d95412ee", file detail panel "95a53e1d3ff0".
+  "files sidebar": "136100b0228e",
   "dashboard sidebar": "b659ebf930bf",
   "share modal": "9c6c8b0546fd",
-  "file detail panel": "506c87356a5e",
+  "file detail panel": "10a0b855fe8a",
   "file viewer": "c37df4740151",
   // Re-recorded for M7: text-green-600 / text-amber-500 -> text-(--brand-text) / text-warning.
   "upload dock": "31d2b2c02d5b",

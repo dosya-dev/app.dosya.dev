@@ -397,7 +397,8 @@ describe('Referrals page in Turkish', () => {
     referralsMock.mockResolvedValue(summary({ credited_count: 10, friends: [] }));
     const r = await show(<ReferralsPage />);
     expect(document.body.textContent).toContain(tr['referrals.description.youVeEarnedTheMaximumBonusThanksForSpreadingTheWord']);
-    expect(document.body.textContent).toContain(tr['referrals.description.noInvitesYetShareYourLinkToGetStarted']);
+    expect(document.body.textContent).toContain(tr['referrals.empty.noInvitesYet']);
+    expect(document.body.textContent).toContain(tr['referrals.empty.shareYourLinkToGetStarted']);
     expect(unexpected(r)).toEqual([]);
     shown!.unmount();
     referralsMock.mockRejectedValue(new Error('x'));

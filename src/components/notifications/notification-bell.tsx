@@ -1,17 +1,19 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { Bell, CheckCheck, Settings } from "lucide-react";
+import { Bell, Check, CheckCheck, Settings } from "lucide-react";
 import { useNotifications } from "../../stores/notifications";
 import { groupByDay } from "../../lib/notifications";
 import { NotificationCard } from "./notification-card";
 import { useT } from "../../lib/i18n";
+import { ErrorState } from "../ui/error-state";
+import { EmptyState } from "../ui/empty-state";
 import { localDigits } from "../../lib/format-locale";
 
 export function NotificationBell() {
   const t = useT();
   const navigate = useNavigate();
-  const { unread, items, open, loading, setOpen, markAll } = useNotifications();
+  const { unread, items, open, loading, loadError, setOpen, markAll, loadList } = useNotifications();
   const now = Math.floor(Date.now() / 1000);
   const groups = groupByDay(items, now);
 
@@ -61,7 +63,12 @@ export function NotificationBell() {
             </div>
             <div className="flex-1 overflow-y-auto">
               {loading && items.length === 0 && <p className="px-3 py-6 text-sm text-muted-foreground text-center">{t('common.status.loading')}</p>}
-              {!loading && items.length === 0 && <p className="px-3 py-6 text-sm text-muted-foreground text-center">{t('notifications.label.youReAllCaughtUp')}</p>}
+              {!loading && loadError && items.length === 0 && (
+                <ErrorState compact icon={Bell} title={t('notifications.error.weCouldNotLoadYourNotifications')} description={loadError} onRetry={() => loadList()} />
+              )}
+              {!loading && !loadError && items.length === 0 && (
+                <EmptyState size="compact" icon={Check} cards="rows" title={t('notifications.empty.youReAllCaughtUp')} description={t('notifications.empty.sharesCommentsAndInvitesShowUpHere')} />
+              )}
               {groups.map((g) => (
                 <div key={g.label}>
                   <div className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-muted-foreground">{g.label}</div>

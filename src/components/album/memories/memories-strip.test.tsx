@@ -50,7 +50,7 @@ async function mount() {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
   await act(async () => {
     root!.render(<QueryClientProvider client={qc}><MemoryRouter><MemoriesStrip wsId="ws_1" /></MemoryRouter></QueryClientProvider>);
   });
@@ -77,21 +77,44 @@ describe('MemoriesStrip', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Open memory 3 years ago', 'Open memory Kaş, 1 year ago']);
   });
 
-  it('renders nothing with no cards, with Memories off, or after an error', async () => {
+  it('shows "No memories today" with no cards, and nothing with Memories off', async () => {
     answer = { ok: true, memories_off: false, cards: [] };
     await mount();
     expect(strip()).toBeNull();
+    const empty = document.querySelector('[data-testid="memories-empty"]');
+    expect(empty?.textContent).toContain('No memories today');
+    expect(empty?.querySelector('[data-testid="error-state"]')).toBeNull();
     act(() => root!.unmount()); root = null;
 
     answer = { ok: true, memories_off: true, cards: [] };
     await mount();
     expect(strip()).toBeNull();
+    expect(document.querySelector('[data-testid="memories-empty"]')).toBeNull();
     act(() => root!.unmount()); root = null;
 
+    // Nothing while loading either.
+    apiMock.mockImplementation(() => new Promise(() => {}));
+    await mount();
+    expect(strip()).toBeNull();
+    expect(document.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(document.querySelector('[data-testid="memories-empty"]')).toBeNull();
+  });
+
+  it('after an error shows "We couldn\'t load memories" with Try again, which refetches', async () => {
     answer = new Error('429');
     await mount();
     expect(strip()).toBeNull();
-    expect(document.body.textContent).not.toContain('unavailable');
+    expect(document.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(document.body.textContent).toContain("We couldn't load memories");
+
+    answer = { ok: true, memories_off: false, cards: CARDS };
+    const calls = apiMock.mock.calls.length;
+    const retry = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); });
+    await flush();
+    expect(apiMock.mock.calls.length).toBe(calls + 1);
+    expect(document.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(strip()).not.toBeNull();
   });
 
   it('a card opens its story', async () => {

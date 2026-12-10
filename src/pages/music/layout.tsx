@@ -15,15 +15,20 @@
 //
 // Music that is not open here (switch off, encrypted workspace, role without
 // access_music) says so rather than rendering pages whose every request would
-// 404; while the workspace and permissions load it shows the busy state.
+// 404; while the workspace and permissions load it shows the busy state. A
+// permission map that failed to load is not "off": it shows the error state
+// with a retry that refetches the map.
 import { Suspense } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Music } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { PlayerBar } from '@/components/music/player-bar';
 import { MusicOnboarding } from '@/components/music/music-onboarding';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { useMusicStatus } from '@/hooks/use-music-enabled';
+import { permissionsQueryKey } from '@/hooks/use-permissions';
 import { filterNavParams, groupNavParams } from '@/lib/files-params';
 import { useT } from '@/lib/i18n';
 import { useMusicIntroSeen } from '@/lib/music-intro-seen';
@@ -50,6 +55,7 @@ export default function MusicLayout() {
   const { pathname, search } = useLocation();
   const status = useMusicStatus();
   const wsId = useWorkspace((s) => s.activeId);
+  const queryClient = useQueryClient();
   const [seen, markSeen] = useMusicIntroSeen(wsId);
   const entry = isMusicEntry(pathname);
   const asked = entry && new URLSearchParams(search).get('intro') === '1';
@@ -64,8 +70,10 @@ export default function MusicLayout() {
   let body;
   if (status === 'loading') {
     body = <div className="p-6" aria-busy="true" data-music-loading />;
+  } else if (status === 'error') {
+    body = <ErrorState icon={Music} cards="rows" onRetry={() => { void queryClient.refetchQueries({ queryKey: permissionsQueryKey(wsId ?? '') }); }} />;
   } else if (status === 'off') {
-    body = <EmptyState icon={Music} title={t('music.empty.musicIsNotAvailableInThisWorkspace')} />;
+    body = <EmptyState icon={Music} cards="rows" title={t('music.empty.musicIsNotAvailableInThisWorkspace')} />;
   } else if (showIntro) {
     body = <MusicOnboarding key={wsId} wsId={wsId} onListenNow={listenNow} />;
   } else {

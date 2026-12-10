@@ -147,3 +147,49 @@ describe('ShareAnalyticsPage with a success body that carries no link', () => {
     expect(container!.textContent).toContain('This share link is not available');
   });
 });
+
+describe('ShareAnalyticsPage: a failed load', () => {
+  async function renderFailing() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/shared/lnk_1']}>
+            <Routes><Route path="/shared/:id" element={<ShareAnalyticsPage />} /></Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  }
+
+  it.each([404, 403])('a %i keeps the not-available copy, with no Try again', async (status) => {
+    const { ApiError } = await import('@/api/client');
+    apiMock.mockRejectedValue(new ApiError(status, JSON.stringify({ error: 'Share link not found' })));
+    await renderFailing();
+    expect(container!.textContent).toContain('This share link is not available');
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+  });
+
+  it('any other failure shows the error with Try again, not "not available", and Try again refetches', async () => {
+    const { ApiError } = await import('@/api/client');
+    apiMock.mockRejectedValueOnce(new ApiError(500, JSON.stringify({ error: 'Analytics are unavailable' })));
+    await renderFailing();
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(container!.textContent).toContain('Analytics are unavailable');
+    expect(container!.textContent).not.toContain('This share link is not available');
+
+    apiMock.mockResolvedValue(ANALYTICS);
+    const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(container!.textContent).toContain('report.pdf');
+  });
+});

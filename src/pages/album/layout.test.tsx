@@ -78,7 +78,7 @@ async function mount(path: Entry = '/album/photos') {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
@@ -286,6 +286,27 @@ describe('Album loading', () => {
     expect(container!.querySelector('[data-album-loading]')).not.toBeNull();
     expect(text()).not.toContain('Album is not available in this workspace');
     expect(text()).not.toContain('photos page');
+  });
+
+  it('shows an error with Try again, not "not available", when permissions fail to load, and Try again refetches', async () => {
+    const base = apiMock.getMockImplementation()!;
+    let fail = true;
+    const permCalls = () => apiMock.mock.calls.filter(([p]) => typeof p === 'string' && p.startsWith('/api/me/permissions')).length;
+    apiMock.mockImplementation((p: unknown, ...rest: unknown[]) =>
+      fail && typeof p === 'string' && p.startsWith('/api/me/permissions') ? Promise.reject(new Error('offline')) : base(p, ...rest));
+    localStorage.setItem(albumOnboardedKey('ws_1'), '1');
+    await mount('/album/photos');
+    expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(text()).not.toContain('Album is not available in this workspace');
+    expect(text()).not.toContain('photos page');
+
+    const before = permCalls();
+    fail = false;
+    await act(async () => { button('Try again')!.click(); });
+    await flush();
+    expect(permCalls()).toBe(before + 1);
+    expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(text()).toContain('photos page');
   });
 
   it('shows the loading state while the workspace list loads', async () => {

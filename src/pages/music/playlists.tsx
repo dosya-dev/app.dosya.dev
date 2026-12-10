@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ListMusic, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { apiErrorMessage } from '@/api/client';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListCard } from '@/components/music/list-card';
 import { CreatePlaylistDialog } from '@/components/music/create-playlist-dialog';
@@ -72,6 +74,8 @@ export default function MusicPlaylistsPage() {
         <div className="grid grid-cols-2 gap-5 md:grid-cols-3 xl:grid-cols-5" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-2xl" />)}
         </div>
+      ) : lists.isError && !lists.data ? (
+        <ErrorState icon={ListMusic} cards="rows" title={t('music.error.weCouldNotLoadYourPlaylists')} description={apiErrorMessage(lists.error)} onRetry={() => void lists.refetch()} />
       ) : all.length === 0 && libraryEmpty ? (
         <MusicEmptyLibrary />
       ) : shown.length === 0 ? (
@@ -79,6 +83,8 @@ export default function MusicPlaylistsPage() {
           icon={ListMusic}
           title={t('music.empty.noPlaylistsYet')}
           description={tab === 'all' ? t('music.description.noPlaylistsYet') : undefined}
+          cards="rows"
+          primary={tab === 'all' ? { label: t('music.action.newPlaylist'), onClick: () => setCreating(true), icon: Plus } : undefined}
         />
       ) : (
         <div className="grid grid-cols-2 gap-x-5 gap-y-7 md:grid-cols-3 xl:grid-cols-5" data-testid="playlist-grid">

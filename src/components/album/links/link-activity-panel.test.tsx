@@ -69,7 +69,7 @@ async function mount(canModerate: boolean, link: AlbumLink = LINK) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
@@ -202,6 +202,25 @@ describe('LinkActivityPanel', () => {
   it('says when there are no comments yet', async () => {
     comments = [];
     await mount(true);
-    expect(q('[data-testid="no-comments"]')!.textContent).toBe('No comments yet');
+    expect(q('[data-testid="no-comments"]')!.textContent).toContain('No comments yet');
+  });
+
+  it('a failed load shows the error with Try again, not "No comments yet", and Try again refetches', async () => {
+    let fail = true;
+    apiMock.mockImplementation((p: string) => {
+      if (p.startsWith('/api/albums/alb_1/links/sh_1/comments?')) {
+        return fail ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true, comments: [...comments].reverse(), older_cursor: null });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    await mount(true);
+    expect(q('[data-testid="error-state"]')!.textContent).toContain("Couldn't load comments");
+    expect(q('[data-testid="no-comments"]')).toBeNull();
+
+    fail = false;
+    await click(qa('button').find((b) => b.textContent?.includes('Try again')) ?? null);
+    expect(calls(/\/comments\?/)).toHaveLength(2);
+    expect(q('[data-testid="error-state"]')).toBeNull();
+    expect(qa('[data-testid^="comment-c"]')).toHaveLength(3);
   });
 });

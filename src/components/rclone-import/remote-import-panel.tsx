@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Lock, Sparkles } from 'lucide-react';
+import { CloudDownload, Lock, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import { getBackends, isActive, type RcloneBackendsResponse } from '@/api/rclone-import';
 import { useRcloneImports } from '@/stores/rclone-imports';
 import { useWorkspace } from '@/stores/workspace';
@@ -93,14 +95,19 @@ function PanelSkeleton() {
 export function RemoteImportPanel() {
   const t = useT();
   const workspaceId = useWorkspace((s) => s.activeId);
-  // undefined = loading, null = the request failed.
+  // undefined = loading, null = not available to this account (403/404).
   const [meta, setMeta] = useState<RcloneBackendsResponse | null | undefined>(undefined);
+  // Any other failure used to read "not available for your account yet";
+  // now it shows the reason with Try again.
+  const [metaError, setMetaError] = useState<string | null>(null);
   // Jobs live in a shared store so the sidebar ring (layout/rclone-import-
   // indicator.tsx) sees an import the moment it starts here, and the store
   // owns the one poll timer for both.
   const storeJobs = useRcloneImports((s) => s.jobs);
   const storeWorkspace = useRcloneImports((s) => s.workspaceId);
   const jobs = storeWorkspace === workspaceId ? storeJobs : null;
+  const storeJobsError = useRcloneImports((s) => s.loadError);
+  const jobsError = storeWorkspace === workspaceId ? storeJobsError : null;
   const refreshJobs = useRcloneImports((s) => s.refresh);
   const seedJob = useRcloneImports((s) => s.seed);
   const cancelStoreJob = useRcloneImports((s) => s.cancel);
@@ -112,7 +119,10 @@ export function RemoteImportPanel() {
 
   const loadMeta = useCallback(() => {
     if (!workspaceId) return;
-    getBackends(workspaceId).then(setMeta).catch(() => setMeta(null));
+    getBackends(workspaceId).then((m) => { setMeta(m); setMetaError(null); }).catch((err) => {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) setMeta(null);
+      else setMetaError(apiErrorMessage(err));
+    });
   }, [workspaceId]);
 
   useEffect(() => { loadMeta(); loadJobs(); }, [loadMeta, loadJobs]);
@@ -129,6 +139,9 @@ export function RemoteImportPanel() {
     try { await cancelStoreJob(id); } catch { toast.error(t('profile.error.rcloneCouldNotCancel')); }
   };
 
+  if (meta === undefined && metaError !== null) {
+    return <ErrorState description={metaError} onRetry={() => { setMetaError(null); loadMeta(); }} />;
+  }
   if (meta === undefined) return <PanelSkeleton />;
   if (!meta?.enabled || !workspaceId) {
     return <p className="rounded-2xl border bg-card p-5 text-[13px] text-muted-foreground">{t('profile.description.rcloneNotAvailable')}</p>;
@@ -159,7 +172,9 @@ export function RemoteImportPanel() {
       {(paid || (jobs?.length ?? 0) > 0) && (
         <section aria-labelledby="rclone-imports" className="space-y-3 pt-3">
           <h2 id="rclone-imports" className="text-[15px] font-semibold tracking-tight">{t('profile.heading.rcloneImports')}</h2>
-          {jobs === null ? <Skeleton className="h-32 rounded-2xl" /> : <ImportJobsTable jobs={jobs} backends={meta.backends} onCancel={cancel} />}
+          {jobs === null && jobsError !== null
+            ? <ErrorState inline icon={CloudDownload} description={jobsError} onRetry={loadJobs} />
+            : jobs === null ? <Skeleton className="h-32 rounded-2xl" /> : <ImportJobsTable jobs={jobs} backends={meta.backends} onCancel={cancel} />}
         </section>
       )}
     </div>

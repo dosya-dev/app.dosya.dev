@@ -24,6 +24,7 @@ import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
 import { buildArchiveTree, type ArchiveEntry, type TreeNode } from '@/lib/archive-tree';
 import { planFolderSave, runFolderSave, MAX_FOLDER_SAVE_FILES, type SavePlan } from '@/lib/archive-save';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
+import { ErrorState } from '@/components/ui/error-state';
 import { useWorkspace } from '@/stores/workspace';
 import { toast } from '@/lib/toast';
 import { colorFor, labelFor, humanSize, extOf, isImage, isVideo, isAudio } from '@/lib/helpers';
@@ -146,6 +147,10 @@ export function ArchiveViewer({ file, version }: { file: FileItem; version?: num
     setSelected(null);
   }
 
+  // Bumped by Try again to fetch the index once more.
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => { setError(null); setAttempt((n) => n + 1); };
+
   useEffect(() => {
     let cancelled = false;
     api<ArchiveIndex>(`/api/files/${file.id}/archive${version ? `?version=${version}` : ''}`)
@@ -161,7 +166,7 @@ export function ArchiveViewer({ file, version }: { file: FileItem; version?: num
         });
       });
     return () => { cancelled = true; };
-  }, [file.id, version]);
+  }, [file.id, version, attempt]);
 
   const tree = useMemo(() => (index ? buildArchiveTree(index.entries) : []), [index]);
 
@@ -257,6 +262,21 @@ export function ArchiveViewer({ file, version }: { file: FileItem; version?: num
     const heading = error.status === 422 ? tr('common.label.thisFileIsnTAValidNoun', { noun })
       : error.status === 413 ? tr('common.error.thisArchiveIsTooLargeToList')
       : tr('common.error.thisArchiveCouldNotBeOpened');
+    // 422/413 are answers about the archive and 404/403 about the file; asking
+    // again changes none of them. Anything else (offline, a 500) can pass on a
+    // second try, so it gets Try again.
+    const retryable = error.status === null || ![422, 413, 404, 403].includes(error.status);
+    if (retryable) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-8">
+          <ErrorState className="py-0" title={heading} description={error.message} onRetry={retry} />
+          <a href={`${API_BASE}/api/files/${file.id}/download`} download
+             className="inline-flex items-center gap-1.5 mt-4 h-8 px-3.5 rounded-lg border text-xs font-medium hover:bg-muted">
+            <Download className="size-3.5 text-muted-foreground" /> {tr('common.action.downloadTheFile')}
+          </a>
+        </div>
+      );
+    }
     return (
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="bg-background border rounded-xl p-8 text-center max-w-80">

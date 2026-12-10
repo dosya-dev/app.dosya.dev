@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { SelectCheckbox } from '@/components/select-checkbox';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -143,11 +144,12 @@ export default function DuplicatesPage() {
         </div>
       )}
       {query.isError && (
-        <EmptyState
+        <ErrorState
           icon={CopyX}
+          cards="files"
           title={t('duplicates.error.duplicatesCouldNotBeLoaded')}
           description={apiErrorMessage(query.error, t('common.error.somethingWentWrongPleaseTryAgain'))}
-          actions={<Button size="sm" className="h-7 text-xs" onClick={() => query.refetch()}>{t('common.retry')}</Button>}
+          onRetry={() => { void query.refetch(); }}
         />
       )}
       {data && groups.length === 0 && (

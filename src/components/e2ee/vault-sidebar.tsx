@@ -3,6 +3,7 @@ import { spaceLabel, type KnownWorkspace } from '@/stores/e2ee';
 import { useT } from '@/lib/i18n';
 import { ChevronLeft, ChevronRight, Files, FolderLock, Images, Plus, SquareLibrary, Users, type LucideIcon } from 'lucide-react';
 import type { MessageKey } from '@/i18n/keys';
+import { ErrorState } from '@/components/ui/error-state';
 
 export type VaultView = 'files' | 'photos' | 'albums';
 
@@ -30,6 +31,9 @@ export const VAULT_VIEWS: { view: VaultView; key: MessageKey; icon: LucideIcon }
  *
  * `views` (Album in Vault on): "Files", "Photos" and "Albums" rows indented
  * under the active Space. Absent, the menu is exactly as before.
+ *
+ * `spacesError` (the Space list failed to load): a compact error line with
+ * Try again (`onRetrySpaces`) under "My Spaces", in place of "No Spaces yet".
  */
 export function VaultSidebar({
   mySpaces,
@@ -38,6 +42,8 @@ export function VaultSidebar({
   onSelect,
   onNewSpace,
   views,
+  spacesError,
+  onRetrySpaces,
 }: {
   mySpaces: KnownWorkspace[];
   sharedSpaces: KnownWorkspace[];
@@ -45,6 +51,8 @@ export function VaultSidebar({
   onSelect: (id: string) => void;
   onNewSpace: () => void;
   views?: { active: VaultView; onSelect: (v: VaultView) => void };
+  spacesError?: string | null;
+  onRetrySpaces?: () => void;
 }) {
   const t = useT();
   const [collapsed, setCollapsed] = useState(
@@ -104,8 +112,11 @@ export function VaultSidebar({
             </div>
           )}
 
+          {spacesError && !collapsed && (
+            <SpacesError text={spacesError} onRetry={onRetrySpaces} />
+          )}
           {mySpaces.length === 0 ? (
-            !collapsed && <p className="text-[11px] text-muted-foreground/60 ps-4.5">{t('vault.empty.noSpacesYet')}</p>
+            !collapsed && !spacesError && <p className="text-[11px] text-muted-foreground/60 ps-4.5">{t('vault.empty.noSpacesYet')}</p>
           ) : (
             <div className="space-y-0.5">
               {mySpaces.map((ws) => (
@@ -155,6 +166,13 @@ export function VaultSidebar({
       </div>
     </div>
   );
+}
+
+/** The Space list failed to load: one compact line with Try again. Shared with the small-screen chip row. */
+export function SpacesError({ text, onRetry, className }: { text: string; onRetry?: () => void; className?: string }) {
+  const t = useT();
+  const title = t('vault.error.couldNotCheckForSharedSpaces');
+  return <ErrorState inline title={title} description={text === title ? null : text} onRetry={onRetry} className={className} />;
 }
 
 /** Files / Photos / Albums under the active Space. Collapsed, icons with the name as a tooltip. */

@@ -14,9 +14,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { initialsOf, MAX_MEMBERS, useWorkspaceRoster } from '@/components/album/members-dialog';
 import { useMusicMembers, useSetMusicMembers } from '@/hooks/use-music';
+import { apiErrorMessage } from '@/api/client';
 import { useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 import type { MusicList, MusicMember, MusicRole } from '@/lib/music-api';
@@ -129,8 +132,11 @@ export function ShareDialog({ list, open, onOpenChange }: ShareDialogProps) {
               data-testid="share-invite-input"
             />
             {needle && (
-              matches.length === 0 ? (
-                <p className="px-1 py-2 text-sm text-muted-foreground">{t('music.empty.noPeopleFound')}</p>
+              // The roster is still on its way: not "No one found" yet.
+              roster.isLoading ? (
+                <div className="flex justify-center py-2" aria-busy="true" data-testid="share-search-loading"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
+              ) : matches.length === 0 ? (
+                <EmptyState size="inline" icon={Users} title={t('music.empty.noPeopleFound')} description={t('search.label.tryADifferentSearchTerm')} />
               ) : (
                 <ul className="flex flex-col rounded-lg border p-1">
                   {matches.map((m) => (
@@ -181,8 +187,12 @@ export function ShareDialog({ list, open, onOpenChange }: ShareDialogProps) {
                 </ul>
               </div>
             )}
-            {roster.unavailable && <p className="text-sm text-muted-foreground">{t('album.description.memberListUnavailable')}</p>}
+            {roster.forbidden && <p className="text-sm text-muted-foreground">{t('album.description.memberListUnavailable')}</p>}
+            {roster.unavailable && !roster.forbidden && <ErrorState inline icon={Users} description={roster.error} onRetry={() => void roster.refetch()} />}
           </>
+        ) : stored.isError ? (
+          // Who has access never arrived: say so (Done stays off) rather than spin for ever.
+          <ErrorState compact icon={Users} description={apiErrorMessage(stored.error)} onRetry={() => void stored.refetch()} />
         ) : (
           <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
         )}

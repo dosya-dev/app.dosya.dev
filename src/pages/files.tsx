@@ -31,21 +31,14 @@ import { useSession } from '@/stores/session';
 import { recordRecent } from '@/lib/search/recent';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  Upload, FolderPlus, Search, ChevronRight, Home,
-  Download, Share2, Trash2, MoreHorizontal,
-  FolderOpen, Grid3X3, List, Loader2,
-  Lock, Pencil, Copy, Move, Eye, EyeOff,
-  MessageSquare, Star, SlidersHorizontal, RotateCcw, RefreshCw, Info,
-  ArrowUp, ArrowDown, AlertCircle, ZoomIn, ZoomOut,
-  FileCode, FileText, FileType,
-} from 'lucide-react';
+import { Upload, FolderPlus, Search, ChevronRight, Home, Download, Share2, Trash2, MoreHorizontal, FolderOpen, Grid3X3, List, Loader2, Lock, Pencil, Copy, Move, Eye, EyeOff, MessageSquare, Star, SlidersHorizontal, RotateCcw, RefreshCw, Info, ArrowUp, ArrowDown, ZoomIn, ZoomOut, FileCode, FileText, FileType, SearchX } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -2195,17 +2188,10 @@ export default function FilesPage() {
             /* Distinct from the empty state on purpose - "this folder is
                empty" is a lie when the request failed, and without a retry
                the only way out was a full page reload. */
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <AlertCircle className="size-12 text-destructive/40 mb-4" />
-              <p className="text-sm font-medium text-foreground mb-1">{t('files.error.couldNotLoadThisFolder')}</p>
-              <p dir="auto" className="text-xs text-muted-foreground max-w-80 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={loadFiles}>
-                <RefreshCw className="size-3 me-1" /> {t('common.action.tryAgain')}
-              </Button>
-            </div>
+            <ErrorState icon={FolderOpen} cards="files" title={t('files.error.couldNotLoadThisFolder')} description={loadError} onRetry={loadFiles} />
           ) : folders.length === 0 && files.length === 0 ? (
             <EmptyState
-              icon={FolderOpen}
+              icon={isDeletedView ? Trash2 : search ? SearchX : FolderOpen}
               title={
                 isDeletedView ? t('files.tooltip.trashIsEmpty')
                   : search ? t('files.tooltip.noFilesMatchYourSearch')
@@ -2214,29 +2200,25 @@ export default function FilesPage() {
                   : t('files.tooltip.thisFolderIsEmpty')
               }
               description={
-                currentGroup && !search
-                  ? t('files.description.rightClickAnyFileOrFolderAndChooseAddToGroupTo')
-                  : (!isDeletedView && !search && !currentGroup && !filterEmptyLabel)
-                    ? t('files.description.dropFilesOrWholeFoldersAnywhereOnThisPageToUpload')
+                isDeletedView ? t('files.empty.deletedFilesWaitHereUntilYouRestoreThem')
+                  : search ? t('search.label.tryADifferentSearchTerm')
+                  : currentGroup ? t('files.description.rightClickAnyFileOrFolderAndChooseAddToGroupTo')
+                  : filterEmptyLabel ? undefined
+                  : t('files.description.dropFilesOrWholeFoldersAnywhereOnThisPageToUpload')
+              }
+              primary={
+                filterEmptyLabel && !search && !currentGroup
+                  ? { label: t('files.action.showAllFiles'), onClick: () => setSearchParams(filterNavParams(searchParams, '')) }
+                  : (!isDeletedView && !search && !currentGroup && can('access_upload') && can('upload_files'))
+                    ? { label: t('common.action.uploadFiles'), to: uploadHref, icon: Upload }
                     : undefined
               }
-              actions={
-                filterEmptyLabel && !search && !currentGroup ? (
-                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setSearchParams(filterNavParams(searchParams, ''))}>
-                    {t('files.action.showAllFiles')}
-                  </Button>
-                ) : (!isDeletedView && !search && !currentGroup && !filterEmptyLabel) ? (
-                  <>
-                    {can('access_upload') && can('upload_files') && (
-                      <Link to={uploadHref}>
-                        <Button size="sm" className="h-7 text-xs"><Upload className="size-3 me-1" /> {t('common.action.uploadFiles')}</Button>
-                      </Link>
-                    )}
-                    <Link to="/integrations/google">
-                      <Button variant="outline" size="sm" className="h-7 text-xs">{t('files.action.importFromDrive')}</Button>
-                    </Link>
-                  </>
-                ) : undefined
+              secondary={
+                (!isDeletedView && !search && !currentGroup && !filterEmptyLabel)
+                  ? (canNewFolder
+                    ? { label: t('common.action.newFolder'), onClick: () => setCreateFolderOpen(true), icon: FolderPlus }
+                    : { label: t('files.action.importFromDrive'), to: '/integrations/google' })
+                  : undefined
               }
             />
           ) : (

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/table';
 import {
   Check, Loader2, Save,
-  Trash2, LogOut, Upload, X, Plus, ArrowRightLeft,
+  Trash2, LogOut, Upload, X, Plus, ArrowRightLeft, Settings as SettingsIcon,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { humanSize, regionLabel } from '@/lib/helpers';
@@ -154,12 +155,16 @@ export default function SettingsPage() {
   const [data, setData] = useState<WsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState('info');
+  /** Why the last load failed. Only shown while there is no data yet: a
+   *  failed reload after a save keeps the settings already on screen. */
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!wsId) return;
+    setLoadError(null);
     try {
       const [wsRes, rolesRes, teamRes] = await Promise.all([
-        api<{ ok: boolean } & WsData>(`/api/workspaces/${wsId}`),
+        api<{ ok: boolean; error?: string } & WsData>(`/api/workspaces/${wsId}`),
         api<{ ok: boolean; roles: { id: string; name: string; is_default: number; is_builtin: boolean; is_custom: boolean; permissions: Record<string, boolean> }[] }>(`/api/roles?workspace_id=${wsId}`),
         api<{ ok: boolean; members?: { membership_id: string; user_id: string; name: string; email: string; role_id: string; is_you?: boolean }[] }>(`/api/team?workspace_id=${wsId}`),
       ]);
@@ -175,8 +180,12 @@ export default function SettingsPage() {
           d.members = teamRes.members;
         }
         setData(d);
+      } else {
+        setLoadError(wsRes.error ?? null);
       }
-    } catch {}
+    } catch (err) {
+      setLoadError(apiErrorMessage(err));
+    }
     setLoading(false);
   }, [wsId]);
 
@@ -195,7 +204,7 @@ export default function SettingsPage() {
   }, [loading, location.hash, location.key]);
 
   if (loading) return <SettingsSkeleton />;
-  if (!data) return <div className="p-6 text-center text-muted-foreground">{t('settings.error.failedToLoadSettings')}</div>;
+  if (!data) return <ErrorState icon={SettingsIcon} title={t('settings.error.failedToLoadSettings')} description={loadError} onRetry={load} />;
 
   return (
     <div className="flex h-full overflow-hidden">

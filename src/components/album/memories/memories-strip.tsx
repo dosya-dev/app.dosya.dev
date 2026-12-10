@@ -1,13 +1,18 @@
 /**
  * The Memories strip at the top of Album > Photos: a horizontal row of
- * rounded cards (cover, title, date line). It shows only when there is at
- * least one card; while loading, after an error, with Memories turned off or
- * with nothing for today it renders nothing, so the Photos tab looks as it
- * did. A card opens the memory as a full-screen story.
+ * rounded cards (cover, title, date line). While loading or with Memories
+ * turned off it renders nothing; with nothing for today it shows one small
+ * "No memories today" card, so the section does not vanish. A failed load
+ * shows a compact "We couldn't load memories" card with Try again instead of
+ * silently looking like "nothing today". A card opens the memory as a
+ * full-screen story.
  */
 import { useState } from 'react';
-import { Images } from 'lucide-react';
+import { Images, Sparkles } from 'lucide-react';
 import { FilePreviewImage } from '@/components/file-preview-image';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 import { useMemories } from '@/hooks/use-memories';
 import type { MemoryCard } from '@/lib/album-api';
 import { useLocale, useT } from '@/lib/i18n';
@@ -17,12 +22,35 @@ import { MemoryStory } from './memory-story';
 export function MemoriesStrip({ wsId }: { wsId: string }) {
   const t = useT();
   const { locale } = useLocale();
-  const { data } = useMemories(wsId);
+  const memories = useMemories(wsId);
+  const { data } = memories;
   const [open, setOpen] = useState<MemoryCard | null>(null);
   const cards = data && !data.memories_off ? data.cards : [];
 
   return (
     <>
+      {memories.isError && !data && (
+        <ErrorState
+          inline
+          icon={Sparkles}
+          title={t('album.memories.loadError')}
+          description={apiErrorMessage(memories.error)}
+          onRetry={() => { void memories.refetch(); }}
+          className="self-start"
+        />
+      )}
+      {data && !data.memories_off && cards.length === 0 && (
+        <section aria-labelledby="album-memories-heading" data-testid="memories-empty" className="flex flex-col gap-3">
+          <h2 id="album-memories-heading" className="text-lg font-semibold">{t('album.memories.title')}</h2>
+          <EmptyState
+            size="inline"
+            icon={Sparkles}
+            title={t('album.memories.noneToday')}
+            description={t('album.memories.noneTodayHint')}
+            className="max-w-xl"
+          />
+        </section>
+      )}
       {cards.length > 0 && (
         <section aria-labelledby="album-memories-heading" data-testid="memories-strip" className="flex flex-col gap-3">
           <h2 id="album-memories-heading" className="text-lg font-semibold">{t('album.memories.title')}</h2>

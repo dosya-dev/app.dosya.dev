@@ -85,6 +85,8 @@ export type BillingStatus = {
     items: SubscriptionItemView[];
     referral_bonus_bytes: number;
     invoices: { id: string; period_start: number; period_end: number; amount: number; currency?: string | null; status: string; pdf_url: string | null }[];
+    /** True when the server could not read the invoice list from the payment provider. */
+    invoices_error?: boolean;
     license_grants: ExternalLicenseGrantView[];
     refund?: RefundView;
     /** The VPN bought on its own through Stripe; null without one. Older API builds omit it. */

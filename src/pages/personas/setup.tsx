@@ -24,7 +24,7 @@ import { ChevronLeft, Loader2, ScanFace } from 'lucide-react';
 import type { PersonasEngine } from '@dosya-dev/personas-engine';
 import { RecoveryKeyDialog, SetupCard, UnlockCard } from '@/components/e2ee/unlock-gate';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 import { unlockPersonas, usePersonasEngine } from '@/lib/personas-device/engine-host';
@@ -47,11 +47,7 @@ export function PersonasSetup({ base }: { base: string }) {
 
   if (engine && !status && error) {
     return (
-      <EmptyState
-        icon={ScanFace}
-        title={t('personas.error.couldNotLoadPersonas')}
-        actions={<Button variant="outline" size="sm" onClick={refresh}>{t('common.action.tryAgain')}</Button>}
-      />
+      <ErrorState icon={ScanFace} title={t('personas.error.couldNotLoadPersonas')} onRetry={refresh} />
     );
   }
   if (status?.state === 'ready' && !recoveryKeyShowing) return <Navigate to={base} replace />;

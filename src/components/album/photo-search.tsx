@@ -22,10 +22,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Archive, CalendarDays, Globe, Loader2, MapPin, RefreshCw, Search, SearchX, Sparkles, User, X } from 'lucide-react';
+import { Archive, CalendarDays, Globe, Loader2, MapPin, Search, SearchX, Sparkles, User, X } from 'lucide-react';
 import type { PersonasEngine } from '@dosya-dev/personas-engine';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { FileViewer } from '@/components/file-viewer';
@@ -445,10 +446,8 @@ export function PhotoSearch({ wsId, children }: { wsId: string; children: ReactN
     );
   } else if (phase.kind === 'error') {
     body = (
-      <div className="flex flex-col items-center justify-center py-20 text-center" data-testid="search-error">
-        <AlertCircle className="mb-4 size-12 text-muted-foreground/40" />
-        <p className="mb-3 text-sm font-medium">{t('album.search.error')}</p>
-        <Button variant="outline" size="sm" onClick={() => void run(active.raw)}><RefreshCw className="size-3" /> {t('common.action.tryAgain')}</Button>
+      <div data-testid="search-error">
+        <ErrorState icon={SearchX} cards="photos" title={t('album.search.errorTitle')} description={null} onRetry={() => void run(active.raw)} />
       </div>
     );
   } else {
@@ -503,7 +502,7 @@ export function PhotoSearch({ wsId, children }: { wsId: string; children: ReactN
           </section>
         )}
         {items.length === 0 && !hasMore ? (
-          <EmptyState icon={SearchX} title={t('album.search.noResults', { query: active.raw })} />
+          <EmptyState icon={SearchX} cards="photos" title={t('album.search.noResults', { query: active.raw })} description={t('album.search.noResultsHint')} secondary={{ label: t('album.search.clear'), onClick: clear }} />
         ) : (
           <div>
             {items.length > 0 && (

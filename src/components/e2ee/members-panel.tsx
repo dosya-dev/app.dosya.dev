@@ -4,6 +4,8 @@ import { api } from '@/api/client';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -19,15 +21,23 @@ import { Users, UserPlus, Trash2, ShieldAlert } from 'lucide-react';
  * only require workspace membership, and the server is the actual gate; this
  * is deliberately not re-implemented client-side (see plan's "Notes for the
  * executor").
+ *
+ * The member list itself is loaded by the caller (EncryptedBrowser, when a
+ * Space opens). `loadError` says that load failed: the list shows an error
+ * with Try again (`onRetry`) instead of "No members yet".
  */
 export function MembersPanel({
   open,
   onOpenChange,
   workspaceName,
+  loadError,
+  onRetry,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceName: string;
+  loadError?: string | null;
+  onRetry?: () => void;
 }) {
   const t = useT();
   const members = useE2ee((s) => s.members);
@@ -73,8 +83,16 @@ export function MembersPanel({
           </DialogHeader>
 
           <div className="max-h-64 space-y-1.5 overflow-y-auto">
-            {members.length === 0 ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">{t('vault.label.noMembersYet')}</p>
+            {loadError ? (
+              <ErrorState
+                inline
+                icon={Users}
+                title={t('vault.error.couldNotLoadMembers')}
+                description={loadError === t('vault.error.couldNotLoadMembers') ? null : loadError}
+                onRetry={onRetry}
+              />
+            ) : members.length === 0 ? (
+              <EmptyState size="inline" icon={Users} title={t('vault.empty.noMembersYet')} description={t('vault.empty.inviteATeammateByEmailBelow')} />
             ) : (
               members.map((m) => {
                 const isYou = currentUserId != null && m.userId === currentUserId;

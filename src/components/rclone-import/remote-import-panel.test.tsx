@@ -141,3 +141,48 @@ describe('/integrations directory card', () => {
     expect((await renderDir()).querySelector('a[href="/integrations/remote-rclone"]')).not.toBeNull();
   });
 });
+
+describe('RemoteImportPanel: failed loads', () => {
+  // The jobs store is shared across tests; start each from "never listed".
+  beforeEach(async () => {
+    const { useRcloneImports } = await import('@/stores/rclone-imports');
+    useRcloneImports.setState({ workspaceId: null, jobs: null, loadError: null });
+    getBackendsMock.mockResolvedValue(meta(ent()));
+  });
+  const tryAgain = (c: HTMLElement) => [...c.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+
+  it('a failed backends load shows the error with Try again, not "not available"', async () => {
+    const { ApiError } = await import('@/api/client');
+    getBackendsMock.mockRejectedValueOnce(new ApiError(500, JSON.stringify({ ok: false, error: 'Service temporarily unavailable' })));
+    const c = await render();
+    expect(c.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(c.textContent).not.toContain('available for your account yet');
+
+    getBackendsMock.mockResolvedValueOnce(meta(ent()));
+    await act(async () => { tryAgain(c).click(); await flush(); });
+    expect(getBackendsMock).toHaveBeenCalledTimes(2);
+    expect(c.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(c.textContent).toContain('New import');
+  });
+
+  it('a 403 keeps the "not available" copy', async () => {
+    const { ApiError } = await import('@/api/client');
+    getBackendsMock.mockRejectedValueOnce(new ApiError(403, ''));
+    const c = await render();
+    expect(c.textContent).toContain('available for your account yet');
+    expect(c.querySelector('[data-testid="error-state"]')).toBeNull();
+  });
+
+  it('a failed first jobs list shows the error in the imports section, not "No imports yet"', async () => {
+    listJobsMock.mockReset().mockRejectedValueOnce(new Error('offline'));
+    const c = await render();
+    expect(c.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(c.textContent).not.toContain('No imports yet');
+
+    listJobsMock.mockResolvedValueOnce([]);
+    await act(async () => { tryAgain(c).click(); await flush(); });
+    expect(listJobsMock).toHaveBeenCalledTimes(2);
+    expect(c.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(c.textContent).toContain('No imports yet');
+  });
+});

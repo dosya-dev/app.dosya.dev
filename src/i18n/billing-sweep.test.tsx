@@ -892,7 +892,11 @@ describe('English text assembled from catalog fragments is unchanged', () => {
   it('the family header while the plan could not load', async () => {
     getFamily.mockRejectedValue(new Error('x'));
     await showEn(<FamilyCard billing={BILLING} />);
-    expect(paras()).toContain(' Family plan · Could not load family plan');
+    // A failed load is the shared error state (title + Try again), no longer
+    // the "Family plan · <error>" line that read like a plan with nothing in it.
+    const alert = document.querySelector('[data-testid="error-state"]');
+    expect(alert?.textContent).toContain('Could not load family plan');
+    expect(alert?.textContent).toContain('Try again');
   });
 
   it('the places dialog: confirm labels, the extra spot price and the next invoice line', async () => {

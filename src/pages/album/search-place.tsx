@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Images, Loader2, MapPin, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Images, Loader2, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FileViewer } from '@/components/file-viewer';
 import { Timeline } from '@/components/album/timeline';
@@ -110,10 +111,8 @@ function Place({ wsId, placeKey }: { wsId: string; placeKey: string }) {
     body = <EmptyState icon={Images} title={t('album.empty.albumIsNotAvailableInThisWorkspace')} />;
   } else if (q.error && items.length === 0) {
     body = (
-      <div className="flex flex-col items-center justify-center py-20 text-center" data-testid="place-error">
-        <AlertCircle className="mb-4 size-12 text-muted-foreground/40" />
-        <p className="mb-3 text-sm font-medium">{t('album.search.error')}</p>
-        <Button variant="outline" size="sm" onClick={() => void q.refetch()}><RefreshCw className="size-3" /> {t('common.action.tryAgain')}</Button>
+      <div data-testid="place-error">
+        <ErrorState icon={MapPin} cards="photos" title={t('album.search.errorTitle')} description={null} onRetry={() => void q.refetch()} />
       </div>
     );
   } else {
@@ -126,7 +125,7 @@ function Place({ wsId, placeKey }: { wsId: string; placeKey: string }) {
           </header>
         )}
         {items.length === 0 ? (
-          <EmptyState icon={MapPin} title={t('album.search.noResults', { query: place?.name ?? '' })} />
+          <EmptyState icon={MapPin} cards="photos" title={t('album.search.noResults', { query: place?.name ?? '' })} />
         ) : (
           <div>
             <Timeline

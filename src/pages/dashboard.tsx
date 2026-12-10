@@ -13,7 +13,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Upload, ChevronDown, AlertCircle, RefreshCw } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Upload, ChevronDown, RefreshCw, LayoutDashboard, Files, Users, Activity, Globe } from 'lucide-react';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { AiSearchCard } from '@/components/dashboard/ai-search-card';
 import {
@@ -67,21 +68,18 @@ export default function DashboardPage() {
   if (isPending) return <DashboardSkeleton />;
   if (!data) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 px-6 text-center">
-        <AlertCircle className="size-10 text-destructive/40 mb-3" />
-        <p className="text-sm font-medium text-foreground mb-1">{t('dashboard.error.couldNotLoadYourDashboard')}</p>
-        <p className="text-xs text-muted-foreground max-w-80 mb-4">
-          {/* The old dead-end read "Failed to load dashboard" with no reason
-              and no way forward but a manual reload. */}
-          {apiErrorMessage(error, t('dashboard.error.theDashboardCouldNotBeLoaded'))}
-        </p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void refetch()}>
-            <RefreshCw className="size-3 me-1" /> {t('common.action.tryAgain')}
-          </Button>
-          <Button variant="ghost" size="sm" className="h-8 text-xs" render={<Link to="/support" />} nativeButton={false} role={undefined}>{t('common.action.contactSupport')}</Button>
-        </div>
-      </div>
+      // The old dead-end read "Failed to load dashboard" with no reason and no
+      // way forward but a manual reload. ErrorState's look, plus Contact support.
+      <EmptyState
+        role="alert"
+        data-testid="error-state"
+        error
+        icon={LayoutDashboard}
+        title={t('dashboard.error.couldNotLoadYourDashboard')}
+        description={apiErrorMessage(error, t('dashboard.error.theDashboardCouldNotBeLoaded'))}
+        primary={{ label: t('common.action.tryAgain'), onClick: () => void refetch(), icon: RefreshCw }}
+        secondary={{ label: t('common.action.contactSupport'), to: '/support' }}
+      />
     );
   }
 
@@ -194,7 +192,13 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               {data.recent_files.length === 0 ? (
-                <p className="py-5 text-center text-xs text-muted-foreground">{t('dashboard.empty.noFilesYet')}</p>
+                <EmptyState
+                  size="inline"
+                  icon={Files}
+                  title={t('dashboard.empty.noFilesYet')}
+                  description={t('dashboard.empty.yourLatestUploadsShowUpHere')}
+                  secondary={{ label: t('common.action.uploadFiles'), to: '/uploads' }}
+                />
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                   {data.recent_files.map((f) => (
@@ -234,7 +238,7 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               {data.team_stats.length === 0 ? (
-                <p className="py-5 text-center text-xs text-muted-foreground">{t('dashboard.label.noTeamMembersYet')}</p>
+                <EmptyState size="inline" icon={Users} title={t('dashboard.label.noTeamMembersYet')} description={t('dashboard.empty.peopleYouInviteShowUpHereWithTheirStorage')} />
               ) : (
                 <>
                   {/* Header */}
@@ -289,7 +293,7 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent className="max-h-[360px] overflow-y-auto">
               {data.activity.length === 0 ? (
-                <p className="py-5 text-center text-xs text-muted-foreground">{t('common.empty.noActivityYet')}</p>
+                <EmptyState size="inline" icon={Activity} title={t('common.empty.noActivityYet')} description={t('activity.empty.uploadsSharesAndChangesShowUpHere')} />
               ) : (
                 <div className="space-y-0">
                   {data.activity.map((a) => (
@@ -307,7 +311,7 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               {data.region_breakdown.length === 0 ? (
-                <p className="py-5 text-center text-xs text-muted-foreground">{t('common.label.noFilesUploadedYet')}</p>
+                <EmptyState size="inline" icon={Globe} title={t('common.label.noFilesUploadedYet')} />
               ) : (
                 <div className="space-y-2">
                   {data.region_breakdown.map((r) => {

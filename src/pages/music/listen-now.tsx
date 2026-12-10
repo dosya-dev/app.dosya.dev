@@ -19,6 +19,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Disc3, Heart, ListMusic, Loader2, Music, Plus, Sparkles, TrendingUp, Upload } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlbumDialog } from '@/components/music/album-dialog';
 import { CreatePlaylistDialog } from '@/components/music/create-playlist-dialog';
@@ -26,6 +28,7 @@ import { ListCard } from '@/components/music/list-card';
 import { ListCover } from '@/components/music/list-cover';
 import { libraryIsEmpty, MusicEmptyLibrary } from '@/components/music/music-onboarding';
 import { itemToTrack, songTitleOf, songToTrack } from '@/components/music/queue-tracks';
+import { apiErrorMessage } from '@/api/client';
 import { useMusicHome, useMusicLibrary, useMusicLists } from '@/hooks/use-music';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatNumber } from '@/lib/format-locale';
@@ -156,8 +159,10 @@ export default function MusicListenNowPage() {
         <SectionHead id="jump-back-in" title={t('music.heading.jumpBackIn')} />
         {home.isLoading ? (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3" aria-busy="true">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>
+        ) : home.isError && !home.data ? (
+          <ErrorState inline icon={Music} description={apiErrorMessage(home.error)} onRetry={() => void home.refetch()} />
         ) : recent.length === 0 ? (
-          <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{t('music.empty.nothingPlayedYet')}</span> {t('music.description.playSomethingToSeeItHere')}</p>
+          <EmptyState size="inline" icon={Music} title={t('music.empty.nothingPlayedYet')} description={t('music.description.playSomethingToSeeItHere')} />
         ) : (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {recent.map((r) => {
@@ -233,8 +238,16 @@ export default function MusicListenNowPage() {
             </button>
           ))}
         </div>
-        {playlists.isLoading ? <Skeletons /> : shownPlaylists.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListMusic className="size-4" aria-hidden="true" /> {t('music.empty.noPlaylistsYet')}</p>
+        {playlists.isLoading ? <Skeletons /> : playlists.isError && !playlists.data ? (
+          <ErrorState inline icon={ListMusic} description={apiErrorMessage(playlists.error)} onRetry={() => void playlists.refetch()} />
+        ) : shownPlaylists.length === 0 ? (
+          <EmptyState
+            size="inline"
+            icon={ListMusic}
+            title={t('music.empty.noPlaylistsYet')}
+            description={t('music.description.noPlaylistsYet')}
+            secondary={{ label: t('music.action.newPlaylist'), onClick: () => setNewPlaylist(true) }}
+          />
         ) : (
           <div className={GRID} data-testid="playlist-grid">{shownPlaylists.map((l) => <ListCard key={l.id} list={l} />)}</div>
         )}
@@ -242,8 +255,16 @@ export default function MusicListenNowPage() {
 
       <section className="flex flex-col gap-4" aria-labelledby="your-albums" data-section="your-albums">
         <SectionHead id="your-albums" title={t('music.heading.yourAlbums')} to="/music/albums" />
-        {albums.isLoading ? <Skeletons /> : albumRows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('music.description.noAlbumsYet')}</p>
+        {albums.isLoading ? <Skeletons /> : albums.isError && !albums.data ? (
+          <ErrorState inline icon={Disc3} description={apiErrorMessage(albums.error)} onRetry={() => void albums.refetch()} />
+        ) : albumRows.length === 0 ? (
+          <EmptyState
+            size="inline"
+            icon={Disc3}
+            title={t('music.empty.noAlbumsYet')}
+            description={t('music.description.noAlbumsYet')}
+            secondary={can('create_folders') ? { label: t('music.action.newAlbum'), onClick: () => setNewAlbum(true) } : undefined}
+          />
         ) : (
           <div className={GRID}>{albumRows.slice(0, ALBUMS_SHOWN).map((l) => <ListCard key={l.id} list={l} />)}</div>
         )}
@@ -251,8 +272,10 @@ export default function MusicListenNowPage() {
 
       <section className="flex flex-col gap-4" aria-labelledby="tag-albums" data-section="tag-albums">
         <SectionHead id="tag-albums" title={t('music.heading.fromYourSongTags')} to="/music/albums" />
-        {tags.isLoading ? <Skeletons /> : tagAlbums.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('music.description.noAlbumsInYourSongTags')}</p>
+        {tags.isLoading ? <Skeletons /> : tags.isError && !tags.data ? (
+          <ErrorState inline icon={Disc3} description={apiErrorMessage(tags.error)} onRetry={() => void tags.refetch()} />
+        ) : tagAlbums.length === 0 ? (
+          <EmptyState size="inline" icon={Disc3} title={t('music.empty.nothingFromYourSongTagsYet')} description={t('music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles')} />
         ) : (
           <div className={GRID}>{tagAlbums.slice(0, ALBUMS_SHOWN).map((a) => <TagAlbumCard key={a.key} album={a} />)}</div>
         )}

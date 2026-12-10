@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { getWorkspaceDashboard } from '@/api/workspace-dashboard';
 import {
@@ -7,13 +7,14 @@ import {
 } from '@/lib/workspace-dashboard';
 import { useWorkspace } from '@/stores/workspace';
 import { formatBytes } from '@/lib/billing/cart-math';
-import { API_BASE } from '@/api/client';
+import { API_BASE, apiErrorMessage } from '@/api/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
 import { Badge } from '@/components/ui/badge';
-import { Plus } from 'lucide-react';
+import { LayoutDashboard, Plus } from 'lucide-react';
 import { licenseProviderLabel, licenseTimeline } from '@/lib/license-timeline';
 import { useT } from '@/lib/i18n';
 import { fetchAccountAiSearch, type AccountAiSearch, type AccountAiWorkspace } from '@/lib/ai-search';
@@ -45,6 +46,7 @@ export default function WorkspaceDashboardPage() {
   const setActiveId = useWorkspace((s) => s.setActiveId);
   const [data, setData] = useState<WorkspaceDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // AI search pool + per-workspace index counts (GET /api/me/ai-search). Optional:
   // a failure or a plan without AI search (limits null) hides every AI line.
   const [ai, setAi] = useState<AccountAiSearch | null>(null);
@@ -57,12 +59,16 @@ export default function WorkspaceDashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
     getWorkspaceDashboard()
       .then((d) => setData(d))
-      .catch((err) => { console.error('Failed to load workspace dashboard', err); })
+      .catch((err) => { setLoadError(apiErrorMessage(err)); })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const openWorkspace = (id: string) => {
     if (id !== activeId) setActiveId(id);
@@ -70,7 +76,7 @@ export default function WorkspaceDashboardPage() {
   };
 
   if (loading) return <WorkspaceDashboardSkeleton />;
-  if (!data) return <div className="p-6 text-center text-muted-foreground">{t('workspaces.error.failedToLoadWorkspaceDashboard')}</div>;
+  if (!data) return <ErrorState icon={LayoutDashboard} title={t('workspaces.error.failedToLoadWorkspaceDashboard')} description={loadError} onRetry={load} />;
 
   const { total, sources, owned, shared } = data;
   const pct = total.limit_bytes > 0 ? Math.min(100, Math.round((total.used_bytes / total.limit_bytes) * 100)) : 0;

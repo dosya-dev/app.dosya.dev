@@ -159,4 +159,25 @@ describe('CommentsPanel', () => {
     act(() => { ta.focus(); });
     expect(el!.textContent).toContain('At 0:42');
   });
+
+  it('a failed thread shows the error with Try again, not "no comments yet", and Try again reloads', async () => {
+    const reload = vi.fn(async () => {});
+    const thread = { comments: [], loading: false, error: true, reload, setComments: vi.fn() };
+    el = document.createElement('div'); document.body.append(el); root = createRoot(el);
+    await act(async () => {
+      root!.render(createElement(AnchorProvider, {
+        markers: [], pending: null, onPendingApplied: () => {}, onSelectComment: () => {},
+        children: createElement(CommentsPanel, {
+          fileId: 'f', workspaceId: 'ws', currentVersion: 3, viewingVersion: 3, thread, activeCommentId: null,
+        }),
+      }));
+      await Promise.resolve();
+    });
+    expect(el!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(el!.textContent).toContain("Couldn't load comments");
+    expect(el!.textContent).not.toContain('No comments yet');
+    const retry = [...el!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });

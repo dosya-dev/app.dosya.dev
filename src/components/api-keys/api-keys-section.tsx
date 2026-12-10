@@ -3,7 +3,8 @@ import { currentLocale, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChartColumn, ChevronDown, Copy, Loader2, Plus, Search, X } from 'lucide-react';
+import { ChartColumn, ChevronDown, Copy, KeyRound, Loader2, Plus, Search, X } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 import { req } from '@/api/req';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -185,10 +186,14 @@ export function ApiKeysSection({ keys, workspaces, onChanged }: { keys: ApiKey[]
         </div>
 
         {keys.length === 0 ? (
-          <div className="py-10 text-center">
-            <p className="text-sm font-medium">{t('profile.label.noApiKeysYet')}</p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-[40ch] mx-auto">{t('profile.description.aKeyLetsAnAppOrAScriptReachYourFiles')}</p>
-          </div>
+          <EmptyState
+            size="inline"
+            icon={KeyRound}
+            className="m-3"
+            title={t('profile.label.noApiKeysYet')}
+            description={t('profile.description.aKeyLetsAnAppOrAScriptReachYourFiles')}
+            secondary={{ label: t('profile.action.newApiKey'), icon: Plus, onClick: openNew }}
+          />
         ) : (
           <>
             {/* Toolbar */}

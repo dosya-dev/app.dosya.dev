@@ -12,7 +12,7 @@
 // is not shown.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, EllipsisVertical, GitMerge, ImageIcon, Loader2, Pencil, Plus, Settings, UserRoundX } from 'lucide-react';
+import { ChevronLeft, EllipsisVertical, ScanFace, GitMerge, ImageIcon, Loader2, Pencil, Plus, Settings, UserRoundX } from 'lucide-react';
 import type { PersonasEngine } from '@dosya-dev/personas-engine';
 import { FileViewer } from '@/components/file-viewer';
 import { FilePreviewImage } from '@/components/file-preview-image';
@@ -20,12 +20,14 @@ import { FaceAvatar } from '@/components/personas/face-avatar';
 import { MergeDialog } from '@/components/personas/merge-dialog';
 import { PersonaNameField } from '@/components/personas/name-field';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { FileItem } from '@/lib/file-types';
 import { formatDateWith, localDigits } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
-import { personaHref, type FaceBox, type PersonaCard } from '@/lib/personas';
+import { personaHref, personasErrorCode, type FaceBox, type PersonaCard } from '@/lib/personas';
 import { personasPhotoRows, type PhotoRow } from '@/lib/personas-device/engine-host';
 import type { ReadyStatus } from '@/lib/personas-progress';
 import { richText } from '@/lib/rich-text';
@@ -38,7 +40,12 @@ const ENGINE_PAGE_MAX = 500;
 
 type Photo = { file: PhotoRow; face_id: string; box: FaceBox };
 
-type Page = { state: 'ready'; persona: PersonaCard; faces: { file_id: string; face_id: string; box: FaceBox }[]; more: boolean } | { state: 'gone' };
+type Page =
+  | { state: 'ready'; persona: PersonaCard; faces: { file_id: string; face_id: string; box: FaceBox }[]; more: boolean }
+  // The engine says the persona does not exist (merged, removed): "no longer here", nothing to retry.
+  | { state: 'gone' }
+  // Any other failure (engine not ready, a broken read): an error with Try again, never "no longer here".
+  | { state: 'error' };
 
 /** The persona and its first `count` photos (the engine pages by cursor). */
 function readPage(engine: Pick<PersonasEngine, 'personaPhotos'>, pid: string, count: number): Page {
@@ -53,8 +60,8 @@ function readPage(engine: Pick<PersonasEngine, 'personaPhotos'>, pid: string, co
       cursor = p.next;
     } while (cursor && faces.length < count);
     return { state: 'ready', persona: persona!, faces, more: cursor !== null };
-  } catch {
-    return { state: 'gone' };
+  } catch (e) {
+    return personasErrorCode(e) === 'not_found' ? { state: 'gone' } : { state: 'error' };
   }
 }
 
@@ -92,6 +99,9 @@ export function PersonaView({ wsId, personaId, engine, status }: {
   // Bumped after an action, so the page reads the engine again even when no status change follows.
   const [version, setVersion] = useState(0);
   const [rows, setRows] = useState<ReadonlyMap<string, PhotoRow> | null>(null);
+  // The photo listing failed: an error with Try again instead of "No photos to show".
+  const [rowsFailed, setRowsFailed] = useState(false);
+  const [rowsAttempt, setRowsAttempt] = useState(0);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- status and version are change signals
   const page = useMemo(() => readPage(engine, personaId, count), [engine, personaId, count, status, version]);
@@ -101,11 +111,16 @@ export function PersonaView({ wsId, personaId, engine, status }: {
   useEffect(() => {
     let cancelled = false;
     personasPhotoRows(wsId).then(
-      (r) => { if (!cancelled) setRows((prev) => (prev === r ? prev : r)); },
-      () => { if (!cancelled) setRows((prev) => prev ?? new Map()); },
+      (r) => {
+        if (cancelled) return;
+        setRowsFailed(false);
+        setRows((prev) => (prev === r ? prev : r));
+      },
+      // A listing already on screen stays; only a first load that failed shows the error.
+      () => { if (!cancelled) setRowsFailed(true); },
     );
     return () => { cancelled = true; };
-  }, [wsId, status]);
+  }, [wsId, status, rowsAttempt]);
 
   const photos = useMemo<Photo[]>(() => {
     if (page.state !== 'ready' || !rows) return [];
@@ -128,6 +143,15 @@ export function PersonaView({ wsId, personaId, engine, status }: {
     }
     return out;
   }, [photos]);
+
+  if (page.state === 'error') {
+    return (
+      <div className="p-6 max-w-5xl mx-auto">
+        <BackLink />
+        <ErrorState icon={ScanFace} cards="rows" onRetry={() => setVersion((v) => v + 1)} />
+      </div>
+    );
+  }
 
   if (page.state === 'gone') {
     return (
@@ -229,12 +253,19 @@ export function PersonaView({ wsId, personaId, engine, status }: {
         </div>
       )}
 
-      {!rows && (
+      {!rows && rowsFailed && (
+        <ErrorState
+          icon={ImageIcon}
+          cards="photos"
+          onRetry={() => { setRowsFailed(false); setRowsAttempt((n) => n + 1); }}
+        />
+      )}
+      {!rows && !rowsFailed && (
         <div className="flex justify-center py-16" role="status" aria-label={t('common.status.loading')}>
           <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
         </div>
       )}
-      {rows && photos.length === 0 && <p className="mt-8 text-sm text-muted-foreground">{t('personas.description.noPhotosToShow')}</p>}
+      {rows && photos.length === 0 && <EmptyState size="inline" icon={ImageIcon} title={t('personas.description.noPhotosToShow')} className="mt-8" />}
 
       {months.map((m) => (
         <section key={m.key} aria-labelledby={`month-${m.key}`} className="mt-8">

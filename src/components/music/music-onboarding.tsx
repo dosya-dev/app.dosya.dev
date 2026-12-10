@@ -23,7 +23,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Car, Disc3, FileAudio, Laptop, Loader2, Music, Music2, Smartphone, Sparkles, Upload } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { musicQueryKey, useMusicHome } from '@/hooks/use-music';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -257,7 +257,8 @@ export function MusicEmptyLibrary() {
         icon={Music}
         title={t('music.empty.noSongsYet')}
         description={t('music.description.addSongsToGetStarted')}
-        actions={<Link to="/music/listen?intro=1" className={buttonVariants({ variant: 'default' })} data-testid="music-get-started">{t('music.action.getStarted')}</Link>}
+        cards="rows"
+        primary={{ label: t('music.action.getStarted'), to: '/music/listen?intro=1', testId: 'music-get-started' }}
       />
     </div>
   );

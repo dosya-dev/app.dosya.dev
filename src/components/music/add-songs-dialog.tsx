@@ -10,7 +10,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, Minus, Music, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { apiErrorMessage } from '@/api/client';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAddMusicItems, useMusicLibrary } from '@/hooks/use-music';
@@ -169,8 +171,10 @@ function Picker({ listId, onPicked, existingIds, onOpenChange }: AddSongsDialogP
         <div className="-mx-1 min-h-48 flex-1 overflow-y-auto px-1">
           {lib.isLoading ? (
             <div className="flex flex-col gap-2" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-10 rounded-lg" />)}</div>
+          ) : lib.isError && !lib.data ? (
+            <ErrorState compact icon={Music} description={apiErrorMessage(lib.error)} onRetry={() => void lib.refetch()} />
           ) : songs.length === 0 ? (
-            <EmptyState icon={Music} title={t('music.empty.noSongsFound')} />
+            <EmptyState size="compact" icon={Music} cards="rows" title={t('music.empty.noSongsFound')} description={t('search.label.tryADifferentSearchTerm')} />
           ) : (
             <>
             <button

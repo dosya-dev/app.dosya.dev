@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { NotificationItem } from "../lib/notifications";
 import { isUnread } from "../lib/notifications";
 import * as apiNotif from "../api/notifications";
+import { apiErrorMessage } from "../api/client";
 
 export function applySummary(
   prev: { lastLatestId: string | null },
@@ -17,6 +18,8 @@ interface NotifState {
   items: NotificationItem[];
   open: boolean;
   loading: boolean;
+  /** The last list load failed. Kept apart from an empty list so the bell never says "all caught up" when it simply could not ask. */
+  loadError: string | null;
   lastLatestId: string | null;
   onNew?: (item: NotificationItem) => void;
   setOpen: (open: boolean) => void;
@@ -33,6 +36,7 @@ export const useNotifications = create<NotifState>((set, get) => ({
   items: [],
   open: false,
   loading: false,
+  loadError: null,
   lastLatestId: null,
   setOpen: (open) => {
     set({ open });
@@ -48,11 +52,15 @@ export const useNotifications = create<NotifState>((set, get) => ({
     } catch { /* offline / transient - keep previous state */ }
   },
   loadList: async () => {
-    set({ loading: true });
+    set({ loading: true, loadError: null });
     try {
       const { items } = await apiNotif.fetchList();
       set({ items });
-    } catch { /* keep previous */ }
+    } catch (e) {
+      // Keep whatever was already listed, but remember the failure so an
+      // empty list is not mistaken for "nothing to see".
+      set({ loadError: apiErrorMessage(e) });
+    }
     finally { set({ loading: false }); }
   },
   markItemRead: async (id) => {

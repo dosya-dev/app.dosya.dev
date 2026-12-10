@@ -9,16 +9,23 @@ import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/helpers';
 import { PROVIDER_LABELS, PROVIDER_ICONS } from '@/lib/cloud-providers';
 import { listProviders, type CloudProvider } from '@/api/cloud-import';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { SectionSkeleton, type DriveAccount } from './shared';
 
 export default function IntegrationsPage() {
   const [accounts, setAccounts] = useState<DriveAccount[] | null>(null);
   const [providers, setProviders] = useState<CloudProvider[]>([]);
 
+  // A failed first load used to fall through to "No accounts connected". A
+  // failed reload keeps the accounts already on screen.
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadDrive = useCallback(async () => {
-    const res = await req<{ ok: boolean; accounts: DriveAccount[] }>('/api/cloud/accounts');
-    if (res.ok) setAccounts(res.accounts);
-    else setAccounts((a) => a ?? []);
+    setLoadError(null);
+    const res = await req<{ ok: boolean; accounts: DriveAccount[]; error?: string }>('/api/cloud/accounts');
+    if (res.ok) setAccounts(res.accounts ?? []);
+    else setLoadError(res.error ?? '');
   }, []);
 
   useEffect(() => {
@@ -28,6 +35,7 @@ export default function IntegrationsPage() {
     void listProviders().then(setProviders).catch(() => {});
   }, [loadDrive]);
 
+  if (accounts === null && loadError !== null) return <ErrorState inline icon={Plug} description={loadError} onRetry={() => { void loadDrive(); }} />;
   if (accounts === null) return <SectionSkeleton />;
   return <IntegrationsSection accounts={accounts} providers={providers} onChanged={loadDrive} />;
 }
@@ -72,7 +80,7 @@ export function IntegrationsSection({ accounts, providers, onChanged }: { accoun
             </div>
           ))}
           {accounts.length === 0 ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">{t('profile.label.noAccountsConnected')}</p>
+            <EmptyState size="inline" icon={Plug} className="my-3" title={t('profile.label.noAccountsConnected')} description={t('profile.empty.connectAnAccountAboveToImportItsFiles')} />
           ) : (
             connectedProviders.map((provider) => (
               <div key={provider}>

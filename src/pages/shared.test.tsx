@@ -299,5 +299,35 @@ describe('SharedPage', () => {
       await act(async () => { await Promise.resolve(); });
       expect(container!.textContent).toContain('report.pdf');
     });
+
+    it('shows an error with Try again on the tab, not "nothing shared with you", and Try again refetches', async () => {
+      let withMeCalls = 0;
+      apiMock.mockImplementation(async (path: string) => {
+        if (String(path).includes('/with-me')) {
+          withMeCalls += 1;
+          if (withMeCalls === 1) throw new Error('offline');
+          return { ok: true, email_verified: true, links: [withMeRow] };
+        }
+        return { ok: true, links: [fileRow] };
+      });
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(<MemoryRouter><SharedPage /></MemoryRouter>);
+        await Promise.resolve();
+      });
+      await act(async () => { await Promise.resolve(); });
+      clickWithMe();
+      expect(container!.querySelector('[data-testid="error-state"]')).not.toBeNull();
+      expect(container!.textContent).not.toContain('Nothing shared with you');
+
+      const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+      await act(async () => { retry.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(withMeCalls).toBe(2);
+      expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
+      expect(container!.textContent).toContain('brief.pdf');
+    });
   });
 });

@@ -6,6 +6,8 @@ import { apiErrorMessage } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +24,7 @@ import { LIMITS, validateTicketSubject, validateTicketBody } from '@/lib/validat
 import { translateExternal } from '@/lib/external-text';
 import { timeAgo } from '@/lib/helpers';
 import { useDocumentTitle } from '@/lib/page-title';
-import { Plus, ExternalLink, MessageSquare, MessageCircle, Bug } from 'lucide-react';
+import { Plus, ExternalLink, MessageSquare, MessageCircle, Bug, LifeBuoy } from 'lucide-react';
 import { useSession } from '@/stores/session';
 import { useSupportChat } from '@/stores/support-chat';
 import { PresenceDot } from '@/components/support-chat/panel';
@@ -49,6 +51,9 @@ export default function SupportPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [counts, setCounts] = useState<{ open: number; closed: number }>({ open: 0, closed: 0 });
   const [loading, setLoading] = useState(true);
+  // A failed load used to toast and then say "No open tickets".
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [subject, setSubject] = useState('');
@@ -61,18 +66,19 @@ export default function SupportPage() {
     let alive = true;
     (async () => {
       setLoading(true);
+      setLoadError(null);
       try {
         const data = await fetchTickets(tab);
         if (!alive) return;
         setTickets(data.tickets);
         setCounts(data.counts);
       } catch (err) {
-        if (alive) toast.error(t('support.error.couldNotLoadTickets'), apiErrorMessage(err));
+        if (alive) setLoadError(apiErrorMessage(err));
       }
       if (alive) setLoading(false);
     })();
     return () => { alive = false; };
-  }, [tab]);
+  }, [tab, reloadKey]);
 
   const submit = async () => {
     if (!subject.trim() || !body.trim() || submitting) return;
@@ -173,17 +179,16 @@ export default function SupportPage() {
                 </div>
               ))}
             </div>
+          ) : loadError !== null ? (
+            <ErrorState icon={LifeBuoy} title={t('support.error.couldNotLoadTickets')} description={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
           ) : tickets.length === 0 ? (
-            <div className="text-center py-16">
-              <p className="text-sm font-medium text-muted-foreground">
-                {tab === 'open' ? t('support.label.noOpenTickets') : t('support.label.noClosedTickets')}
-              </p>
-              {tab === 'open' && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  {t('support.description.somethingNotWorkingOpenATicketAndWeLlHelp')}
-                </p>
-              )}
-            </div>
+            <EmptyState
+              icon={LifeBuoy}
+              cards="rows"
+              title={tab === 'open' ? t('support.label.noOpenTickets') : t('support.label.noClosedTickets')}
+              description={tab === 'open' ? t('support.description.somethingNotWorkingOpenATicketAndWeLlHelp') : t('support.empty.ticketsMoveHereOnceTheyAreClosed')}
+              primary={tab === 'open' ? { label: t('support.action.newTicket'), icon: Plus, onClick: () => { setSubject(''); setCategory('technical'); setBody(''); setFiles([]); setDialogOpen(true); } } : undefined}
+            />
           ) : (
             <div className="mt-1">
               {tickets.map((tk) => (

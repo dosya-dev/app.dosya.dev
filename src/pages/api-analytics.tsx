@@ -1,3 +1,4 @@
+import { ScrollText } from 'lucide-react';
 import { formatNumber } from '@/lib/format-locale';
 import { chartDirection } from '@/lib/chart-rtl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -257,7 +259,7 @@ export default function ApiAnalyticsPage() {
             <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold">{t('api-analytics.heading.recentRequests')}</CardTitle></CardHeader>
             <CardContent>
               {logs.length === 0 ? (
-                <p className="py-8 text-center text-xs text-muted-foreground">{t('api-analytics.label.noRequestsLoggedInThisPeriod')}</p>
+                <EmptyState size="inline" icon={ScrollText} title={t('api-analytics.label.noRequestsLoggedInThisPeriod')} description={t('api-analytics.description.newRequestsCanTakeAMinuteOrTwoToAppear')} />
               ) : (
                 <>
                   <Table>

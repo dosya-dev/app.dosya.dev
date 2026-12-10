@@ -1,21 +1,30 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { req } from '@/api/req';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/helpers';
 import { roleLabel } from '@/lib/workspace-dashboard';
+import { Building2 } from 'lucide-react';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { SectionSkeleton, type Workspace } from './shared';
 
 export default function WorkspacesPage() {
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  // A failed load used to fall through to "No workspaces".
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void req<{ ok: boolean; workspaces: Workspace[] }>('/api/workspaces').then((res) => {
-      setWorkspaces(res.ok ? res.workspaces : []);
-    });
+  const load = useCallback(async () => {
+    setLoadError(null);
+    const res = await req<{ ok: boolean; workspaces: Workspace[]; error?: string }>('/api/workspaces');
+    if (res.ok) setWorkspaces(res.workspaces ?? []);
+    else setLoadError(res.error ?? '');
   }, []);
 
+  useEffect(() => { void load(); }, [load]);
+
+  if (workspaces === null && loadError !== null) return <ErrorState inline icon={Building2} description={loadError} onRetry={() => { void load(); }} />;
   if (workspaces === null) return <SectionSkeleton />;
   return <WorkspacesSection workspaces={workspaces} />;
 }
@@ -30,7 +39,14 @@ export function WorkspacesSection({ workspaces }: { workspaces: Workspace[] }) {
       <Card>
         <CardContent>
           {workspaces.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">{t('profile.label.noWorkspaces')}</p>
+            <EmptyState
+              size="inline"
+              icon={Building2}
+              className="my-2"
+              title={t('profile.label.noWorkspaces')}
+              description={t('profile.empty.aWorkspaceHoldsFilesYouShareWithATeam')}
+              secondary={{ label: t('common.action.createWorkspace'), to: '/create-workspace' }}
+            />
           ) : (
             workspaces.map((w) => (
               <div key={w.id} className="flex items-center gap-3 py-3 border-b last:border-b-0">

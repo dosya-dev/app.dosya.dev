@@ -19,11 +19,11 @@
  * with -mx-5/px-5 so the blur backdrop covers the tiles edge to edge.
  */
 import { formatNumber } from '@/lib/format-locale';
-import { Link } from 'react-router-dom';
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { Image as ImageIcon, Lock, Search, Star, Upload, AlertCircle, RefreshCw, Loader2, Play, FileText } from 'lucide-react';
+import { Image as ImageIcon, Lock, Star, Upload, Loader2, Play, FileText, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SelectCheckbox } from '@/components/select-checkbox';
 import { FilePreviewImage } from '@/components/file-preview-image';
@@ -103,14 +103,13 @@ export function LibraryView(props: LibraryViewProps) {
 
   if (error && months.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <AlertCircle className="size-12 text-destructive/40 mb-4" />
-        <p className="text-sm font-medium text-foreground mb-1">{t('files.error.couldNotLoadYourCopynounplural', { copyNounPlural: copy.nounPlural })}</p>
-        <p dir="auto" className="text-xs text-muted-foreground max-w-80 mb-3">{error}</p>
-        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onRetry}>
-          <RefreshCw className="size-3 me-1" /> {t('common.action.tryAgain')}
-        </Button>
-      </div>
+      <ErrorState
+        icon={KIND_ICON[kind]}
+        cards={kind === 'documents' ? 'files' : 'photos'}
+        title={t('files.error.couldNotLoadYourCopynounplural', { copyNounPlural: copy.nounPlural })}
+        description={error}
+        onRetry={onRetry}
+      />
     );
   }
 
@@ -126,13 +125,14 @@ export function LibraryView(props: LibraryViewProps) {
 
   if (months.length === 0) {
     return search ? (
-      <EmptyState icon={Search} title={t('files.tooltip.noCopynounpluralMatchSearch', { copyNounPlural: copy.nounPlural, search })} description={t('files.description.tryADifferentNameOrClearTheSearchToSeeEvery', { copyNoun: copy.noun })} />
+      <EmptyState icon={SearchX} cards={kind === 'documents' ? 'files' : 'photos'} title={t('files.tooltip.noCopynounpluralMatchSearch', { copyNounPlural: copy.nounPlural, search })} description={t('files.description.tryADifferentNameOrClearTheSearchToSeeEvery', { copyNoun: copy.noun })} />
     ) : (
       <EmptyState
         icon={KIND_ICON[kind]}
         title={copy.emptyTitle}
         description={copy.emptyDescription}
-        actions={<Link to={uploadHref}><Button size="sm" className="h-7 text-xs"><Upload className="size-3 me-1" /> {t('files.action.uploadCopynounplural', { copyNounPlural: copy.nounPlural })}</Button></Link>}
+        cards={kind === 'documents' ? 'files' : 'photos'}
+        primary={{ label: t('files.action.uploadCopynounplural', { copyNounPlural: copy.nounPlural }), to: uploadHref, icon: Upload }}
       />
     );
   }

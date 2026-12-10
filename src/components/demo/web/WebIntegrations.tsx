@@ -6,7 +6,7 @@ import { useDemo } from '../engine/demoState';
 
 // Mirrors apps/web integrations page (INTEGRATIONS list) so visitors see
 // exactly which tools connect to dosya.
-const INTEGRATIONS: { title: string; description: string; tag: string; icon: LucideIcon; iconSrc?: string }[] = [
+export const INTEGRATIONS: { title: string; description: string; tag: string; icon: LucideIcon; iconSrc?: string }[] = [
   { title: 'rclone', description: 'Copy, sync and mount your files from the command line with rclone.', tag: 'Sync & mount', icon: RefreshCw, iconSrc: '/rclone-color.svg' },
   { title: 'WebDAV', description: 'Mount your workspace as a network drive on macOS, Windows or Linux.', tag: 'Mount as drive', icon: HardDrive },
   { title: 'SFTP', description: 'Upload and manage files with any SFTP client - FileZilla, WinSCP, Cyberduck or the terminal.', tag: 'Secure transfer', icon: Server },

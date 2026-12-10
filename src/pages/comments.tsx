@@ -1,7 +1,9 @@
 import { formatDateWith, localDigits } from '@/lib/format-locale';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { api, API_BASE } from '@/api/client';
+import { api, API_BASE, apiErrorMessage } from '@/api/client';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useWorkspace } from '@/stores/workspace';
 import { Textarea } from '@/components/ui/textarea';
 import type { Comment } from '@/components/comments/types';
@@ -80,6 +82,7 @@ export default function CommentsPage() {
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null);
 
@@ -116,10 +119,15 @@ export default function CommentsPage() {
   const loadComments = useCallback(async () => {
     if (!fileId || !wsId) return;
     if (!loadedOnce.current) setLoading(true);
+    setLoadError(null);
     try {
       setComments(await listComments(fileId, wsId));
       loadedOnce.current = true;
-    } catch {}
+    } catch (err) {
+      // A failed first load is not "no messages yet". A failed refresh after
+      // an edit keeps the list already on screen.
+      if (!loadedOnce.current) setLoadError(apiErrorMessage(err));
+    }
     setLoading(false);
   }, [fileId, wsId]);
 
@@ -224,14 +232,15 @@ export default function CommentsPage() {
                 <Loader2 className="size-5 animate-spin" />
                 <span className="text-xs">{t('comments.description.loadingMessages')}</span>
               </div>
+            ) : loadError ? (
+              <ErrorState
+                title={t('common.error.couldnTLoadComments')}
+                description={loadError}
+                onRetry={() => { void loadComments(); }}
+                icon={MessageSquare}
+              />
             ) : sorted.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center">
-                <div className="size-12 rounded-full bg-muted flex items-center justify-center mb-3">
-                  <MessageSquare className="size-5 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-medium text-muted-foreground mb-1">{t('comments.label.noMessagesYet')}</p>
-                <p className="text-xs text-muted-foreground">{t('comments.description.startTheConversationOnThisFile')}</p>
-              </div>
+              <EmptyState icon={MessageSquare} cards="rows" title={t('comments.label.noMessagesYet')} description={t('comments.description.startTheConversationOnThisFile')} />
             ) : (
               <ChatMessages
                 comments={sorted}

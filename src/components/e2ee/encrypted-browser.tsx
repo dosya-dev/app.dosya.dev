@@ -4,7 +4,9 @@ import { useDir, useT } from '@/lib/i18n';
 import { useRovingGrid } from '@/lib/roving-grid';
 import { useWorkspace } from '@/stores/workspace';
 import { MembersPanel } from '@/components/e2ee/members-panel';
-import { VaultSidebar, VAULT_VIEWS, type VaultView } from '@/components/e2ee/vault-sidebar';
+import { SpacesError, VaultSidebar, VAULT_VIEWS, type VaultView } from '@/components/e2ee/vault-sidebar';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { VaultPhotos } from '@/components/e2ee/album/vault-photos';
 import { VaultAlbums } from '@/components/e2ee/album/vault-albums';
 import { VaultAlbumPage } from '@/components/e2ee/album/vault-album-page';
@@ -21,9 +23,7 @@ import { readDroppedEntries } from '@/lib/dropped-entries';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  ShieldCheck, LogOut, Plus, Folder, File, Upload, Download, ChevronRight, Users,
-} from 'lucide-react';
+import { ShieldCheck, LogOut, Plus, Folder, File, Upload, Download, ChevronRight, Users, Lock } from 'lucide-react';
 
 /**
  * The unlocked encrypted-workspace surface: pick/create a workspace, browse
@@ -78,6 +78,13 @@ export function EncryptedBrowser() {
   const albumVault = useAlbumVaultEnabled();
   const [viewState, setViewState] = useState<VaultView>('files');
   const [openAlbumId, setOpenAlbumId] = useState<string | null>(null);
+  // Load failures, kept here because the store's one `error` is cleared by the
+  // next call (opening a Space lists the folder, then the members): a failed
+  // load must show an error with Try again, never "No files yet" / "No members
+  // yet" / "No Spaces yet".
+  const [spacesError, setSpacesError] = useState<string | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const view: VaultView = albumVault ? viewState : 'files';
   const selectView = (v: VaultView) => {
     setViewState(v);
@@ -140,22 +147,52 @@ export function EncryptedBrowser() {
   // pull in this account's Spaces (own + shared) so both switching workspaces
   // and a fresh invite show up in the bar below without a manual refresh.
   useEffect(() => {
-    refreshMyWorkspaces();
+    void loadSpaces();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGlobalId]);
+
+  /** The store's failure from the call that just finished, as shown text, or null. */
+  const lastFailure = () => {
+    const s = useE2ee.getState();
+    return s.error === null ? null : (errorText(s, t) ?? s.error);
+  };
+  const loadSpaces = async () => {
+    // refreshMyWorkspaces sets `error` only on failure and never clears it, so
+    // a failure is an `error` that changed during the call. On Try again the
+    // store still holds this list's own last failure: clear that one (only
+    // that one, never another screen's error) so a repeat of it is seen.
+    if (spacesError !== null && lastFailure() === spacesError) useE2ee.setState({ error: null, errorKey: null });
+    setSpacesError(null);
+    const before = useE2ee.getState().error;
+    await refreshMyWorkspaces();
+    const after = useE2ee.getState().error;
+    setSpacesError(after !== null && after !== before ? lastFailure() : null);
+  };
+  const loadFolder = async (folderId: string) => {
+    setFolderError(null);
+    await refreshFolder(folderId);
+    setFolderError(lastFailure());
+  };
+  const loadMembers = async () => {
+    setMembersError(null);
+    await refreshMembers();
+    setMembersError(lastFailure());
+  };
 
   const handleSelectWorkspace = async (id: string) => {
     setFolderPath([]);
     setViewState('files');
     setOpenAlbumId(null);
+    setFolderError(null);
+    setMembersError(null);
     await openWorkspace(id);
     // Only follow up with a listing if the open actually succeeded - the
     // engine rejects unknown/un-openable workspaces, and firing
     // refreshFolder anyway would overwrite that error with a generic
     // "Could not load folder." message.
     if (useE2ee.getState().activeWorkspaceId === id) {
-      await refreshFolder('');
-      await refreshMembers();
+      await loadFolder('');
+      await loadMembers();
     }
   };
 
@@ -168,7 +205,7 @@ export function EncryptedBrowser() {
       setNewWsOpen(false);
       setNewWsName('');
       setFolderPath([]);
-      await refreshFolder('');
+      await loadFolder('');
     }
   };
 
@@ -176,18 +213,18 @@ export function EncryptedBrowser() {
     // Only when the card had focus (a keyboard open): a pointer open leaves focus alone.
     focusFirstCard.current = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-roving-index');
     setFolderPath((prev) => [...prev, { id: entry.id, name: entry.name }]);
-    await refreshFolder(entry.id);
+    await loadFolder(entry.id);
   };
 
   const handleBreadcrumb = async (index: number) => {
     if (index < 0) {
       setFolderPath([]);
-      await refreshFolder('');
+      await loadFolder('');
       return;
     }
     const next = folderPath.slice(0, index + 1);
     setFolderPath(next);
-    await refreshFolder(next[next.length - 1].id);
+    await loadFolder(next[next.length - 1].id);
   };
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -238,6 +275,8 @@ export function EncryptedBrowser() {
         onSelect={handleSelectWorkspace}
         onNewSpace={() => setNewWsOpen(true)}
         views={albumVault && activeWorkspace ? { active: view, onSelect: selectView } : undefined}
+        spacesError={spacesError}
+        onRetrySpaces={() => { void loadSpaces(); }}
       />
 
       <div className="min-w-0 flex-1 overflow-y-auto">
@@ -255,7 +294,8 @@ export function EncryptedBrowser() {
             </Button>
           </div>
 
-          {error && (
+          {/* A load failure shown by its own error state below is not repeated here. */}
+          {error && error !== folderError && error !== spacesError && (
             <div dir="auto" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
               {error}
             </div>
@@ -272,6 +312,7 @@ export function EncryptedBrowser() {
               off `activeWorkspace`, which is null whenever there are no Spaces
               at all). */}
           <div className="flex flex-col gap-3 md:hidden">
+            {spacesError && <SpacesError text={spacesError} onRetry={() => { void loadSpaces(); }} />}
             <div className="flex flex-col gap-1.5">
               {mySpaces.length > 0 && (
                 <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t('vault.label.mySpaces')}</p>
@@ -394,11 +435,22 @@ export function EncryptedBrowser() {
                     <Skeleton key={i} className="aspect-3/2 w-full rounded-xl" />
                   ))}
                 </div>
+              ) : folderError ? (
+                <ErrorState
+                  title={t('vault.error.couldNotLoadFolder')}
+                  description={folderError === t('vault.error.couldNotLoadFolder') ? null : folderError}
+                  onRetry={() => { void loadFolder(currentFolderId); }}
+                  icon={Folder}
+                  cards="files"
+                />
               ) : entries.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <Folder className="mb-3 size-10 text-muted-foreground/30" />
-                  <p className="text-sm text-muted-foreground">{t('vault.description.noFilesYetUploadToGetStarted')}</p>
-                </div>
+                <EmptyState
+                  icon={Lock}
+                  cards="files"
+                  title={t('files.tooltip.thisFolderIsEmpty')}
+                  description={t('vault.empty.filesYouAddHereAreEncryptedInThisBrowserFirst')}
+                  primary={{ label: t('common.action.uploadFiles'), onClick: () => fileInputRef.current?.click(), icon: Upload, disabled: busy }}
+                />
               ) : (
                 <div ref={roving.containerRef} data-nav-grid="" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
                   {entries.map((entry, i) =>
@@ -455,6 +507,8 @@ export function EncryptedBrowser() {
           open={membersOpen}
           onOpenChange={setMembersOpen}
           workspaceName={spaceLabel(activeWorkspace, t)}
+          loadError={membersError}
+          onRetry={() => { void loadMembers(); }}
         />
       )}
     </div>

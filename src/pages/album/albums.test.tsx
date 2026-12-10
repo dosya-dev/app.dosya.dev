@@ -78,7 +78,7 @@ async function mount(url = '/album') {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
@@ -312,6 +312,27 @@ describe('Albums page', () => {
     useSession.setState({ workspaces: [{ id: 'ws_1', role_id: 'role_owner' } as never] });
     await mount();
     expect(q('[data-testid="former-members-section"]')).toBeNull();
+  });
+});
+
+describe('Albums page: a failed load', () => {
+  it('shows the error with Try again, not "No albums yet", and Try again refetches', async () => {
+    const base = apiMock.getMockImplementation()!;
+    let fail = true;
+    apiMock.mockImplementation((p: string, init?: RequestInit) =>
+      fail && p.startsWith('/api/albums?') ? Promise.reject(new Error('offline')) : base(p, init));
+    await mount();
+    expect(q('[data-testid="error-state"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('No albums yet');
+    expect(q('[data-testid="album-grid"]')).toBeNull();
+
+    fail = false;
+    const listCalls = () => apiMock.mock.calls.filter((c) => (c[0] as string).startsWith('/api/albums?')).length;
+    const before = listCalls();
+    await click(qa('button').find((b) => b.textContent?.includes('Try again')) ?? null);
+    expect(listCalls()).toBe(before + 1);
+    expect(q('[data-testid="error-state"]')).toBeNull();
+    expect(cardTitles()).toEqual(['Private trip', 'Family', 'From Can']);
   });
 });
 

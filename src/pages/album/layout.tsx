@@ -12,14 +12,19 @@
 // visit, so the screen never comes back after one. It is per workspace.
 // Album that is not open here (switch off, encrypted workspace) says so
 // rather than rendering pages whose every request would 404; while the
-// workspace and permissions are still loading it shows the loading state.
+// workspace and permissions are still loading it shows the loading state, and
+// when the permission map failed to load it shows an error with Try again
+// (nobody knows yet whether Album is open, so it never says "not available").
 import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Images } from 'lucide-react';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAlbumStatus } from '@/hooks/use-album-enabled';
+import { permissionsQueryKey } from '@/hooks/use-permissions';
 import { filterNavParams, groupNavParams } from '@/lib/files-params';
 import { useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
@@ -108,6 +113,7 @@ export default function AlbumLayout() {
   const location = useLocation();
   const wsId = useWorkspace((s) => s.activeId);
   const status = useAlbumStatus();
+  const queryClient = useQueryClient();
   // Bumped when the screen is finished, so the read below runs again.
   const [, setSeen] = useState(0);
   const onboarded = readOnboarded(wsId);
@@ -143,6 +149,8 @@ export default function AlbumLayout() {
   let body;
   if (status === 'loading') {
     body = <div className="p-6" aria-busy="true" data-album-loading />;
+  } else if (status === 'error') {
+    body = <ErrorState onRetry={() => { void queryClient.refetchQueries({ queryKey: permissionsQueryKey(wsId ?? '') }); }} />;
   } else if (status === 'off') {
     body = <EmptyState icon={Images} title={t('album.empty.albumIsNotAvailableInThisWorkspace')} />;
   } else if (showIntro) {

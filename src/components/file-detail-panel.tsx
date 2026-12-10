@@ -3,10 +3,9 @@ import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import {
-  X, Download, Copy, Trash2, Eye, Share2, Lock,
-  RotateCcw, Loader2, SquarePen,
-} from 'lucide-react';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { X, Download, Copy, Trash2, Eye, Share2, Lock, RotateCcw, Loader2, SquarePen, History as HistoryIcon, Link2 } from 'lucide-react';
 import { humanSize, timeAgo, expiryLabel, extOf, isImage, isVideo, isText, isAudio, fileIconSrc, regionLabel, colorFor, isOfficeFile } from '@/lib/helpers';
 import { OpenInOffice } from '@/components/open-in-office';
 import { FilePreviewImage } from '@/components/file-preview-image';
@@ -79,34 +78,57 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
   const [lockError, setLockError] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [shareLinksError, setShareLinksError] = useState<string | null>(null);
+  // Set once each list has answered, so the empty cards never flash while the request is out.
+  const [versionsLoaded, setVersionsLoaded] = useState(false);
+  const [shareLinksLoaded, setShareLinksLoaded] = useState(false);
   const [revokingLink, setRevokingLink] = useState<string | null>(null);
 
   // A full_lock file's history needs the unlock token too (the API refuses
   // it without `?ut=`, as it does /download and /thumb).
+  // A failed load used to hide the section, which read as "no history" /
+  // "not shared". Each section now keeps its error and shows a compact line
+  // with Try again instead.
   const loadVersions = useCallback(async (fileId: string, ut?: string | null) => {
+    setVersionsError(null);
     try {
       const data = await api<{
         ok: boolean; current_version: number;
-        versions: Version[];
+        versions: Version[]; error?: string;
       }>(`/api/files/${fileId}/versions${ut ? `?ut=${encodeURIComponent(ut)}` : ''}`);
-      if (data.ok && data.versions && data.versions.length > 1) {
+      if (!data.ok) {
+        setVersions([]);
+        setVersionsError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
+      } else if (data.versions && data.versions.length > 1) {
         setVersions(data.versions);
         setCurrentVersion(data.current_version);
       } else {
         setVersions([]);
       }
-    } catch {
+    } catch (err) {
       setVersions([]);
+      setVersionsError(apiErrorMessage(err));
+    } finally {
+      setVersionsLoaded(true);
     }
-  }, []);
+  }, [t]);
 
   const loadShareLinks = useCallback(async (fileId: string) => {
+    setShareLinksError(null);
     try {
-      const data = await api<{ ok: boolean; links?: ShareLink[] }>(`/api/files/${fileId}/share`);
-      if (data.ok && data.links) setShareLinks(data.links.filter((l) => !l.is_revoked));
-      else setShareLinks([]);
-    } catch { setShareLinks([]); }
-  }, []);
+      const data = await api<{ ok: boolean; links?: ShareLink[]; error?: string }>(`/api/files/${fileId}/share`);
+      if (!data.ok) {
+        setShareLinks([]);
+        setShareLinksError(data.error || t('common.error.somethingWentWrongPleaseTryAgain'));
+      } else setShareLinks(data.links ? data.links.filter((l) => !l.is_revoked) : []);
+    } catch (err) {
+      setShareLinks([]);
+      setShareLinksError(apiErrorMessage(err));
+    } finally {
+      setShareLinksLoaded(true);
+    }
+  }, [t]);
 
   const revokeShareLink = async (linkId: string) => {
     setRevokingLink(linkId);
@@ -122,6 +144,10 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
     if (!file) return;
     setVersions([]);
     setShareLinks([]);
+    setVersionsError(null);
+    setShareLinksError(null);
+    setVersionsLoaded(false);
+    setShareLinksLoaded(false);
     setUnlockToken(null);
     setLockPassword('');
     setLockError('');
@@ -248,7 +274,19 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
               </div>
 
               {/* Version history */}
-              {versions.length > 0 && (
+              {versionsError && (
+                <div>
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{t('common.label.versions')}</span>
+                  <ErrorState inline icon={HistoryIcon} description={versionsError} onRetry={() => { void loadVersions(file.id, unlockToken); }} />
+                </div>
+              )}
+              {!versionsError && versionsLoaded && versions.length === 0 && (
+                <div>
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{t('common.label.versions')}</span>
+                  <EmptyState size="inline" icon={HistoryIcon} title={t('files.empty.noEarlierVersionsYet')} description={t('files.empty.uploadANewCopyAndWeKeepThisOneHere')} />
+                </div>
+              )}
+              {!versionsError && versions.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t('common.label.versions')}</span>
@@ -315,7 +353,25 @@ export function FileDetailPanel({ file, onClose, onDownload, onCopy, onDelete, o
               </div>
 
               {/* Share links */}
-              {shareLinks.length > 0 && (
+              {shareLinksError && (
+                <div>
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{t('common.label.shareLinks')}</span>
+                  <ErrorState inline icon={Link2} description={shareLinksError} onRetry={() => { void loadShareLinks(file.id); }} />
+                </div>
+              )}
+              {!shareLinksError && shareLinksLoaded && shareLinks.length === 0 && (
+                <div>
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">{t('common.label.shareLinks')}</span>
+                  <EmptyState
+                    size="inline"
+                    icon={Link2}
+                    title={t('files.empty.noShareLinksYet')}
+                    description={t('files.empty.linksYouMakeForThisFileShowUpHere')}
+                    secondary={onShare ? { label: t('common.action.share'), onClick: () => onShare(file.id, file.name) } : undefined}
+                  />
+                </div>
+              )}
+              {!shareLinksError && shareLinks.length > 0 && (
                 <div>
                   <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">{t('common.label.shareLinks')}</span>
                   <div className="space-y-2">

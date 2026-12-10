@@ -135,7 +135,7 @@ async function mount(path = '/album/alb_1') {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } } });
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
@@ -346,6 +346,32 @@ describe('Album detail', () => {
     expect(bodyOf(calls('/api/albums/alb_1/members', 'PUT')[0]).members).toHaveLength(100);
   });
 
+  it('the members dialog: a 403 roster says the role cannot see the list; another failure shows Try again, which refetches', async () => {
+    const base = apiMock.getMockImplementation()!;
+    let teamError: unknown = new ApiError(403, JSON.stringify({ error: "You don't have permission to view team members" }));
+    apiMock.mockImplementation((p: string, init?: RequestInit) => p.startsWith('/api/team')
+      ? (teamError ? Promise.reject(teamError) : base(p, init)) : base(p, init));
+    await mount();
+    await click(q('[data-action="share"]'));
+    let dialog = q('[data-testid="album-members-dialog"]')!;
+    expect(dialog.textContent).toContain("Your role can't see the member list.");
+    expect(dialog.querySelector('[data-testid="error-state"]')).toBeNull();
+    act(() => root!.unmount()); container!.remove(); root = null;
+
+    teamError = new ApiError(500, JSON.stringify({ error: 'Something broke on our side.' }));
+    await mount();
+    await click(q('[data-action="share"]'));
+    dialog = q('[data-testid="album-members-dialog"]')!;
+    expect(dialog.querySelector('[data-testid="error-state"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain("Your role can't see the member list.");
+    const before = calls(/^\/api\/team/).length;
+    teamError = null;
+    await click([...dialog.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again')) ?? null);
+    expect(calls(/^\/api\/team/).length).toBe(before + 1);
+    expect(dialog.querySelector('[data-testid="error-state"]')).toBeNull();
+    expect(dialog.querySelector('[data-user="u_can"]')).not.toBeNull();
+  });
+
   it('shows member avatars for a shared album', async () => {
     detail = { ...detail, members: [{ principal_type: 'user', principal_id: 'u_can', role: 'editor' }] };
     await mount();
@@ -462,6 +488,26 @@ describe('Album detail', () => {
     });
     await mount();
     expect(document.body.textContent).toContain("This album isn't available");
+    expect(q('[data-testid="error-state"]')).toBeNull();
+  });
+
+  it('a failed load that is not a 404/403 shows the error with Try again, not "not available", and Try again refetches', async () => {
+    const base = apiMock.getMockImplementation()!;
+    let fail = true;
+    apiMock.mockImplementation((p: string, init?: RequestInit) => {
+      if (fail && p.startsWith('/api/albums/alb_1?')) return Promise.reject(new ApiError(500, JSON.stringify({ error: 'Something broke on our side.' })));
+      return base(p, init);
+    });
+    await mount();
+    expect(q('[data-testid="error-state"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain("This album isn't available");
+
+    fail = false;
+    const before = calls(/^\/api\/albums\/alb_1\?/).length;
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again')) ?? null);
+    expect(calls(/^\/api\/albums\/alb_1\?/).length).toBe(before + 1);
+    expect(q('[data-testid="error-state"]')).toBeNull();
+    expect(q('h1')!.textContent).toBe('Summer');
   });
 });
 

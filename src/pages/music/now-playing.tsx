@@ -9,7 +9,7 @@
 // the player bar has already read from the file's own tags. The player bar
 // itself stays out of sight here, since this page carries the same controls.
 import { useCallback, useMemo } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft, Heart, Music, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, Shuffle, SkipBack, SkipForward,
 } from 'lucide-react';
@@ -44,11 +44,8 @@ export default function MusicNowPlayingPage() {
           icon={Music}
           title={t('music.empty.nothingIsPlaying')}
           description={t('music.description.pickASongAnAlbumOrAPlaylist')}
-          actions={
-            <Link to="/music/songs" className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted">
-              {t('music.action.browseSongs')}
-            </Link>
-          }
+          cards="rows"
+          primary={{ label: t('music.action.browseSongs'), to: '/music/songs' }}
         />
       </div>
     );

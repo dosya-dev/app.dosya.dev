@@ -7,6 +7,8 @@ import { Images } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/lib/i18n';
 import { useVaultIndex } from '@/lib/vault-album/use-vault-album';
 import { VaultPhotoTile } from './vault-thumb';
@@ -38,8 +40,14 @@ export function AddVaultPhotosDialog({
           <DialogTitle>{t('vault.album.addPhotos')}</DialogTitle>
         </DialogHeader>
         <div className="max-h-[60vh] overflow-y-auto">
-          {candidates.length === 0 ? (
-            <EmptyState icon={Images} title={t('vault.album.noPhotos')} />
+          {index.isError && !index.data ? (
+            <ErrorState compact icon={Images} cards="photos" title={t('vault.album.loadErrorTitle')} description={null} onRetry={() => { void index.refetch(); }} />
+          ) : index.isLoading ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1" aria-busy="true">
+              {Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-md" />)}
+            </div>
+          ) : candidates.length === 0 ? (
+            <EmptyState size="compact" icon={Images} cards="photos" title={t('vault.album.noPhotos')} description={t('vault.album.noPhotosHint')} />
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1" data-vault-add-grid>
               {candidates.map((e) => (

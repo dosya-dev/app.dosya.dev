@@ -6,8 +6,10 @@ import { useWorkspace } from '@/stores/workspace';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import {
-  ChevronLeft, ChevronRight, ChevronDown, AlertCircle,
+  ChevronLeft, ChevronRight, ChevronDown, Activity as ActivityIcon,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger,
@@ -181,17 +183,14 @@ export default function ActivityPage() {
               ))}
             </div>
           ) : loadError ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <AlertCircle className="size-8 text-destructive/40 mb-3" />
-              <p className="text-sm font-medium mb-1">{t('activity.error.couldNotLoadTheActivityLog')}</p>
-              <p dir="auto" className="text-xs text-muted-foreground max-w-80 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={loadActivity}>{t('common.action.tryAgain')}</Button>
-            </div>
+            <ErrorState icon={ActivityIcon} cards="rows" title={t('activity.error.couldNotLoadTheActivityLog')} description={loadError} onRetry={loadActivity} />
           ) : activities.length === 0 ? (
-            <div className="text-center py-16">
-              <p className="text-sm font-medium text-muted-foreground">{t('activity.label.noActivityFound')}</p>
-              {hasFilters && <p className="text-xs text-muted-foreground mt-1">{t('activity.label.tryAdjustingYourFilters')}</p>}
-            </div>
+            <EmptyState
+              icon={ActivityIcon}
+              cards="rows"
+              title={t('activity.label.noActivityFound')}
+              description={hasFilters ? t('activity.label.tryAdjustingYourFilters') : t('activity.empty.uploadsSharesAndChangesShowUpHere')}
+            />
           ) : (
             <div className="space-y-0 animate-content-in">
               {activities.map((a) => (

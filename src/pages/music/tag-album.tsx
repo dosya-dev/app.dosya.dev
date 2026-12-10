@@ -6,12 +6,15 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Disc3 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiError, apiErrorMessage } from '@/api/client';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { listDuration } from '@/components/music/duration';
 import { ListCover } from '@/components/music/list-cover';
 import { SongGroup } from '@/components/music/song-group';
-import { useMusicLibraryAll } from '@/hooks/use-music';
+import { MUSIC_QUERY_ROOT, useMusicLibraryAll } from '@/hooks/use-music';
 import { useT } from '@/lib/i18n';
 import type { LibrarySong } from '@/lib/music-api';
 import { useWorkspace } from '@/stores/workspace';
@@ -19,17 +22,30 @@ import { useWorkspace } from '@/stores/workspace';
 export default function MusicTagAlbumPage() {
   const { key = '' } = useParams<{ key: string }>();
   const ws = useWorkspace((s) => s.activeId);
-  return <TagAlbum key={`${ws}|${key}`} albumKey={key} />;
+  return <TagAlbum key={`${ws}|${key}`} albumKey={key} ws={ws} />;
 }
 
-function TagAlbum({ albumKey }: { albumKey: string }) {
+function TagAlbum({ albumKey, ws }: { albumKey: string; ws: string }) {
   const t = useT();
+  const qc = useQueryClient();
   // Every track, however long the album: read to the end so Play queues them all.
   const q = useMusicLibraryAll({ view: 'songs', album: albumKey });
   const songs = useMemo(() => q.items as LibrarySong[], [q.items]);
 
-  if (q.isError || (q.done && songs.length === 0)) {
-    return <div className="px-4 pt-6 sm:px-6 lg:px-10"><EmptyState icon={Disc3} title={t('music.empty.albumNotFound')} /></div>;
+  // useMusicLibraryAll hands back neither the error nor a refetch: both are read from the query by its key.
+  const queryKey = [MUSIC_QUERY_ROOT, ws, 'library-all', { view: 'songs', album: albumKey }];
+  const error = q.isError ? qc.getQueryCache().find({ queryKey, exact: false })?.state.error : null;
+  // 404/403 keeps "not found" with no retry; any other failure is a failed load with Try again.
+  const notFound = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  if (q.isError && !notFound) {
+    return (
+      <div className="px-4 pt-6 sm:px-6 lg:px-10">
+        <ErrorState icon={Disc3} cards="rows" description={apiErrorMessage(error)} onRetry={() => { void qc.refetchQueries({ queryKey }); }} />
+      </div>
+    );
+  }
+  if (notFound || (q.done && songs.length === 0)) {
+    return <div className="px-4 pt-6 sm:px-6 lg:px-10"><EmptyState icon={Disc3} cards="rows" title={t('music.empty.albumNotFound')} /></div>;
   }
   if (!q.done) {
     return (

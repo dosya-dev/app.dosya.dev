@@ -2,13 +2,13 @@
 // in CSS columns, in the order the feed comes (upload order, newest first, the
 // page asks for it). No day or month headings; dates stay out of the way.
 import { useEffect, useMemo, useRef } from 'react';
-import { AlertCircle, Images, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { AlbumBodyError, AlbumEmptyBody } from './empty-body';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PhotoTile, VideoCard } from '@/components/library/library-view';
 import { useT } from '@/lib/i18n';
-import { KIND_COPY, isVideoItem, type LibraryItem } from '@/lib/library-request';
+import { isVideoItem, type LibraryItem } from '@/lib/library-request';
 import type { AlbumBodyProps } from './types';
 
 /** Column classes for n tiles: the responsive 2 / 3 / 4 / 5 columns, never more columns than tiles. */
@@ -23,7 +23,7 @@ function boardColumns(n: number): string {
 const SKELETON_HEIGHTS = ['h-40', 'h-56', 'h-32', 'h-48', 'h-64', 'h-36', 'h-52', 'h-44'];
 
 export function BoardBody({
-  items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onFavourite, onContextMenu, onFilesChange,
+  items, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onFavourite, onContextMenu, onFilesChange, onAddPhotos,
 }: AlbumBodyProps) {
   const t = useT();
   const files = useMemo(() => items.months.flatMap((m) => m.files), [items.months]);
@@ -40,13 +40,7 @@ export function BoardBody({
   }, [hasMore, isLoadingMore, loadMore]);
 
   if (items.error && items.months.length === 0) {
-    return (
-      <div className="flex flex-col items-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p dir="auto" className="mb-3 max-w-80 text-sm text-muted-foreground">{items.error}</p>
-        <Button variant="outline" size="sm" onClick={items.refresh}>{t('common.action.tryAgain')}</Button>
-      </div>
-    );
+    return <AlbumBodyError description={items.error} onRetry={items.refresh} />;
   }
   if (items.isLoading && items.months.length === 0) {
     return (
@@ -55,7 +49,7 @@ export function BoardBody({
       </div>
     );
   }
-  if (files.length === 0) return <EmptyState icon={Images} title={KIND_COPY.photos.emptyTitle} />;
+  if (files.length === 0) return <AlbumEmptyBody onAddPhotos={onAddPhotos} />;
 
   const anySelected = selectable && selected.size > 0;
   const tile = (f: LibraryItem) => {

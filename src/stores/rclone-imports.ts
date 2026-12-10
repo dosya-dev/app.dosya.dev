@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { cancelJob, isActive, listJobs, type RcloneJob } from '@/api/rclone-import';
 import { rememberActiveJobs } from '@/lib/job-activity';
+import { apiErrorMessage } from '@/api/client';
 
 export const RCLONE_IMPORT_POLL_MS = 4_000;
 
@@ -26,6 +27,8 @@ interface RcloneImportState {
   workspaceId: string | null;
   /** null until the first list for this workspace has answered. */
   jobs: RcloneJob[] | null;
+  /** Why the first list for this workspace failed; null once one answers. */
+  loadError: string | null;
   refresh: (workspaceId: string) => Promise<void>;
   /** A job this client just created: show it before the next poll confirms it. */
   seed: (job: RcloneJob) => void;
@@ -35,13 +38,15 @@ interface RcloneImportState {
 export const useRcloneImports = create<RcloneImportState>((set, get) => ({
   workspaceId: null,
   jobs: null,
+  loadError: null,
 
   async refresh(workspaceId) {
-    if (get().workspaceId !== workspaceId) set({ workspaceId, jobs: null });
+    if (get().workspaceId !== workspaceId) set({ workspaceId, jobs: null, loadError: null });
+    else if (get().jobs === null && get().loadError !== null) set({ loadError: null }); // a retry shows the skeleton again
     try {
       const jobs = await listJobs(workspaceId);
       if (get().workspaceId !== workspaceId) return;
-      set({ jobs });
+      set({ jobs, loadError: null });
       const active = activeImports(jobs).length > 0;
       // The sidebar ring only lists jobs on mount when this says yes - see lib/job-activity.ts.
       rememberActiveJobs('rclone', active);
@@ -55,9 +60,12 @@ export const useRcloneImports = create<RcloneImportState>((set, get) => ({
         pollTimer = null;
         polledWorkspace = null;
       }
-    } catch {
-      // Network hiccup: keep the last known list rather than blanking the UI.
-      if (get().jobs === null) set({ jobs: [] });
+    } catch (err) {
+      // A failed poll keeps the last known list rather than blanking the UI.
+      // A failed FIRST list used to become [] - the page then said "no imports
+      // yet" - so it keeps jobs null and records why instead.
+      if (get().workspaceId !== workspaceId) return;
+      if (get().jobs === null) set({ loadError: apiErrorMessage(err) });
     }
   },
 

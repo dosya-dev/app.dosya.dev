@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -113,6 +114,8 @@ export default function SharedPage() {
   const [tab, setTab] = useState<Tab>('by-me');
   const [withMe, setWithMe] = useState<SharedWithMe[]>([]);
   const [withMeLoading, setWithMeLoading] = useState(true);
+  /** Set when /api/shares/with-me fails, so the tab never reads "nothing shared with you" over it. */
+  const [withMeError, setWithMeError] = useState<string | null>(null);
   /** False means the account's address is unverified, so the list is empty BY RULE. */
   const [emailVerified, setEmailVerified] = useState(true);
   /** The workspace requires a password on every share link. A link without
@@ -140,18 +143,27 @@ export default function SharedPage() {
 
   // Loaded once on mount rather than on tab switch: the count sits in the tab
   // itself, so it has to be known before anyone clicks it.
-  useEffect(() => {
-    let cancelled = false;
-    api<{ ok: boolean; links: SharedWithMe[]; email_verified: boolean }>('/api/shares/with-me')
+  const loadWithMe = useCallback((isCancelled: () => boolean = () => false) => {
+    setWithMeLoading(true);
+    setWithMeError(null);
+    api<{ ok: boolean; links: SharedWithMe[]; email_verified: boolean; error?: string }>('/api/shares/with-me')
       .then((r) => {
-        if (cancelled || !r.ok) return;
+        if (isCancelled()) return;
+        if (!r.ok) { setWithMeError(r.error || translate('common.error.somethingWentWrongPleaseTryAgain')); return; }
         setWithMe(r.links ?? []);
         setEmailVerified(r.email_verified !== false);
       })
-      .catch(() => { /* the tab shows its own empty state; this must not break the page */ })
-      .finally(() => { if (!cancelled) setWithMeLoading(false); });
-    return () => { cancelled = true; };
+      // A failure is not "nothing shared with you": the tab shows the error
+      // with Try again, and the by-me list keeps working.
+      .catch((err) => { if (!isCancelled()) setWithMeError(apiErrorMessage(err)); })
+      .finally(() => { if (!isCancelled()) setWithMeLoading(false); });
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadWithMe(() => cancelled);
+    return () => { cancelled = true; };
+  }, [loadWithMe]);
 
   const handleRevoke = async () => {
     if (!revokeTarget) return;
@@ -202,14 +214,14 @@ export default function SharedPage() {
                 {t('shared-links.action.byMe')} <Badge variant="default" className="ms-1.5 text-[10px]">{links.filter((l) => l.is_mine).length}</Badge>
               </TabsTrigger>
               <TabsTrigger value="with-me" className="flex-none gap-0 rounded-none px-4 py-2.5 text-sm group-data-horizontal/tabs:after:-bottom-px">
-                {t('shared-links.action.withMe')} <Badge variant="secondary" className="ms-1.5 text-[10px]">{withMeLoading ? '-' : withMe.length}</Badge>
+                {t('shared-links.action.withMe')} <Badge variant="secondary" className="ms-1.5 text-[10px]">{withMeLoading || withMeError ? '-' : withMe.length}</Badge>
               </TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
 
         {tab === 'with-me' ? (
-          <WithMePanel rows={withMe} loading={withMeLoading} emailVerified={emailVerified} />
+          <WithMePanel rows={withMe} loading={withMeLoading} error={withMeError} onRetry={() => loadWithMe()} emailVerified={emailVerified} />
         ) : (
         <>
         {/* Toolbar */}
@@ -237,19 +249,14 @@ export default function SharedPage() {
           {loading ? (
             <div className="space-y-2 mt-4">{[1,2,3,4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
           ) : loadError ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <AlertCircle className="size-8 text-destructive/40 mb-3" />
-              <p className="text-sm font-medium mb-1">{t('shared.error.couldNotLoadSharedLinks')}</p>
-              <p dir="auto" className="text-xs text-muted-foreground max-w-80 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={load}>{t('common.action.tryAgain')}</Button>
-            </div>
+            <ErrorState icon={Share2} title={t('shared.error.couldNotLoadSharedLinks')} description={loadError} onRetry={load} />
           ) : filtered.length === 0 ? (
             links.length === 0 ? (
               <EmptyState
                 icon={Share2}
                 title={t('shared.tooltip.nothingSharedYet')}
                 description={t('shared.description.aShareLinkLetsAnyoneOpenAFileWithoutADosya')}
-                actions={<Button size="sm" className="h-7 text-xs" render={<Link to="/files" />} nativeButton={false} role={undefined}>{t('common.action.goToFiles')}</Button>}
+                primary={{ label: t('common.action.goToFiles'), to: '/files' }}
               />
             ) : (
               <p className="py-12 text-center text-sm text-muted-foreground">{t('shared.description.noSharedLinksFilterallSelectTrueWithThisStatusOther', { filterAll: filter !== 'all' ? 'true' : 'other' })}</p>
@@ -447,14 +454,23 @@ function ShareRow({ link: l, forcePassword, onRevoke }: { link: ShareLink; force
  * recipient wants to know is who sent it, whether they have opened it, and how
  * long it lasts.
  */
-function WithMePanel({ rows, loading, emailVerified }: {
+function WithMePanel({ rows, loading, error, onRetry, emailVerified }: {
   rows: SharedWithMe[];
   loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   emailVerified: boolean;
 }) {
   const t = useT();
   if (loading) {
     return <div className="px-8 pt-4 space-y-2">{[1,2,3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>;
+  }
+  if (error) {
+    return (
+      <div className="flex-1 px-8">
+        <ErrorState icon={Users} description={error} onRetry={onRetry} />
+      </div>
+    );
   }
   if (!emailVerified) {
     return (

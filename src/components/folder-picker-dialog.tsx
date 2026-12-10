@@ -1,12 +1,14 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { Home, FolderPlus, Loader2 } from 'lucide-react';
+import { Home, FolderPlus, Loader2, Folder, SearchX } from 'lucide-react';
 import { api, apiErrorMessage } from '@/api/client';
 import { toast } from '@/lib/toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FolderTree } from '@/components/folder-tree';
-import { useLazyFolders, searchFolders, type SearchFolder } from '@/lib/folders';
+import { useLazyFolders, searchFolders, folderErrorMessage, type SearchFolder } from '@/lib/folders';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -38,6 +40,10 @@ export function FolderPickerDialog({
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<SearchFolder[]>([]);
   const [searching, setSearching] = useState(false);
+  /** Set when the folder search fails, so it never reads "no folders match". */
+  const [searchError, setSearchError] = useState<string | null>(null);
+  /** Bumped by Try again to run the same search again. */
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,14 +61,21 @@ export function FolderPickerDialog({
   // Debounced server-side search.
   useEffect(() => {
     const q = search.trim();
-    if (!q) { setResults([]); setSearching(false); return; }
+    if (!q) { setResults([]); setSearchError(null); setSearching(false); return; }
     setSearching(true);
+    setSearchError(null);
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      try { setResults(await searchFolders(workspaceId, q)); } catch { setResults([]); }
-      setSearching(false);
+      try {
+        const found = await searchFolders(workspaceId, q);
+        if (!cancelled) setResults(found);
+      } catch (err) {
+        if (!cancelled) { setResults([]); setSearchError(folderErrorMessage(err)); }
+      }
+      if (!cancelled) setSearching(false);
     }, 250);
-    return () => clearTimeout(timer);
-  }, [search, workspaceId]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [search, workspaceId, searchAttempt]);
 
   const pickedName = picked ? (picked.name || t('common.label.folder')) : t('common.label.rootTopLevel');
 
@@ -112,8 +125,10 @@ export function FolderPickerDialog({
           {inSearchMode ? (
             searching ? (
               <div className="flex items-center justify-center py-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
+            ) : searchError ? (
+              <ErrorState inline icon={Folder} description={searchError} onRetry={() => setSearchAttempt((n) => n + 1)} />
             ) : results.length === 0 ? (
-              <div className="px-2 py-3 text-center text-xs text-muted-foreground">{t('common.label.noFoldersMatchSearchtrim', { searchTrim: search.trim() })}</div>
+              <EmptyState size="inline" icon={SearchX} title={t('common.label.noFoldersMatchSearchtrim', { searchTrim: search.trim() })} description={t('search.label.tryADifferentSearchTerm')} />
             ) : (
               results.filter((f) => f.id !== excludeId).map((f) => (
                 <button
@@ -146,6 +161,8 @@ export function FolderPickerDialog({
                 onSelect={(f) => setPicked({ id: f.id, name: f.name, parent_id: f.parent_id })}
                 onToggle={lazy.toggle}
                 excludeId={excludeId}
+                errors={lazy.errors}
+                onRetry={lazy.reload}
               />
             </>
           )}

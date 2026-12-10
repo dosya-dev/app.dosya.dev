@@ -18,7 +18,7 @@ describe('VaultAlbums', () => {
     await render(<VaultAlbums onOpen={() => {}} />);
     await until(() => document.body.textContent!.includes('No albums yet'));
     expect($('[data-vault-privacy-note]')!.textContent).toContain('encrypted like your files');
-    expect($('[data-vault-new-album]')).not.toBeNull();
+    expect($('[data-testid="vault-new-album-empty"]')).not.toBeNull();
     expect($('[data-vault-read-only]')).toBeNull();
   });
 
@@ -42,7 +42,7 @@ describe('VaultAlbums', () => {
     spaces.sp1.writable = false;
     await render(<VaultAlbums onOpen={() => {}} />);
     await until(() => document.body.textContent!.includes('No albums yet'));
-    expect($('[data-vault-new-album]')).toBeNull();
+    expect($('[data-testid="vault-new-album-empty"]')).toBeNull();
     expect($('[data-vault-read-only]')!.textContent).toContain("can't change them on this device");
   });
 });

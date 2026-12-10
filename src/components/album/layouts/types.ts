@@ -22,4 +22,6 @@ export interface AlbumBodyProps {
   onContextMenu: NonNullable<TimelineProps['onContextMenu']>;
   /** The files on screen, in screen order. A body that shows the feed as it comes need not call it. */
   onFilesChange?(files: LibraryItem[]): void;
+  /** Opens Add photos from the empty album. Omitted for people who may not add. */
+  onAddPhotos?(): void;
 }

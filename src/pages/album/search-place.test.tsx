@@ -112,7 +112,7 @@ describe('Album search place page', () => {
   it('shows a calm try-again state on a 429', async () => {
     answer = () => { throw new ApiError(429, JSON.stringify({ error: 'rate_limited' })); };
     await mount();
-    expect(q('[data-testid="place-error"]')?.textContent).toContain("We couldn't search right now. Try again.");
+    expect(q('[data-testid="place-error"]')?.textContent).toContain("We couldn't search right now");
   });
 
   it('links back to Photos', async () => {

@@ -4,15 +4,13 @@
 // every photo without a location, so nothing is dropped. With no geotagged
 // photo there is no map and every photo sits under "No location".
 import { useEffect, useMemo } from 'react';
-import { AlertCircle, Images } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { AlbumBodyError, AlbumEmptyBody } from './empty-body';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Timeline } from '@/components/album/timeline';
 import { TripRouteMap } from '@/components/album/trip-route-map';
 import { useAlbumPlaces } from '@/hooks/use-albums';
 import { PLACES_MAX_ITEMS, type AlbumPlaceSection } from '@/lib/album-api';
-import { KIND_COPY, type LibraryItem, type MonthGroup } from '@/lib/library-request';
+import { type LibraryItem, type MonthGroup } from '@/lib/library-request';
 import { formatNumber } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
 import { placeName, sectionRange } from '@/pages/album/places';
@@ -34,7 +32,7 @@ function placeGroup(s: AlbumPlaceSection, index: number, unnamed: string, number
 }
 
 export function TripBody({
-  albumId, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu, onFilesChange,
+  albumId, selected, selectable, favourites, activeId, onOpen, onToggleSelect, onSelectMany, onFavourite, onContextMenu, onFilesChange, onAddPhotos,
 }: AlbumBodyProps) {
   const t = useT();
   const places = useAlbumPlaces(albumId);
@@ -60,15 +58,9 @@ export function TripBody({
     );
   }
   if (places.error || !places.data) {
-    return (
-      <div className="flex flex-col items-center py-20 text-center">
-        <AlertCircle className="mb-4 size-12 text-destructive/40" />
-        <p className="mb-3 text-sm font-medium">{t('common.error.somethingWentWrong')}</p>
-        <Button variant="outline" size="sm" onClick={() => void places.refetch()}>{t('common.action.tryAgain')}</Button>
-      </div>
-    );
+    return <AlbumBodyError onRetry={() => void places.refetch()} />;
   }
-  if (files.length === 0) return <EmptyState icon={Images} title={KIND_COPY.photos.emptyTitle} />;
+  if (files.length === 0) return <AlbumEmptyBody onAddPhotos={onAddPhotos} />;
 
   const groups: { key: string; group: MonthGroup }[] = (sections ?? []).map((s, i) => ({ key: s.key, group: placeGroup(s, i, unnamed, numbered) }));
   if (noLocation.length > 0) {

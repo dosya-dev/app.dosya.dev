@@ -220,7 +220,7 @@ export default function MusicSongsPage() {
       ) : rows.length === 0 && !loadingAll && libraryEmpty ? (
         <MusicEmptyLibrary />
       ) : rows.length === 0 && !loadingAll ? (
-        <EmptyState icon={Music} title={t('music.empty.noSongsFound')} />
+        <EmptyState icon={Music} cards="rows" title={t('music.empty.noSongsFound')} description={t('search.label.tryADifferentSearchTerm')} />
       ) : (
         <div role="table" aria-label={t('music.label.songs')} aria-rowcount={rows.length + 1} className="flex flex-col" data-testid="songs-table">
           <div role="row" className={`grid ${COLS} items-center gap-3 border-b px-3 py-2 text-xs font-semibold text-muted-foreground`}>

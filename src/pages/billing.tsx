@@ -21,8 +21,10 @@ import { VpnBillingPanel } from '@/components/billing/vpn-billing-panel';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
-  AlertTriangle, CalendarClock, CreditCard, Download, ExternalLink, PackageCheck,
+  AlertTriangle, CalendarClock, CreditCard, Download, ExternalLink, PackageCheck, Receipt,
 } from 'lucide-react';
 import { licenseIntervalLabel, licenseProviderLabel, licenseTimeline, formatLicenseDate } from '@/lib/license-timeline';
 import { cn } from '@/lib/utils';
@@ -65,6 +67,8 @@ export default function BillingPage() {
   const isFamilyMember = useSession((st) => st.user?.family?.role === 'member');
   const [data, setData] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Why the first load failed; only shown while there is no billing data. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   // ?upgrade=1 opens the plan chooser straight away, so "Upgrade now" elsewhere
   // in the app is one click rather than "land on billing, then find the button".
   // ?plan=, ?interval= and ?promo= preselect the chooser: a purchase started on
@@ -111,12 +115,16 @@ export default function BillingPage() {
     setResuming(false);
   };
 
-  useEffect(() => {
-    getBillingStatus()
+  const load = () => {
+    setLoading(true);
+    setLoadError(null);
+    return getBillingStatus()
       .then((d) => setData(d))
-      .catch(() => {})
+      .catch((err) => setLoadError(apiErrorMessage(err)))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(() => { load(); }, []);
 
   // Handle the return from Stripe Checkout (?success / ?canceled). New checkouts
   // land on /checkout/success instead; this stays for links issued before that.
@@ -161,7 +169,7 @@ export default function BillingPage() {
   if (!data) {
     return (
       <div className="mx-auto max-w-5xl p-4 sm:p-6">
-        <p className="text-sm text-muted-foreground">{t('billing.error.failedToLoadBillingInformation')}</p>
+        <ErrorState icon={CreditCard} title={t('billing.error.failedToLoadBillingInformation')} description={loadError} onRetry={load} />
       </div>
     );
   }
@@ -274,8 +282,12 @@ export default function BillingPage() {
               </button>
             )}
           </div>
+          {/* The payment provider's list could not be read: say so, never "No invoices yet". */}
+          {data.invoices_error && (
+            <ErrorState inline icon={Receipt} className="m-3" description={null} onRetry={() => { void reload(); }} />
+          )}
           {data.invoices.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">{t('billing.label.noInvoicesYet')}</p>
+            data.invoices_error ? null : <EmptyState size="inline" icon={Receipt} className="m-3" title={t('billing.label.noInvoicesYet')} description={t('billing.empty.invoicesShowUpHereAfterYourFirstPayment')} />
           ) : (
             data.invoices.map((invoice) => (
               <div key={invoice.id} className="flex items-center gap-3 border-b px-5 py-2.5 font-mono text-[13px] last:border-b-0 hover:bg-muted/50">

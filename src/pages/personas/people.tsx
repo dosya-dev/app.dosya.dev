@@ -14,8 +14,9 @@ import { Link } from 'react-router-dom';
 import { ScanFace, Settings } from 'lucide-react';
 import type { PersonasEngine } from '@dosya-dev/personas-engine';
 import { PersonasProgressCard } from '@/components/personas/progress-card';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { useT } from '@/lib/i18n';
 import { personasReaderSupported, usePersonasEngine } from '@/lib/personas-device/engine-host';
 import type { ReadyStatus } from '@/lib/personas-progress';
@@ -33,11 +34,7 @@ export function PersonasPeople({ personaId, base = '/personas' }: { personaId?: 
   if (!engine || (!status && !error)) return <FirstRun key={wsId} state="loading" base={base} />;
   if (!status) {
     return (
-      <EmptyState
-        icon={ScanFace}
-        title={t('personas.error.couldNotLoadPersonas')}
-        actions={<Button variant="outline" size="sm" onClick={refresh}>{t('common.action.tryAgain')}</Button>}
-      />
+      <ErrorState icon={ScanFace} title={t('personas.error.couldNotLoadPersonas')} onRetry={refresh} />
     );
   }
   if (status.state !== 'ready') return <FirstRun key={wsId} state={status.state} base={base} />;
@@ -69,7 +66,7 @@ function PersonasOn({ engine, status }: { engine: PersonasEngine; status: ReadyS
       <div className="mb-6 empty:hidden">
         <PersonasProgressCard status={status} supported={supported} onPause={(p) => engine.setPaused(p)} />
       </div>
-      {personas.length === 0 && !reading && <EmptyState icon={ScanFace} title={t('personas.heading.noPeopleYet')} />}
+      {personas.length === 0 && !reading && <EmptyState icon={ScanFace} cards="rows" title={t('personas.heading.noPeopleYet')} description={t('personas.empty.whenWeFindFacesInYourPhotosPeopleShowUpHere')} />}
       {(personas.length > 0 || reading) && <PersonasGrid engine={engine} personas={personas} reading={reading} />}
     </div>
   );

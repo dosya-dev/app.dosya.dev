@@ -6,19 +6,26 @@ import { Badge } from '@/components/ui/badge';
 import { Monitor, Smartphone, Loader2, LogOut } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { SectionSkeleton, type Session } from './shared';
 
 export default function SessionsPage() {
   const [sessions, setSessions] = useState<Session[] | null>(null);
+  // A failed first load used to fall through to "No sessions". A failed reload
+  // keeps the rows already on screen.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
-    const res = await req<{ ok: boolean; sessions: Session[] }>('/api/me/sessions');
-    if (res.ok) setSessions(res.sessions);
-    else setSessions((s) => s ?? []);
+    setLoadError(null);
+    const res = await req<{ ok: boolean; sessions: Session[]; error?: string }>('/api/me/sessions');
+    if (res.ok) setSessions(res.sessions ?? []);
+    else setLoadError(res.error ?? '');
   }, []);
 
   useEffect(() => { void loadSessions(); }, [loadSessions]);
 
+  if (sessions === null && loadError !== null) return <ErrorState inline icon={Monitor} description={loadError} onRetry={() => { void loadSessions(); }} />;
   if (sessions === null) return <SectionSkeleton />;
   return <SessionsSection sessions={sessions} onChanged={loadSessions} />;
 }
@@ -42,7 +49,7 @@ export function SessionsSection({ sessions, onChanged }: { sessions: Session[]; 
       <Card>
         <CardContent>
           {sessions.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">{t('profile.label.noSessions')}</p>
+            <EmptyState size="inline" icon={Monitor} className="my-2" title={t('profile.label.noSessions')} description={t('profile.empty.devicesYouSignInOnShowUpHere')} />
           ) : (
             <>
               {sessions.map((s) => (

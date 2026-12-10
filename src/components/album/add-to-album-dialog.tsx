@@ -5,10 +5,13 @@
  * create folders: an album is a folder, and the server refuses the rest).
  */
 import { useState, type FormEvent } from 'react';
-import { Images, Loader2, Plus } from 'lucide-react';
+import { Images, Loader2, Plus, SquareLibrary } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { apiErrorMessage } from '@/api/client';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { useAlbums, useAddAlbumItems, useCreateAlbum } from '@/hooks/use-albums';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -64,6 +67,23 @@ export function AddToAlbumDialog({ open, fileIds, onOpenChange, onDone }: AddToA
           <DialogTitle>{t('album.action.addToAlbum')}</DialogTitle>
         </DialogHeader>
 
+        {albums.isLoading && (
+          <div className="flex justify-center py-4" role="status" aria-label={t('common.status.loading')}>
+            <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+          </div>
+        )}
+        {albums.isError && !albums.data && (
+          <ErrorState compact icon={SquareLibrary} cards="photos" description={apiErrorMessage(albums.error)} onRetry={() => { void albums.refetch(); }} />
+        )}
+
+        {albums.data && albums.data.length === 0 && (
+          <EmptyState
+            size="inline"
+            icon={SquareLibrary}
+            title={t('album.empty.noAlbumsYet')}
+            description={canCreate ? t('album.empty.nameANewAlbumBelowToAddThesePhotos') : undefined}
+          />
+        )}
         {targets.length > 0 && (
           <ul className="-mx-1 flex max-h-72 flex-col gap-0.5 overflow-y-auto">
             {targets.map((a) => (

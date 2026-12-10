@@ -6,12 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { api, apiErrorMessage } from '@/api/client';
+import { api, ApiError, apiErrorMessage } from '@/api/client';
 import { useDocumentTitle } from '@/lib/page-title';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -153,6 +154,19 @@ export default function ShareAnalyticsPage() {
 
   if (query.isLoading) return <AnalyticsSkeleton />;
 
+  // Only a 404/403 (or a body with no link) means the link is gone or not
+  // yours. Any other failure (offline, a 500) is a failed load: say so and
+  // offer Try again, rather than claiming the link is unavailable.
+  const gone = query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 403);
+  if (query.isError && !gone) {
+    return (
+      <div className="px-8 py-7">
+        <BackLink />
+        <ErrorState icon={Share2} description={apiErrorMessage(query.error)} onRetry={() => { void query.refetch(); }} />
+      </div>
+    );
+  }
+
   if (query.isError || !data) {
     return (
       <div className="px-8 py-7">
@@ -161,7 +175,7 @@ export default function ShareAnalyticsPage() {
           icon={Share2}
           title={t('share-analytics.error.thisShareLinkIsNotAvailable')}
           description={apiErrorMessage(query.error, t('share-analytics.error.itMayHaveBeenDeletedOrYouMayNotHavePermission'))}
-          actions={<Button size="sm" className="h-7 text-xs" onClick={() => navigate('/shared')}>{t('share-analytics.action.backToShared')}</Button>}
+          primary={{ label: t('share-analytics.action.backToShared'), onClick: () => navigate('/shared') }}
         />
       </div>
     );
