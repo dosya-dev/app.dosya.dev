@@ -35,10 +35,19 @@ describe('ErrorState', () => {
   });
 
   it('shows the given title and reason', () => {
-    render(<ErrorState title="Couldn't load comments" description="Request failed (500)" onRetry={() => {}} />);
+    render(<ErrorState title="Couldn't load comments" description="This folder was moved to another workspace." onRetry={() => {}} />);
     expect(container!.textContent).toContain("Couldn't load comments");
-    expect(container!.textContent).toContain('Request failed (500)');
+    expect(container!.textContent).toContain('This folder was moved to another workspace.');
     expect(container!.textContent).not.toContain("We couldn't load this");
+  });
+
+  it('replaces raw server wording with our own sentence', () => {
+    for (const raw of ['Internal error', 'Request failed (500)', 'HTTP 502', 'Failed to fetch']) {
+      render(<ErrorState title="Nope" description={raw} />);
+      expect(container!.textContent).not.toContain(raw);
+      expect(container!.textContent).toContain('Something went wrong');
+      act(() => root!.unmount()); container!.remove(); root = null; container = null;
+    }
   });
 
   it('drops the reason line when description is null', () => {
@@ -89,10 +98,13 @@ describe('ErrorState', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('always carries the red badge and a heading, at every size', () => {
+  it('always marks the failure and carries a heading, at every size', () => {
     for (const props of [{}, { compact: true }, { inline: true }]) {
       render(<ErrorState title="Nope" {...props} />);
-      expect(container!.querySelector('[data-testid="empty-state-error-badge"]')).not.toBeNull();
+      const marked = props.inline
+        ? container!.querySelector('[data-testid="empty-state-tile"][data-error]')
+        : container!.querySelector('[data-testid="empty-state-error-badge"]');
+      expect(marked).not.toBeNull();
       expect(container!.querySelector('h2, h3')!.textContent).toBe('Nope');
       act(() => root!.unmount()); container!.remove(); root = null; container = null;
     }

@@ -1,5 +1,6 @@
 import { AlertCircle, RefreshCw, type LucideIcon } from 'lucide-react';
 import { EmptyState, type EmptyStateSize } from '@/components/ui/empty-state';
+import { friendlyReason } from '@/lib/friendly-reason';
 import type { EmptyStateCards } from '@/components/ui/empty-state-art';
 import { useT } from '@/lib/i18n';
 
@@ -33,7 +34,7 @@ export interface ErrorStateProps {
 export function ErrorState({ title, description, onRetry, compact = false, inline = false, icon = AlertCircle, cards = 'rows', className }: ErrorStateProps) {
   const t = useT();
   const heading = title || t('common.error.weCouldNotLoadThis');
-  const reason = description === null ? null : (description || t('common.error.somethingWentWrongPleaseTryAgain'));
+  const reason = description === null ? null : (friendlyReason(description) || t('common.error.somethingWentWrongPleaseTryAgain'));
   const size: EmptyStateSize = inline ? 'inline' : compact ? 'compact' : 'full';
   const retry = onRetry ? { label: t('common.action.tryAgain'), onClick: onRetry, icon: inline ? undefined : RefreshCw } : undefined;
 

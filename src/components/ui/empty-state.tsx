@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyStateArt, EmptyStateTile, type EmptyStateCards } from '@/components/ui/empty-state-art';
 import { cn } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
+import { friendlyReason } from '@/lib/friendly-reason';
+
+
 
 /**
  * `full`: a page or tab with nothing in it, text beside the picture on wide
@@ -127,51 +131,59 @@ export function EmptyState({
   className,
   'data-testid': testId = 'empty-state',
 }: EmptyStateProps) {
+  const t = useT();
   const level = headingLevel ?? (size === 'full' ? 2 : 3);
+  // A failed load never shows the server's own wording ("Internal error").
+  if (error && typeof description === 'string' && friendlyReason(description) === undefined) {
+    description = t('common.error.somethingWentWrongPleaseTryAgain');
+  }
 
   if (size === 'inline') {
+    const hasActions = Boolean(primary || secondary || actions);
     return (
-      <div
-        role={role}
-        data-testid={testId}
-        data-size="inline"
-        className={cn('flex flex-wrap items-center gap-3 rounded-[20px] border bg-card p-3', className)}
-      >
-        <EmptyStateTile icon={icon} error={error} />
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <Heading level={level} className="text-sm font-semibold leading-snug text-foreground">{title}</Heading>
-          {description && <p dir="auto" className="break-words text-xs leading-relaxed text-muted-foreground">{description}</p>}
+      <div role={role} data-testid={testId} data-size="inline" className={cn('flex flex-col gap-2 px-1 py-2', className)}>
+        <div className="flex items-start gap-3">
+          <EmptyStateTile icon={icon} error={error} />
+          <div className="min-w-0 flex-1 space-y-0.5 pt-[5px]">
+            <Heading level={level} className="text-[13px] font-medium leading-snug text-foreground">{title}</Heading>
+            {description && <p dir="auto" className="break-words text-xs leading-relaxed text-muted-foreground">{description}</p>}
+          </div>
         </div>
-        <Actions primary={primary} secondary={secondary} extra={actions} small className="shrink-0" />
+        {hasActions && (
+          <Actions primary={primary} secondary={secondary} extra={actions} small className="ps-11 [&>*]:h-7 [&>*]:px-3 [&>*]:text-xs" />
+        )}
       </div>
     );
   }
 
   if (size === 'compact') {
     return (
-      <div role={role} data-testid={testId} data-size="compact" className={cn('flex flex-col gap-3.5 p-4', className)}>
+      <div role={role} data-testid={testId} data-size="compact" className={cn('flex flex-col items-center gap-3 px-5 py-7 text-center', className)}>
         <EmptyStateArt icon={icon} cards={cards} error={error} size="compact" />
-        <div className="flex flex-col gap-1">
-          <Heading level={level} className="text-base font-bold leading-snug text-foreground">{title}</Heading>
-          {description && <p dir="auto" className="break-words text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        <div className="flex max-w-[300px] flex-col gap-1">
+          <Heading level={level} className="text-[15px] font-semibold leading-snug text-foreground">{title}</Heading>
+          {description && <p dir="auto" className="break-words text-[13px] leading-relaxed text-muted-foreground">{description}</p>}
         </div>
-        <Actions primary={primary} secondary={secondary} extra={actions} small />
+        <Actions primary={primary} secondary={secondary} extra={actions} small className="justify-center" />
       </div>
     );
   }
 
   return (
-    <div role={role} data-testid={testId} data-size="full" className={cn('@container w-full px-4 py-8 sm:px-6 sm:py-12', className)}>
-      <div className="mx-auto grid w-full max-w-[920px] grid-cols-1 items-center gap-8 @2xl:grid-cols-2 @2xl:gap-11">
-        <EmptyStateArt icon={icon} cards={cards} error={error} size="full" className="@2xl:order-last" />
-        <div className="flex flex-col items-start gap-3.5">
-          <Heading level={level} className="text-[26px] font-bold leading-tight tracking-tight text-foreground @2xl:text-[32px]">
-            {title}
-          </Heading>
-          {description && <p dir="auto" className="max-w-[440px] text-[15px] leading-relaxed text-muted-foreground">{description}</p>}
-          <Actions primary={primary} secondary={secondary} extra={actions} small={false} className="mt-1.5" />
-        </div>
+    <div
+      role={role}
+      data-testid={testId}
+      data-size="full"
+      className={cn('flex w-full flex-col items-center px-4 pb-12 pt-[min(12vh,96px)] text-center', className)}
+    >
+      <EmptyStateArt icon={icon} cards={cards} error={error} size="full" />
+      <div className="mt-5 flex max-w-[420px] flex-col items-center gap-1.5">
+        <Heading level={level} className="text-xl font-semibold leading-snug tracking-tight text-foreground text-balance">
+          {title}
+        </Heading>
+        {description && <p dir="auto" className="text-sm leading-relaxed text-muted-foreground text-pretty">{description}</p>}
       </div>
+      <Actions primary={primary} secondary={secondary} extra={actions} small className="mt-5 justify-center" />
     </div>
   );
 }

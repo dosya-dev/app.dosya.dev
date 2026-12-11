@@ -38,14 +38,14 @@ describe('EmptyStateArt', () => {
     render(<EmptyStateArt icon={Bell} />);
     expect(art().getAttribute('data-size')).toBe('full');
     expect(art().getAttribute('data-cards')).toBe('files');
-    expect(art().className).toContain('h-[240px]');
+    expect(art().className).toContain('h-[92px]');
     expect(badge()).toBeNull();
   });
 
-  it('compact is the 150px panel', () => {
+  it('compact is the smaller picture', () => {
     render(<EmptyStateArt icon={Bell} size="compact" />);
     expect(art().getAttribute('data-size')).toBe('compact');
-    expect(art().className).toContain('h-[150px]');
+    expect(art().className).toContain('h-[72px]');
   });
 
   it('draws the tile icon on the primary colour', () => {
@@ -65,7 +65,7 @@ describe('EmptyStateArt', () => {
     for (const cards of ['photos', 'files', 'rows'] as const) {
       render(<EmptyStateArt icon={Bell} cards={cards} />);
       expect(art().getAttribute('data-cards')).toBe(cards);
-      expect(art().querySelectorAll('.rotate-\\[8deg\\], .-rotate-\\[9deg\\]').length).toBe(2);
+      expect(art().querySelectorAll('.rotate-\\[9deg\\], .-rotate-\\[10deg\\]').length).toBe(2);
       act(() => root!.unmount()); container!.remove(); root = null; container = null;
     }
   });
@@ -87,14 +87,16 @@ describe('EmptyStateTile', () => {
     container?.remove();
   });
 
-  it('is hidden from screen readers and badges only errors', () => {
+  it('is hidden from screen readers and turns red only for errors', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => { root!.render(<><EmptyStateTile icon={Bell} /><EmptyStateTile icon={Bell} error /></>); });
     const tiles = container.querySelectorAll('[data-testid="empty-state-tile"]');
     expect(tiles[0].getAttribute('aria-hidden')).toBe('true');
-    expect(tiles[0].querySelector('[data-testid="empty-state-error-badge"]')).toBeNull();
-    expect(tiles[1].querySelector('[data-testid="empty-state-error-badge"]')).not.toBeNull();
+    expect(tiles[0].hasAttribute('data-error')).toBe(false);
+    expect(tiles[0].className).toContain('text-muted-foreground');
+    expect(tiles[1].hasAttribute('data-error')).toBe(true);
+    expect(tiles[1].className).toContain('text-destructive');
   });
 });

@@ -190,10 +190,12 @@ const EN_BASELINE: Record<string, string> = {
   // Re-recorded for the Vault-style empty/error pass (2026-12-10): those
   // sections now render the INLINE row card (tile + text + outline Try again).
   // Before: files sidebar "7542d95412ee", file detail panel "95a53e1d3ff0".
-  "files sidebar": "136100b0228e",
+  // Re-recorded for the empty-state refit: inline rows lost the card and black tile.
+  "files sidebar": "16628efcc3dc",
   "dashboard sidebar": "b659ebf930bf",
   "share modal": "9c6c8b0546fd",
-  "file detail panel": "10a0b855fe8a",
+  // Re-recorded for the empty-state refit (inline rows).
+  "file detail panel": "e85c1d65aaa8",
   "file viewer": "c37df4740151",
   // Re-recorded for M7: text-green-600 / text-amber-500 -> text-(--brand-text) / text-warning.
   "upload dock": "31d2b2c02d5b",

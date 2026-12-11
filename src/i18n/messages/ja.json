@@ -2724,7 +2724,7 @@
   "profile.description.yourRequestIsAlreadyRecordedRequestdueAt": "リクエストはすでに記録されています。{requestDue_at}。",
   "profile.description.yourRequestIsStillOpenAndWeStillOweYouAn": "リクエストはまだ継続中で、回答はまだ未提出です。{requestDue_at}。",
   "profile.description.youSignedInWithGoogleGithubOrAppleSoThisAccount": "Google、GitHub、Appleでサインインしたため、このアカウントにはまだパスワードがありません。メールアドレスでもサインインできるように、また後で2段階認証をオフにできるように、設定してください。",
-  "profile.error.addNewFilesCannotReadOrDeleteWhatIsAlreadyThere": "新しいファイルを追加してください。既存のファイルは読み取りも削除もできません。",
+  "profile.error.addNewFilesCannotReadOrDeleteWhatIsAlreadyThere": "新しいファイルの追加のみ可能です。既存のファイルは読み取りも削除もできません。",
   "profile.error.allowNotificationsInYourBrowserSettings": "ブラウザの設定で通知を許可してください。",
   "profile.error.anythingStillUsingPendingrevokecountPluralOneItOtherThemStopsWorking": "{pendingRevokeCount, plural, other {このキーを使用中のものはすべて}}すぐに動作しなくなります。この操作は取り消せません。",
   "profile.error.authenticatorSetupCouldNotBeStarted": "認証アプリのセットアップを開始できませんでした。もう一度お試しください。",
