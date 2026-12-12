@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "تطبيق المجلد",
   "map.action.filterByFolder": "تصفية حسب المجلد",
   "map.action.showApproximateLocations": "عرض المواقع التقريبية",
+  "map.error.mapCantBeShownHere": "لا يمكن عرض الخريطة هنا",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "تعذّر على متصفحك تشغيل الرسومات (WebGL). فعّل تسريع الأجهزة في إعدادات المتصفح، أو جرّب متصفحًا آخر.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "مواقع كل العناصر تقريبية. يمكن عرضها بتفعيل زر التبديل أعلاه.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "تحتوي الصور الملتقطة بالهاتف عادةً على إحداثيات GPS. ارفع بعضها لتظهر هنا على الخريطة في أماكن التقاطها.",
   "map.empty.noFilesOrFoldersWithALocationYet": "لا توجد ملفات أو مجلدات ذات موقع بعد",

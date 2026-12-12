@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Zastosuj folder",
   "map.action.filterByFolder": "Filtruj według folderu",
   "map.action.showApproximateLocations": "Pokaż przybliżone lokalizacje",
+  "map.error.mapCantBeShownHere": "Nie można tu wyświetlić mapy",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Przeglądarka nie mogła uruchomić grafiki (WebGL). Włącz akcelerację sprzętową w ustawieniach przeglądarki lub spróbuj innej przeglądarki.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Wszystkie lokalizacje są przybliżone. Włącz powyższe ustawienie, aby je zobaczyć.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Zdjęcia z telefonu zwykle zawierają współrzędne GPS. Prześlij kilka, a pojawią się na mapie w miejscach, w których je zrobiono.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Brak plików i folderów z lokalizacją",

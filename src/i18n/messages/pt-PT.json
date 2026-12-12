@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Aplicar pasta",
   "map.action.filterByFolder": "Filtrar por pasta",
   "map.action.showApproximateLocations": "Mostrar localizações aproximadas",
+  "map.error.mapCantBeShownHere": "Não é possível mostrar o mapa aqui",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "O seu navegador não conseguiu iniciar os gráficos (WebGL). Ative a aceleração de hardware nas definições do navegador ou experimente outro navegador.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Todas as localizações são aproximadas. Ative a opção acima para as ver.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "As fotografias tiradas com um telemóvel geralmente incluem coordenadas GPS. Carregue algumas e aparecerão aqui no mapa, no local onde foram tiradas.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Ainda não há ficheiros ou pastas com localização",

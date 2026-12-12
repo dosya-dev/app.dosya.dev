@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Appliquer le dossier",
   "map.action.filterByFolder": "Filtrer par dossier",
   "map.action.showApproximateLocations": "Afficher les positions approximatives",
+  "map.error.mapCantBeShownHere": "La carte ne peut pas s’afficher ici",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Votre navigateur n’a pas pu démarrer le rendu graphique (WebGL). Activez l’accélération matérielle dans les paramètres du navigateur ou essayez un autre navigateur.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Les positions de tous les éléments sont approximatives. Activez l’option ci-dessus pour les afficher.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Les photos prises avec un téléphone contiennent généralement des coordonnées GPS. Importez-en pour les voir ici sur la carte, à l’endroit où elles ont été prises.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Aucun fichier ni dossier associé à un lieu pour l’instant",

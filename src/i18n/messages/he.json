@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "החלת תיקייה",
   "map.action.filterByFolder": "סינון לפי תיקייה",
   "map.action.showApproximateLocations": "הצגת מיקומים משוערים",
+  "map.error.mapCantBeShownHere": "לא ניתן להציג כאן את המפה",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "הדפדפן לא הצליח להפעיל את הגרפיקה (WebGL). הפעילו האצת חומרה בהגדרות הדפדפן, או נסו דפדפן אחר.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "כל הפריטים שאותרו הם משוערים. יש להפעיל את המתג שלמעלה כדי לראות אותם.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "לתמונות שצולמו בטלפון יש בדרך כלל קואורדינטות GPS. העלאת תמונות כאלה תציג אותן כאן במפה, במקום שבו צולמו.",
   "map.empty.noFilesOrFoldersWithALocationYet": "אין עדיין קבצים או תיקיות עם מיקום",

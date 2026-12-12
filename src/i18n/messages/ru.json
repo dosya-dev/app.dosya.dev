@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Выбрать папку",
   "map.action.filterByFolder": "Фильтровать по папке",
   "map.action.showApproximateLocations": "Показать примерные места хранения",
+  "map.error.mapCantBeShownHere": "Здесь не удаётся показать карту",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Браузеру не удалось запустить графику (WebGL). Включите аппаратное ускорение в настройках браузера или попробуйте другой браузер.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Все элементы имеют примерное место хранения. Включите переключатель выше, чтобы увидеть их.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Фотографии с телефона обычно содержат GPS-координаты. Загрузите несколько, и они появятся на карте в тех местах, где были сняты.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Файлов и папок с местом хранения пока нет",

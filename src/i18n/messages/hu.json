@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Mappa választása",
   "map.action.filterByFolder": "Szűrés mappa szerint",
   "map.action.showApproximateLocations": "Hozzávetőleges helyek",
+  "map.error.mapCantBeShownHere": "A térkép itt nem jeleníthető meg",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "A böngésződ nem tudta elindítani a grafikát (WebGL). Kapcsold be a hardveres gyorsítást a böngésző beállításaiban, vagy próbálj ki egy másik böngészőt.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Minden helyadat hozzávetőleges. Kapcsold be a fenti kapcsolót a megjelenítéshez.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "A telefonnal készített fotók általában GPS-koordinátákat is tartalmaznak. Tölts fel néhányat, és a térképen ott jelennek meg, ahol készültek.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Még nincs helyadattal rendelkező fájl vagy mappa.",

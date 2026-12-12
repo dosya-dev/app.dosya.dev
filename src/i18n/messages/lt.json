@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Taikyti aplanką",
   "map.action.filterByFolder": "Filtruoti pagal aplanką",
   "map.action.showApproximateLocations": "Rodyti apytiksles saugojimo vietas",
+  "map.error.mapCantBeShownHere": "Žemėlapio čia parodyti negalima",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Naršyklei nepavyko paleisti grafikos (WebGL). Įjunkite aparatinį spartinimą naršyklės nustatymuose arba pabandykite kitą naršyklę.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Visų rastų elementų vietos apytikslės. Įjunkite pirmiau esantį perjungiklį, kad juos matytumėte.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Telefonu darytose nuotraukose paprastai yra GPS koordinatės. Įkelkite nuotraukų ir jos čia bus rodomos žemėlapyje ten, kur buvo padarytos.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Kol kas nėra failų ar aplankų su saugojimo vieta",

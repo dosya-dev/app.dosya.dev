@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Map toepassen",
   "map.action.filterByFolder": "Op map filteren",
   "map.action.showApproximateLocations": "Geschatte locaties tonen",
+  "map.error.mapCantBeShownHere": "De kaart kan hier niet worden weergegeven",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Je browser kon de graphics (WebGL) niet starten. Zet hardwareversnelling aan in de browserinstellingen of probeer een andere browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Alle gevonden locaties zijn bij benadering. Schakel de optie hierboven in om ze te bekijken.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Foto’s die met een telefoon zijn gemaakt, bevatten meestal gps-coördinaten. Upload er een paar en ze verschijnen hier op de kaart op de plek waar ze zijn gemaakt.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Er zijn nog geen bestanden of mappen met een locatie",

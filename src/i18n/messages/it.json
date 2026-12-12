@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Applica cartella",
   "map.action.filterByFolder": "Filtra per cartella",
   "map.action.showApproximateLocations": "Mostra posizioni approssimative",
+  "map.error.mapCantBeShownHere": "La mappa non può essere mostrata qui",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Il browser non è riuscito ad avviare la grafica (WebGL). Attiva l’accelerazione hardware nelle impostazioni del browser o prova un altro browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Tutte le posizioni sono approssimative. Attiva l’opzione sopra per visualizzarle.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Le foto scattate con un telefono di solito contengono coordinate GPS. Caricane alcune: appariranno sulla mappa nel luogo in cui sono state scattate.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Nessun file o cartella con dati di posizione",

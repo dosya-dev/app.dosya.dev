@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Rakenda kaust",
   "map.action.filterByFolder": "Filtreeri kausta järgi",
   "map.action.showApproximateLocations": "Näita ligikaudseid asukohti",
+  "map.error.mapCantBeShownHere": "Kaarti ei saa siin kuvada",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Sinu brauser ei suutnud graafikat (WebGL) käivitada. Lülita brauseri seadetes sisse riistvarakiirendus või proovi mõnda teist brauserit.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Kõigi üksuste asukohad on ligikaudsed. Nende vaatamiseks lülita ülal olev valik sisse.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Telefoniga tehtud fotodel on tavaliselt GPS-koordinaadid. Laadi mõned üles ja need ilmuvad kaardil sinna, kus need tehti.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Veel pole asukohaga faile ega kaustu",

@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Använd mappen",
   "map.action.filterByFolder": "Filtrera efter mapp",
   "map.action.showApproximateLocations": "Visa ungefärliga platser",
+  "map.error.mapCantBeShownHere": "Kartan kan inte visas här",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Din webbläsare kunde inte starta grafiken (WebGL). Slå på maskinvaruacceleration i webbläsarens inställningar eller prova en annan webbläsare.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Alla platser är ungefärliga. Aktivera reglaget ovan för att visa dem.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Foton som tas med en mobil har oftast GPS-koordinater. Ladda upp några så visas de här på kartan där de togs.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Inga filer eller mappar med en plats ännu",

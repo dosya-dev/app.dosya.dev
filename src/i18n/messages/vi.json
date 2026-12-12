@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Áp dụng thư mục",
   "map.action.filterByFolder": "Lọc theo thư mục",
   "map.action.showApproximateLocations": "Hiển thị vị trí gần đúng",
+  "map.error.mapCantBeShownHere": "Không thể hiển thị bản đồ ở đây",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Trình duyệt của bạn không khởi động được đồ họa (WebGL). Hãy bật tăng tốc phần cứng trong cài đặt trình duyệt hoặc thử trình duyệt khác.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Vị trí của mọi mục đều gần đúng. Bật tùy chọn phía trên để xem chúng.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Ảnh chụp bằng điện thoại thường có tọa độ GPS. Tải ảnh lên để chúng xuất hiện trên bản đồ tại nơi đã chụp.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Chưa có tệp hoặc thư mục nào có thông tin vị trí",

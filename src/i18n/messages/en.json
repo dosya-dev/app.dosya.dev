@@ -2494,6 +2494,8 @@
   "map.action.applyFolder": "Apply folder",
   "map.action.filterByFolder": "Filter by folder",
   "map.action.showApproximateLocations": "Show approximate locations",
+  "map.error.mapCantBeShownHere": "The map can't be shown here",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Your browser couldn't start its graphics (WebGL). Turn on hardware acceleration in your browser settings, or try another browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "All located items are approximate - enable the toggle above to see them.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Photos taken on a phone usually carry GPS coordinates. Upload some and they will appear here on the map where they were taken.",
   "map.empty.noFilesOrFoldersWithALocationYet": "No files or folders with a location yet",

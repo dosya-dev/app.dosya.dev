@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "应用文件夹",
   "map.action.filterByFolder": "按文件夹筛选",
   "map.action.showApproximateLocations": "显示大致位置",
+  "map.error.mapCantBeShownHere": "无法在此显示地图",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "你的浏览器无法启动图形功能（WebGL）。请在浏览器设置中开启硬件加速，或换一个浏览器试试。",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "所有已定位的项目都只有大致位置。开启上方开关即可查看。",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "手机拍摄的照片通常带有 GPS 坐标。上传这些照片后，它们会显示在地图上的拍摄位置。",
   "map.empty.noFilesOrFoldersWithALocationYet": "还没有带位置信息的文件或文件夹",

@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Klasörü uygula",
   "map.action.filterByFolder": "Klasöre göre filtrele",
   "map.action.showApproximateLocations": "Yaklaşık konumları göster",
+  "map.error.mapCantBeShownHere": "Harita burada gösterilemiyor",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Tarayıcın grafikleri (WebGL) başlatamadı. Tarayıcı ayarlarından donanım hızlandırmayı aç ya da başka bir tarayıcı dene.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Belirlenen konumların tümü yaklaşık. Görmek için yukarıdaki anahtarı açın.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Telefonla çekilen fotoğraflar genellikle GPS koordinatları içerir. Yüklediğinizde haritada çekildikleri yerde görünürler.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Henüz konumu olan dosya veya klasör yok",

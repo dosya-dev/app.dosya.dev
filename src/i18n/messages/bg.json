@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Приложи папката",
   "map.action.filterByFolder": "Филтрирай по папка",
   "map.action.showApproximateLocations": "Показвай приблизителни места",
+  "map.error.mapCantBeShownHere": "Картата не може да се покаже тук",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Браузърът ви не успя да стартира графиката (WebGL). Включете хардуерното ускорение в настройките на браузъра или опитайте с друг браузър.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Всички елементи с местоположение са приблизителни. Включете превключвателя по-горе, за да ги видите.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Снимките от телефон обикновено съдържат GPS координати. Качете няколко и те ще се появят тук на картата на мястото, където са заснети.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Все още няма файлове или папки с местоположение.",

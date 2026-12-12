@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "اعمال پوشه",
   "map.action.filterByFolder": "فیلتر بر اساس پوشه",
   "map.action.showApproximateLocations": "نمایش مکان‌های تقریبی",
+  "map.error.mapCantBeShownHere": "نقشه اینجا نمایش داده نمی‌شود",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "مرورگر شما نتوانست گرافیک (WebGL) را راه‌اندازی کند. شتاب‌دهی سخت‌افزاری را در تنظیمات مرورگر روشن کنید یا مرورگر دیگری را امتحان کنید.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "همهٔ موارد مکان‌یابی‌شده تقریبی‌اند. کلید بالا را فعال کنید تا آن‌ها را ببینید.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "عکس‌هایی که با تلفن می‌گیرید معمولاً مختصات GPS دارند. چند عکس بارگذاری کنید تا در مکان ثبت‌شدنشان روی نقشه ظاهر شوند.",
   "map.empty.noFilesOrFoldersWithALocationYet": "هنوز فایل یا پوشه‌ای دارای مکان نیست",

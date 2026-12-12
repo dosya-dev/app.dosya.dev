@@ -83,6 +83,10 @@ export default function MapPage() {
   // fails), the map renders a clean empty background rather than 404-ing on a
   // missing sprite/tiles. Auto-upgrades to the real basemap once available.
   const [hasBasemap, setHasBasemap] = useState(false);
+  // The browser could not create a WebGL context (graphics off, blocklisted
+  // GPU, a VM). maplibre throws from its constructor, which used to take the
+  // whole page down to the router's error screen (Sentry 149598719).
+  const [webglFailed, setWebglFailed] = useState(false);
 
   // All file pins (for the viewer's prev/next + thumbnail strip) - folders never
   // open the viewer, so they're excluded regardless of the approximate filter.
@@ -264,13 +268,19 @@ export default function MapPage() {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     ensurePmtiles();
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: buildMapStyle(document.documentElement.classList.contains('dark'), false),
-      center: [0, 20],
-      zoom: 1.5,
-      attributionControl: { compact: true },
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildMapStyle(document.documentElement.classList.contains('dark'), false),
+        center: [0, 20],
+        zoom: 1.5,
+        attributionControl: { compact: true },
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
     // The zoom control is placed by the direction effect below.
     // Use the ref, not the captured closure: this handler is registered once on
     // mount, so a bare renderMarkers() would forever call the first render's
@@ -380,7 +390,21 @@ export default function MapPage() {
         </div>
       )}
 
-      {!loading && loadError && (
+      {webglFailed && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+          <div className={MAP_CARD}>
+            <EmptyState
+              size="compact"
+              icon={MapPinIcon}
+              cards="photos"
+              title={t('map.error.mapCantBeShownHere')}
+              description={t('map.error.turnOnHardwareAccelerationOrTryAnotherBrowser')}
+            />
+          </div>
+        </div>
+      )}
+
+      {!webglFailed && !loading && loadError && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
           <div className={MAP_CARD}>
             <ErrorState compact icon={MapPinIcon} cards="photos" description={loadError} onRetry={() => { void loadPins(); }} />
@@ -388,7 +412,7 @@ export default function MapPage() {
         </div>
       )}
 
-      {!loading && !loadError && visiblePins.length === 0 && (
+      {!webglFailed && !loading && !loadError && visiblePins.length === 0 && (
         pins.length === 0 && counts.pending === 0 ? (
           // Genuinely no located items anywhere - distinct from the two cases
           // below, which just hide what's already there (approximate filter)

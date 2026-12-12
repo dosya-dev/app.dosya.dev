@@ -77,7 +77,8 @@ function landing(path: string): AcquisitionContext["landing_group"] {
     return "creator_delivery";
   if (p === "/blog/send-audio-files-without-losing-quality")
     return "music_delivery";
-  if (p === "/integration/lightroom") return "photo_delivery";
+  if (p === "/integration/lightroom" || p === "/solutions/photographers")
+    return "photo_delivery";
   if (p.startsWith("/compare/")) return "comparison";
   if (
     p.startsWith("/developer/") ||

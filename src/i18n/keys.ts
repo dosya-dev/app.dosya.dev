@@ -3140,6 +3140,8 @@ export type MessageKey =
   | "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove"
   | "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome"
   | "map.empty.noFilesOrFoldersWithALocationYet"
+  | "map.error.mapCantBeShownHere"
+  | "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser"
   | "map.label.approximateApproximate"
   | "map.label.from"
   | "map.label.gpsLocated"

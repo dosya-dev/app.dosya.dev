@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Примени фасциклу",
   "map.action.filterByFolder": "Филтрирај по фасцикли",
   "map.action.showApproximateLocations": "Прикажи приближне положаје",
+  "map.error.mapCantBeShownHere": "Мапа не може да се прикаже овде",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Прегледач није успео да покрене графику (WebGL). Укључите хардверско убрзање у подешавањима прегледача или пробајте други прегледач.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Положаји свих ставки су приближни. Укључите прекидач изнад да бисте их видели.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Фотографије снимљене телефоном обично садрже GPS координате. Отпремите неке и појавиће се овде на карти, на месту где су снимљене.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Још нема датотека или фасцикли са географским положајем",

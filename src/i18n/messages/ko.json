@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "폴더 적용",
   "map.action.filterByFolder": "폴더로 필터링",
   "map.action.showApproximateLocations": "대략적인 위치 표시",
+  "map.error.mapCantBeShownHere": "여기에서는 지도를 표시할 수 없습니다",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "브라우저에서 그래픽(WebGL)을 시작하지 못했습니다. 브라우저 설정에서 하드웨어 가속을 켜거나 다른 브라우저를 사용해 보세요.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "위치가 있는 모든 항목의 위치가 대략적입니다. 표시하려면 위의 스위치를 켜세요.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "휴대전화로 찍은 사진에는 보통 GPS 좌표가 포함됩니다. 사진을 업로드하면 촬영한 위치가 이 지도에 표시됩니다.",
   "map.empty.noFilesOrFoldersWithALocationYet": "아직 위치 정보가 있는 파일이나 폴더가 없습니다.",

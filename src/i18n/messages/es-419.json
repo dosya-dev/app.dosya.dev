@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Aplicar carpeta",
   "map.action.filterByFolder": "Filtrar por carpeta",
   "map.action.showApproximateLocations": "Mostrar ubicaciones aproximadas",
+  "map.error.mapCantBeShownHere": "El mapa no se puede mostrar aquí",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Tu navegador no pudo iniciar los gráficos (WebGL). Activa la aceleración por hardware en la configuración del navegador o prueba con otro navegador.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Todas las ubicaciones son aproximadas. Activa el interruptor de arriba para verlas.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Las fotos tomadas con un celular suelen incluir coordenadas GPS. Sube algunas y aparecerán aquí en el mapa donde las tomaste.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Aún no hay archivos ni carpetas con ubicación.",

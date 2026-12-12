@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Вибрати папку",
   "map.action.filterByFolder": "Фільтрувати за папкою",
   "map.action.showApproximateLocations": "Показувати приблизні місця",
+  "map.error.mapCantBeShownHere": "Тут не вдається показати мапу",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Браузеру не вдалося запустити графіку (WebGL). Увімкніть апаратне прискорення в налаштуваннях браузера або спробуйте інший браузер.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Усі місця визначено приблизно. Увімкніть перемикач вище, щоб побачити їх.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Фото з телефона зазвичай містять GPS-координати. Вивантажте кілька, і вони з’являться тут на карті в місцях знімання.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Ще немає файлів чи папок із місцем розташування",

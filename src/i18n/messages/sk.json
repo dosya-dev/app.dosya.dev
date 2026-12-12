@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Použiť priečinok",
   "map.action.filterByFolder": "Filtrovať priečinok",
   "map.action.showApproximateLocations": "Zobraziť približné polohy",
+  "map.error.mapCantBeShownHere": "Mapu tu nie je možné zobraziť",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Prehliadaču sa nepodarilo spustiť grafiku (WebGL). Zapnite v nastaveniach prehliadača hardvérovú akceleráciu alebo skúste iný prehliadač.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Všetky polohy sú približné. Zobrazia sa po zapnutí prepínača vyššie.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotografie z telefónu zvyčajne obsahujú súradnice GPS. Nahrajte ich a zobrazia sa tu na mape na mieste, kde boli nasnímané.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Zatiaľ tu nie sú žiadne súbory ani priečinky s polohou",

@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Εφαρμογή φακέλου",
   "map.action.filterByFolder": "Φίλτρο ανά φάκελο",
   "map.action.showApproximateLocations": "Εμφάνιση κατά προσέγγιση τοποθεσιών",
+  "map.error.mapCantBeShownHere": "Ο χάρτης δεν μπορεί να εμφανιστεί εδώ",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Το πρόγραμμα περιήγησής σας δεν μπόρεσε να ξεκινήσει τα γραφικά (WebGL). Ενεργοποιήστε την επιτάχυνση υλικού στις ρυθμίσεις ή δοκιμάστε άλλο πρόγραμμα περιήγησης.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Όλες οι τοποθεσίες είναι κατά προσέγγιση. Ενεργοποιήστε την παραπάνω επιλογή για να τις δείτε.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Οι φωτογραφίες από κινητό συνήθως περιέχουν συντεταγμένες GPS. Μεταφορτώστε μερικές και θα εμφανιστούν εδώ στον χάρτη, στο σημείο όπου τραβήχτηκαν.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Δεν υπάρχουν ακόμη αρχεία ή φάκελοι με τοποθεσία.",

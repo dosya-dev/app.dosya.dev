@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Terapkan folder",
   "map.action.filterByFolder": "Filter menurut folder",
   "map.action.showApproximateLocations": "Tampilkan lokasi perkiraan",
+  "map.error.mapCantBeShownHere": "Peta tidak dapat ditampilkan di sini",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Browser Anda tidak dapat menjalankan grafis (WebGL). Aktifkan akselerasi perangkat keras di pengaturan browser, atau coba browser lain.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Lokasi semua item hanya perkiraan. Aktifkan sakelar di atas untuk melihatnya.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Foto yang diambil dengan ponsel biasanya menyimpan koordinat GPS. Unggah foto agar muncul di peta ini, tepat di lokasi pengambilannya.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Belum ada file atau folder yang memiliki lokasi.",

@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "ใช้โฟลเดอร์",
   "map.action.filterByFolder": "กรองตามโฟลเดอร์",
   "map.action.showApproximateLocations": "แสดงตำแหน่งโดยประมาณ",
+  "map.error.mapCantBeShownHere": "ไม่สามารถแสดงแผนที่ที่นี่ได้",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "เบราว์เซอร์ของคุณเริ่มระบบกราฟิก (WebGL) ไม่ได้ เปิดการเร่งความเร็วด้วยฮาร์ดแวร์ในการตั้งค่าเบราว์เซอร์ หรือลองใช้เบราว์เซอร์อื่น",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "รายการที่ระบุตำแหน่งทั้งหมดเป็นตำแหน่งโดยประมาณ เปิดสวิตช์ด้านบนเพื่อดูรายการเหล่านี้",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "รูปภาพที่ถ่ายด้วยโทรศัพท์มักมีพิกัด GPS อัปโหลดรูปภาพแล้วรูปภาพจะแสดงที่นี่บนแผนที่ตามตำแหน่งที่ถ่าย",
   "map.empty.noFilesOrFoldersWithALocationYet": "ยังไม่มีไฟล์หรือโฟลเดอร์ที่มีตำแหน่งที่เก็บข้อมูล",

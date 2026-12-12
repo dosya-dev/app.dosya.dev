@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Použít složku",
   "map.action.filterByFolder": "Filtrovat podle složky",
   "map.action.showApproximateLocations": "Zobrazit přibližná umístění",
+  "map.error.mapCantBeShownHere": "Mapu tu nelze zobrazit",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Prohlížeči se nepodařilo spustit grafiku (WebGL). Zapněte v nastavení prohlížeče hardwarovou akceleraci, nebo zkuste jiný prohlížeč.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Všechna umístění jsou přibližná. Zapněte přepínač výše, abyste je zobrazili.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotografie pořízené telefonem obvykle obsahují souřadnice GPS. Nahrajte je a zobrazí se zde na mapě v místě, kde vznikly.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Zatím tu nejsou žádné soubory ani složky s polohou",

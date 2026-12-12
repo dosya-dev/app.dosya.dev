@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Lietot mapi",
   "map.action.filterByFolder": "Filtrēt pēc mapes",
   "map.action.showApproximateLocations": "Rādīt aptuvenās atrašanās vietas",
+  "map.error.mapCantBeShownHere": "Karti šeit nevar parādīt",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Pārlūkam neizdevās palaist grafiku (WebGL). Ieslēdziet aparatūras paātrināšanu pārlūka iestatījumos vai izmēģiniet citu pārlūku.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Visu atrasto vienumu atrašanās vietas ir aptuvenas. Ieslēdziet iepriekš esošo slēdzi, lai tās parādītu.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Ar tālruni uzņemtām fotogrāfijām parasti ir GPS koordinātas. Augšupielādējiet dažas, un tās šeit kartē tiks parādītas uzņemšanas vietā.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Vēl nav failu vai mapju ar atrašanās vietas datiem",

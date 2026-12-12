@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Käytä kansiota",
   "map.action.filterByFolder": "Suodata kansion mukaan",
   "map.action.showApproximateLocations": "Näytä likimääräiset sijainnit",
+  "map.error.mapCantBeShownHere": "Karttaa ei voi näyttää tässä",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Selaimesi ei pystynyt käynnistämään grafiikkaa (WebGL). Ota laitteistokiihdytys käyttöön selaimen asetuksista tai kokeile toista selainta.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Kaikkien kohteiden sijainnit ovat likimääräisiä. Ota yllä oleva valinta käyttöön, niin sijainnit näkyvät.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Puhelimella otetuissa kuvissa on yleensä GPS-koordinaatit. Lähetä kuvia, niin ne näkyvät kartalla siinä paikassa, jossa ne on otettu.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Tiedostoilla tai kansioilla ei vielä ole sijaintia",

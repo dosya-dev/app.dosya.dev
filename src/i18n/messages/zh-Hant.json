@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "套用資料夾",
   "map.action.filterByFolder": "依資料夾篩選",
   "map.action.showApproximateLocations": "顯示大致位置",
+  "map.error.mapCantBeShownHere": "無法在此顯示地圖",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "你的瀏覽器無法啟動圖形功能（WebGL）。請在瀏覽器設定中開啟硬體加速，或改用其他瀏覽器。",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "所有已定位項目都是大致位置。開啟上方切換開關即可查看。",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "手機拍攝的照片通常含有 GPS 座標。上傳照片後，就會在此地圖上顯示拍攝位置。",
   "map.empty.noFilesOrFoldersWithALocationYet": "尚無包含位置資訊的檔案或資料夾",

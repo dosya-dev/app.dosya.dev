@@ -1,15 +1,19 @@
 import { API_BASE } from '@/api/client';
 import { sendAcquisition } from '@/lib/acquisition-context';
 import { syncAnalyticsAttribution } from '@/api/attribution';
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, Suspense, lazy } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, Suspense } from 'react';
+import { lazyChunk } from '@/lib/chunk-reload';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { DashboardSidebar } from './dashboard-sidebar';
 import { DashboardTopbar } from './dashboard-topbar';
 import { DeletionBanner } from '@/components/deletion-banner';
 
-const PasskeyPrompt = lazy(() => import('@/components/passkey-prompt'));
-const HeardFromPrompt = lazy(() => import('@/components/heard-from-prompt'));
+// lazyChunk, not React.lazy: a stale chunk after a deploy resolves the import
+// to undefined while the recovery reload lands, and React.lazy read .default
+// off it and crashed the shell on / (Sentry 167319809).
+const PasskeyPrompt = lazyChunk(() => import('@/components/passkey-prompt'));
+const HeardFromPrompt = lazyChunk(() => import('@/components/heard-from-prompt'));
 import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
 import UploadDock from '@/components/uploads/upload-dock';

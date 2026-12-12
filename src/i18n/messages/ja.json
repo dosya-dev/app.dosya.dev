@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "フォルダーを適用",
   "map.action.filterByFolder": "フォルダーで絞り込み",
   "map.action.showApproximateLocations": "おおよその保存場所を表示",
+  "map.error.mapCantBeShownHere": "ここではマップを表示できません",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "ブラウザでグラフィックス（WebGL）を開始できませんでした。ブラウザの設定でハードウェアアクセラレーションをオンにするか、別のブラウザをお試しください。",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "保存場所はすべておおよその位置です。上の切り替えをオンにすると表示できます。",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "スマートフォンで撮影した写真には通常、GPS座標が含まれています。アップロードすると、撮影場所がこのマップに表示されます。",
   "map.empty.noFilesOrFoldersWithALocationYet": "保存場所のあるファイルやフォルダーはまだありません",

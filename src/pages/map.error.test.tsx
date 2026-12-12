@@ -5,6 +5,10 @@ import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('maplibre-gl', () => {
   class Map {
+    constructor() {
+      // A browser that cannot create a WebGL context: maplibre throws here.
+      if ((globalThis as { __mapThrows?: boolean }).__mapThrows) throw new Error('{"statusMessage":"Could not create a WebGL context"}');
+    }
     on() { return this; }
     once() { return this; }
     addControl() { return this; }
@@ -73,5 +77,24 @@ describe('MapPage: a failed pin load', () => {
     expect(fetchMapPins).toHaveBeenCalledTimes(2);
     expect(container.querySelector('[data-testid="error-state"]')).toBeNull();
     expect(container.textContent).toContain('No geotagged photos yet');
+  });
+});
+
+describe('MapPage: no WebGL', () => {
+  it('explains the map cannot be shown instead of crashing the page', async () => {
+    (globalThis as { __mapThrows?: boolean }).__mapThrows = true;
+    try {
+      fetchMapPins.mockResolvedValue({ ok: true, pins: [], counts: { gps: 0, approximate: 0, pending: 0 } });
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await act(async () => { root!.render(<MemoryRouter><MapPage /></MemoryRouter>); });
+      await flush();
+      expect(container.textContent).toContain("The map can't be shown here");
+      expect(container.textContent).toContain('hardware acceleration');
+      expect(container.textContent).not.toContain('No geotagged photos yet');
+    } finally {
+      (globalThis as { __mapThrows?: boolean }).__mapThrows = false;
+    }
   });
 });

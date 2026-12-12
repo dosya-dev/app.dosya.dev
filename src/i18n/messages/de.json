@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Ordner übernehmen",
   "map.action.filterByFolder": "Nach Ordner filtern",
   "map.action.showApproximateLocations": "Ungefähre Orte anzeigen",
+  "map.error.mapCantBeShownHere": "Die Karte kann hier nicht angezeigt werden",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Dein Browser konnte die Grafik (WebGL) nicht starten. Aktiviere die Hardwarebeschleunigung in den Browsereinstellungen oder versuche es mit einem anderen Browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Alle Ortsangaben sind nur ungefähr. Aktivieren Sie oben den Schalter, um sie anzuzeigen.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotos vom Smartphone enthalten meist GPS-Koordinaten. Laden Sie welche hoch, damit sie hier auf der Karte am Aufnahmeort erscheinen.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Noch keine Dateien oder Ordner mit Ortsangabe",

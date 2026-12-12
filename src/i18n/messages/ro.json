@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Aplicați dosarul",
   "map.action.filterByFolder": "Filtrați după dosar",
   "map.action.showApproximateLocations": "Afișați locațiile aproximative",
+  "map.error.mapCantBeShownHere": "Harta nu poate fi afișată aici",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Browserul nu a putut porni grafica (WebGL). Activează accelerarea hardware din setările browserului sau încearcă alt browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Toate elementele cu locație sunt aproximative. Activați comutatorul de mai sus pentru a le afișa.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotografiile făcute cu telefonul conțin de obicei coordonate GPS. Încărcați câteva și vor apărea aici, pe hartă, în locul unde au fost făcute.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Nu există încă fișiere sau dosare cu locație",

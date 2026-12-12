@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Primijeni mapu",
   "map.action.filterByFolder": "Filtriraj prema mapi",
   "map.action.showApproximateLocations": "Prikaži približne lokacije",
+  "map.error.mapCantBeShownHere": "Karta se ovdje ne može prikazati",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Vaš preglednik nije uspio pokrenuti grafiku (WebGL). Uključite hardversko ubrzanje u postavkama preglednika ili pokušajte s drugim preglednikom.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Sve prikazane lokacije približne su. Uključite prekidač iznad kako biste ih vidjeli.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotografije snimljene telefonom obično sadrže GPS koordinate. Prenesite ih i prikazat će se ovdje na karti, na mjestu snimanja.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Još nema datoteka ni mapa s podacima o lokaciji",

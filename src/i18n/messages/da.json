@@ -2502,6 +2502,8 @@
   "map.action.applyFolder": "Anvend mappe",
   "map.action.filterByFolder": "Filtrér efter mappe",
   "map.action.showApproximateLocations": "Vis omtrentlige placeringer",
+  "map.error.mapCantBeShownHere": "Kortet kan ikke vises her",
+  "map.error.turnOnHardwareAccelerationOrTryAnotherBrowser": "Din browser kunne ikke starte grafikken (WebGL). Slå hardwareacceleration til i browserens indstillinger, eller prøv en anden browser.",
   "map.description.allLocatedItemsAreApproximateEnableTheToggleAbove": "Alle placeringer er omtrentlige. Slå knappen ovenfor til for at se dem.",
   "map.description.photosTakenOnAPhoneUsuallyCarryGpsCoordinatesUploadSome": "Fotos taget med en telefon har som regel GPS-koordinater. Upload nogle, så vises de her på kortet, hvor de blev taget.",
   "map.empty.noFilesOrFoldersWithALocationYet": "Ingen filer eller mapper med en placering endnu",
