@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Ми створюємо їх із тегу альбому у ваших аудіофайлах.",
   "music.description.addSongsToGetStarted": "Додайте пісні, і ми складемо вашу медіатеку за їхніми тегами.",
   "music.action.getStarted": "Почати",
-  "music.description.playAnywhereWeb": "Ваші плейлисти завжди з вами — у застосунку dosya на телефоні та в авто з CarPlay."
+  "music.description.playAnywhereWeb": "Ваші плейлисти завжди з вами — у застосунку dosya на телефоні та в авто з CarPlay.",
+  "files.action.emptyTrash": "Очистити кошик",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "Зі сховища буде видалено {n, plural, one {# об’єкт} few {# об’єкти} many {# об’єктів} other {# об’єкта}}. Цю дію неможливо скасувати.",
+  "files.description.typeNameToConfirm": "Введіть {name} для підтвердження.",
+  "files.error.weCouldntLoadTheTrash": "Не вдалося завантажити кошик"
 }

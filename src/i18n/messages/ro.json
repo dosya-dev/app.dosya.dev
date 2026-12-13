@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Le creăm din eticheta de album din fișierele melodiilor.",
   "music.description.addSongsToGetStarted": "Adăugați melodii și vă construim biblioteca pe baza etichetelor lor.",
   "music.action.getStarted": "Începeți",
-  "music.description.playAnywhereWeb": "Listele dvs. de redare vă însoțesc în aplicația dosya de pe telefon și în mașină cu CarPlay."
+  "music.description.playAnywhereWeb": "Listele dvs. de redare vă însoțesc în aplicația dosya de pe telefon și în mașină cu CarPlay.",
+  "files.action.emptyTrash": "Goliți coșul",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# element} few {# elemente} other {# de elemente}} vor fi șterse din spațiul de stocare. Nu se poate anula.",
+  "files.description.typeNameToConfirm": "Tastați {name} pentru a confirma.",
+  "files.error.weCouldntLoadTheTrash": "Coșul de gunoi nu s-a încărcat"
 }

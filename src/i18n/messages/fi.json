@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Kokoamme nämä albumit kappaletiedostojen albumitunnisteista.",
   "music.description.addSongsToGetStarted": "Lisää kappaleita, niin kokoamme kirjastosi niiden tunnisteista.",
   "music.action.getStarted": "Aloita",
-  "music.description.playAnywhereWeb": "Soittolistasi kulkevat mukana dosya-puhelinsovelluksessa ja autossa CarPlayn kautta."
+  "music.description.playAnywhereWeb": "Soittolistasi kulkevat mukana dosya-puhelinsovelluksessa ja autossa CarPlayn kautta.",
+  "files.action.emptyTrash": "Tyhjennä roskakori",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# kohde} other {# kohdetta}} poistetaan tallennustilasta. Tätä ei voi kumota.",
+  "files.description.typeNameToConfirm": "Vahvista kirjoittamalla {name}.",
+  "files.error.weCouldntLoadTheTrash": "Roskakoria ei voitu ladata"
 }

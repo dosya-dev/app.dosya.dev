@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "ننشئ هذه الألبومات من وسم الألبوم في ملفات أغانيك.",
   "music.description.addSongsToGetStarted": "أضف أغاني وسنبني مكتبتك من وسومها.",
   "music.action.getStarted": "ابدأ",
-  "music.description.playAnywhereWeb": "تتبعك قوائم التشغيل إلى تطبيق dosya على الهاتف، وإلى السيارة عبر CarPlay."
+  "music.description.playAnywhereWeb": "تتبعك قوائم التشغيل إلى تطبيق dosya على الهاتف، وإلى السيارة عبر CarPlay.",
+  "files.action.emptyTrash": "إفراغ سلة المهملات",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, zero {لا توجد عناصر ستُزال من مساحة التخزين. لا يمكن التراجع عن ذلك.} one {سيُزال عنصر واحد من مساحة التخزين. لا يمكن التراجع عن ذلك.} two {سيُزال عنصران من مساحة التخزين. لا يمكن التراجع عن ذلك.} few {ستُزال # عناصر من مساحة التخزين. لا يمكن التراجع عن ذلك.} many {سيُزال # عنصرًا من مساحة التخزين. لا يمكن التراجع عن ذلك.} other {سيُزال # عنصر من مساحة التخزين. لا يمكن التراجع عن ذلك.}}",
+  "files.description.typeNameToConfirm": "اكتب {name} للتأكيد.",
+  "files.error.weCouldntLoadTheTrash": "تعذر تحميل سلة المهملات"
 }

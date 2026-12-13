@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Wir erstellen diese Alben aus dem Album-Tag Ihrer Song-Dateien.",
   "music.description.addSongsToGetStarted": "Fügen Sie Songs hinzu, und wir bauen Ihre Mediathek aus ihren Tags auf.",
   "music.action.getStarted": "Los geht’s",
-  "music.description.playAnywhereWeb": "Ihre Playlists begleiten Sie in die dosya-App auf dem Handy und mit CarPlay ins Auto."
+  "music.description.playAnywhereWeb": "Ihre Playlists begleiten Sie in die dosya-App auf dem Handy und mit CarPlay ins Auto.",
+  "files.action.emptyTrash": "Papierkorb leeren",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# Element wird} other {# Elemente werden}} aus dem Speicher entfernt. Das lässt sich nicht rückgängig machen.",
+  "files.description.typeNameToConfirm": "Geben Sie zur Bestätigung {name} ein.",
+  "files.error.weCouldntLoadTheTrash": "Der Papierkorb ließ sich nicht laden"
 }

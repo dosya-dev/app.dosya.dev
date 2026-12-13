@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Vi skapar albumen utifrån albumtaggen i dina låtfiler.",
   "music.description.addSongsToGetStarted": "Lägg till låtar så bygger vi ditt bibliotek utifrån deras taggar.",
   "music.action.getStarted": "Kom igång",
-  "music.description.playAnywhereWeb": "Dina spellistor följer med till dosya-appen i telefonen och ut i bilen med CarPlay."
+  "music.description.playAnywhereWeb": "Dina spellistor följer med till dosya-appen i telefonen och ut i bilen med CarPlay.",
+  "files.action.emptyTrash": "Töm papperskorgen",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# objekt} other {# objekt}} tas bort från lagringsutrymmet. Det går inte att ångra.",
+  "files.description.typeNameToConfirm": "Skriv {name} för att bekräfta.",
+  "files.error.weCouldntLoadTheTrash": "Papperskorgen kunde inte läsas in"
 }

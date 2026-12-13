@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Tworzymy je z tagu albumu w twoich plikach audio.",
   "music.description.addSongsToGetStarted": "Dodaj utwory, a z ich tagów zbudujemy twoją bibliotekę.",
   "music.action.getStarted": "Zacznij",
-  "music.description.playAnywhereWeb": "Twoje playlisty są z tobą w aplikacji dosya na telefonie i w samochodzie z CarPlay."
+  "music.description.playAnywhereWeb": "Twoje playlisty są z tobą w aplikacji dosya na telefonie i w samochodzie z CarPlay.",
+  "files.action.emptyTrash": "Wyczyść kosz",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# element zostanie usunięty} few {# elementy zostaną usunięte} many {# elementów zostanie usuniętych} other {# elementu zostanie usunięte}} z miejsca na dane. Nie można tego cofnąć.",
+  "files.description.typeNameToConfirm": "Wpisz {name}, aby potwierdzić.",
+  "files.error.weCouldntLoadTheTrash": "Nie udało się wczytać kosza"
 }

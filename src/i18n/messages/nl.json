@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "We maken deze albums op basis van de albumtag in je muziekbestanden.",
   "music.description.addSongsToGetStarted": "Voeg nummers toe en we bouwen je bibliotheek op uit hun tags.",
   "music.action.getStarted": "Aan de slag",
-  "music.description.playAnywhereWeb": "Je afspeellijsten gaan mee naar de dosya-app op je telefoon en met CarPlay de auto in."
+  "music.description.playAnywhereWeb": "Je afspeellijsten gaan mee naar de dosya-app op je telefoon en met CarPlay de auto in.",
+  "files.action.emptyTrash": "Prullenbak legen",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# item wordt} other {# items worden}} uit de opslag verwijderd. Dit is niet terug te draaien.",
+  "files.description.typeNameToConfirm": "Typ {name} om te bevestigen.",
+  "files.error.weCouldntLoadTheTrash": "Kan de prullenbak niet laden"
 }

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Criamos estes álbuns com base na tag de álbum das suas músicas.",
   "music.description.addSongsToGetStarted": "Adicione músicas e montamos sua biblioteca a partir das tags delas.",
   "music.action.getStarted": "Começar",
-  "music.description.playAnywhereWeb": "Suas playlists vão com você para o app dosya no celular e para o carro com CarPlay."
+  "music.description.playAnywhereWeb": "Suas playlists vão com você para o app dosya no celular e para o carro com CarPlay.",
+  "files.action.emptyTrash": "Limpar lixo",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# item será removido} other {# itens serão removidos}} do armazenamento. Isso não pode ser desfeito.",
+  "files.description.typeNameToConfirm": "Digite {name} para confirmar.",
+  "files.error.weCouldntLoadTheTrash": "Não foi possível carregar a lixeira"
 }

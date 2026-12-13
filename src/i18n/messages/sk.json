@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Vytvárame ich zo značky albumu vo vašich zvukových súboroch.",
   "music.description.addSongsToGetStarted": "Pridajte skladby a my z ich značiek zostavíme vašu knižnicu.",
   "music.action.getStarted": "Začať",
-  "music.description.playAnywhereWeb": "Vaše zoznamy skladieb vás sprevádzajú v aplikácii dosya v telefóne aj v aute s CarPlay."
+  "music.description.playAnywhereWeb": "Vaše zoznamy skladieb vás sprevádzajú v aplikácii dosya v telefóne aj v aute s CarPlay.",
+  "files.action.emptyTrash": "Vyprázdniť kôš",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {Z úložiska sa odstráni # položka.} few {Z úložiska sa odstránia # položky.} other {Z úložiska sa odstráni # položiek.}} Nedá sa vrátiť.",
+  "files.description.typeNameToConfirm": "Zadajte {name} na potvrdenie.",
+  "files.error.weCouldntLoadTheTrash": "Kôš sa nepodarilo načítať"
 }

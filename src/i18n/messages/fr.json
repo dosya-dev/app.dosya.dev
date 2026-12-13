@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Ces albums sont créés à partir du tag album de vos morceaux.",
   "music.description.addSongsToGetStarted": "Ajoutez des morceaux et nous bâtirons votre bibliothèque d’après leurs tags.",
   "music.action.getStarted": "Commencer",
-  "music.description.playAnywhereWeb": "Vos playlists vous suivent dans l’app dosya sur téléphone et en voiture avec CarPlay."
+  "music.description.playAnywhereWeb": "Vos playlists vous suivent dans l’app dosya sur téléphone et en voiture avec CarPlay.",
+  "files.action.emptyTrash": "Vider la corbeille",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# élément sera supprimé de l’espace de stockage. Cette action est irréversible.} other {# éléments seront supprimés de l’espace de stockage. Cette action est irréversible.}}",
+  "files.description.typeNameToConfirm": "Saisissez {name} pour confirmer.",
+  "files.error.weCouldntLoadTheTrash": "Impossible de charger la corbeille"
 }

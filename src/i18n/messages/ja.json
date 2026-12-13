@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "曲ファイルのアルバムタグから自動で作成されます。",
   "music.description.addSongsToGetStarted": "曲を追加すると、タグからライブラリを作成します。",
   "music.action.getStarted": "始める",
-  "music.description.playAnywhereWeb": "プレイリストはdosyaのスマートフォンアプリでも、CarPlayで車の中でも使えます。"
+  "music.description.playAnywhereWeb": "プレイリストはdosyaのスマートフォンアプリでも、CarPlayで車の中でも使えます。",
+  "files.action.emptyTrash": "ゴミ箱を空にする",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {#件の項目}}がストレージから削除されます。元に戻せません。",
+  "files.description.typeNameToConfirm": "確認のため「{name}」と入力してください。",
+  "files.error.weCouldntLoadTheTrash": "ゴミ箱を読み込めませんでした"
 }

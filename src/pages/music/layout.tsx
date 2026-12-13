@@ -79,7 +79,7 @@ export default function MusicLayout() {
   } else {
     body = (
       <div className="flex flex-col min-h-full">
-        <nav data-music-tabs aria-label={t('music.label.music')} className="flex items-center gap-1 border-b px-4 sm:px-6 overflow-x-auto shrink-0">
+        <nav data-music-tabs aria-label={t('music.label.music')} className="flex items-center gap-1 border-b px-4 sm:px-6 overflow-x-auto overflow-y-hidden shrink-0">
           {MUSIC_TABS.map((tab) => (
             <NavLink
               key={tab.to}

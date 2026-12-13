@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Създаваме ги от тага за албум във вашите аудиофайлове.",
   "music.description.addSongsToGetStarted": "Добавете песни и ние ще изградим библиотеката ви от таговете им.",
   "music.action.getStarted": "Първи стъпки",
-  "music.description.playAnywhereWeb": "Плейлистите ви ви следват в телефонното приложение dosya и в колата с CarPlay."
+  "music.description.playAnywhereWeb": "Плейлистите ви ви следват в телефонното приложение dosya и в колата с CarPlay.",
+  "files.action.emptyTrash": "Изчисти кошчето",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# елемент} other {# елемента}} ще бъдат премахнати от хранилището. Това не може да се отмени.",
+  "files.description.typeNameToConfirm": "Въведете {name}, за да потвърдите.",
+  "files.error.weCouldntLoadTheTrash": "Не успяхме да заредим кошчето"
 }

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Правимо их из ознаке албума у вашим аудио-датотекама.",
   "music.description.addSongsToGetStarted": "Додајте песме и од њихових ознака сложићемо вашу библиотеку.",
   "music.action.getStarted": "Почните",
-  "music.description.playAnywhereWeb": "Ваше листе песама прате вас у апликацију dosya на телефону и у аутомобил уз CarPlay."
+  "music.description.playAnywhereWeb": "Ваше листе песама прате вас у апликацију dosya на телефону и у аутомобил уз CarPlay.",
+  "files.action.emptyTrash": "Испразни отпад",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# ставка ће бити уклоњена из складишта.} few {# ставке ће бити уклоњене из складишта.} other {# ставки ће бити уклоњено из складишта.}} Ово није могуће опозвати.",
+  "files.description.typeNameToConfirm": "Унесите {name} за потврду.",
+  "files.error.weCouldntLoadTheTrash": "Учитавање отпада није успело"
 }

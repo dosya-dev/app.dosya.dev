@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Ezeket a dalfájljaid albumcímkéjéből állítjuk össze.",
   "music.description.addSongsToGetStarted": "Adj hozzá dalokat, és a címkéik alapján felépítjük a könyvtáradat.",
   "music.action.getStarted": "Kezdés",
-  "music.description.playAnywhereWeb": "A lejátszási listáid veled tartanak a dosya telefonos appban és az autóban CarPlayjel."
+  "music.description.playAnywhereWeb": "A lejátszási listáid veled tartanak a dosya telefonos appban és az autóban CarPlayjel.",
+  "files.action.emptyTrash": "Lomtár ürítése",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# elem} other {# elem}} törlődik a tárhelyről. Ez nem vonható vissza.",
+  "files.description.typeNameToConfirm": "A megerősítéshez írd be: {name}.",
+  "files.error.weCouldntLoadTheTrash": "Nem sikerült betölteni a lomtárat"
 }

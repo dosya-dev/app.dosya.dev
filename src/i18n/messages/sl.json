@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Ustvarimo jih iz oznake albuma v vaših zvočnih datotekah.",
   "music.description.addSongsToGetStarted": "Dodajte skladbe in iz njihovih oznak bomo sestavili vašo knjižnico.",
   "music.action.getStarted": "Začnite",
-  "music.description.playAnywhereWeb": "Vaši seznami predvajanja vas spremljajo v aplikaciji dosya na telefonu in v avtomobilu s CarPlay."
+  "music.description.playAnywhereWeb": "Vaši seznami predvajanja vas spremljajo v aplikaciji dosya na telefonu in v avtomobilu s CarPlay.",
+  "files.action.emptyTrash": "Izprazni koš",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# element} two {# elementa} few {# elementi} other {# elementov}} bo odstranjenih iz shrambe. Tega ni mogoče razveljaviti.",
+  "files.description.typeNameToConfirm": "Za potrditev vnesite {name}.",
+  "files.error.weCouldntLoadTheTrash": "Koša ni bilo mogoče naložiti"
 }

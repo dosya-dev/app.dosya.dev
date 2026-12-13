@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Šos albumus veidojam no albuma birkas jūsu dziesmu failos.",
   "music.description.addSongsToGetStarted": "Pievienojiet dziesmas, un mēs pēc to birkām izveidosim jūsu bibliotēku.",
   "music.action.getStarted": "Sākt",
-  "music.description.playAnywhereWeb": "Jūsu atskaņošanas saraksti ir līdzi dosya tālruņa lietotnē un automašīnā ar CarPlay."
+  "music.description.playAnywhereWeb": "Jūsu atskaņošanas saraksti ir līdzi dosya tālruņa lietotnē un automašīnā ar CarPlay.",
+  "files.action.emptyTrash": "Tukšot atkritni",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, zero {# vienumu} one {# vienums} other {# vienumi}} tiks noņemti no krātuves. Šo darbību nevar atsaukt.",
+  "files.description.typeNameToConfirm": "Lai apstiprinātu, ierakstiet {name}.",
+  "files.error.weCouldntLoadTheTrash": "Neizdevās ielādēt atkritni"
 }

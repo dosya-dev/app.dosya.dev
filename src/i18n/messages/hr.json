@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Stvaramo ih iz oznake albuma u vašim audiodatotekama.",
   "music.description.addSongsToGetStarted": "Dodajte pjesme i iz njihovih oznaka složit ćemo vašu zbirku.",
   "music.action.getStarted": "Započnite",
-  "music.description.playAnywhereWeb": "Vaši popisi pjesama prate vas u aplikaciju dosya na telefonu i u automobil s CarPlayem."
+  "music.description.playAnywhereWeb": "Vaši popisi pjesama prate vas u aplikaciju dosya na telefonu i u automobil s CarPlayem.",
+  "files.action.emptyTrash": "Isprazni otpad",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# stavka} few {# stavke} other {# stavki}} bit će uklonjeno iz pohrane. Ovo se ne može poništiti.",
+  "files.description.typeNameToConfirm": "Upišite {name} za potvrdu.",
+  "files.error.weCouldntLoadTheTrash": "Učitavanje otpada nije uspjelo"
 }

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Bunları şarkı dosyalarınızdaki albüm etiketinden oluşturuyoruz.",
   "music.description.addSongsToGetStarted": "Şarkı ekleyin, kitaplığınızı etiketlerinden biz oluşturalım.",
   "music.action.getStarted": "Başlayın",
-  "music.description.playAnywhereWeb": "Çalma listeleriniz telefondaki dosya uygulamasında ve CarPlay ile arabada da yanınızda."
+  "music.description.playAnywhereWeb": "Çalma listeleriniz telefondaki dosya uygulamasında ve CarPlay ile arabada da yanınızda.",
+  "files.action.emptyTrash": "Kutuyu boşalt",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# öğe}} depolama alanından silinecek. Bu işlem geri alınamaz.",
+  "files.description.typeNameToConfirm": "Onaylamak için çalışma alanının adını yazın: {name}.",
+  "files.error.weCouldntLoadTheTrash": "Çöp kutusu yüklenemedi"
 }

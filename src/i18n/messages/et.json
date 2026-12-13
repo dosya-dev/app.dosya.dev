@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Koostame need albumid sinu lugude failides olevate albumiandmete põhjal.",
   "music.description.addSongsToGetStarted": "Lisa lugusid ja me koostame nende siltide põhjal sinu kogu.",
   "music.action.getStarted": "Alusta",
-  "music.description.playAnywhereWeb": "Sinu esitusloendid on kaasas dosya telefonirakenduses ja autos CarPlay abil."
+  "music.description.playAnywhereWeb": "Sinu esitusloendid on kaasas dosya telefonirakenduses ja autos CarPlay abil.",
+  "files.action.emptyTrash": "Tühjenda prügikast",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# üksus eemaldatakse} other {# üksust eemaldatakse}} salvestusruumist. Seda ei saa tagasi võtta.",
+  "files.description.typeNameToConfirm": "Kinnitamiseks sisesta {name}.",
+  "files.error.weCouldntLoadTheTrash": "Prügikasti ei õnnestunud laadida"
 }

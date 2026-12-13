@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Kami membuatnya dari tag album di file lagu Anda.",
   "music.description.addSongsToGetStarted": "Tambahkan lagu dan kami akan menyusun koleksi Anda dari tag-nya.",
   "music.action.getStarted": "Mulai",
-  "music.description.playAnywhereWeb": "Playlist Anda ikut ke aplikasi dosya di ponsel, dan ke mobil lewat CarPlay."
+  "music.description.playAnywhereWeb": "Playlist Anda ikut ke aplikasi dosya di ponsel, dan ke mobil lewat CarPlay.",
+  "files.action.emptyTrash": "Kosongkan sampah",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# item}} akan dihapus dari penyimpanan. Tidak dapat dibatalkan.",
+  "files.description.typeNameToConfirm": "Ketik {name} untuk mengonfirmasi.",
+  "files.error.weCouldntLoadTheTrash": "Isi sampah tidak dapat dimuat"
 }

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Juos sudarome pagal albumo lauką jūsų dainų failų duomenyse.",
   "music.description.addSongsToGetStarted": "Pridėkite dainų ir pagal jų žymes sudarysime jūsų biblioteką.",
   "music.action.getStarted": "Pradėti",
-  "music.description.playAnywhereWeb": "Jūsų grojaraščiai keliauja kartu į dosya programėlę telefone ir į automobilį su CarPlay."
+  "music.description.playAnywhereWeb": "Jūsų grojaraščiai keliauja kartu į dosya programėlę telefone ir į automobilį su CarPlay.",
+  "files.action.emptyTrash": "Ištuštinti",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "Iš saugyklos bus pašalinta {n, plural, one {# elementas} few {# elementai} other {# elementų}}. Veiksmo atšaukti negalima.",
+  "files.description.typeNameToConfirm": "Patvirtinkite įvesdami: {name}.",
+  "files.error.weCouldntLoadTheTrash": "Nepavyko įkelti šiukšlinės"
 }

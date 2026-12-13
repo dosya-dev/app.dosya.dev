@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "我们会根据歌曲文件中的标签信息自动生成这些内容。",
   "music.description.addSongsToGetStarted": "添加歌曲后，我们会根据标签为你建立曲库。",
   "music.action.getStarted": "开始使用",
-  "music.description.playAnywhereWeb": "你的播放列表可以在 dosya 手机应用中播放，也可以通过 CarPlay 在车里播放。"
+  "music.description.playAnywhereWeb": "你的播放列表可以在 dosya 手机应用中播放，也可以通过 CarPlay 在车里播放。",
+  "files.action.emptyTrash": "清空回收站",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# 个项目}} 将从存储空间中移除。此操作无法撤销。",
+  "files.description.typeNameToConfirm": "输入 {name} 进行确认。",
+  "files.error.weCouldntLoadTheTrash": "无法加载回收站"
 }

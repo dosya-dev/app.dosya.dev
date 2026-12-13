@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Chúng tôi tạo các album này từ thẻ album trong tệp nhạc của bạn.",
   "music.description.addSongsToGetStarted": "Thêm bài hát và chúng tôi sẽ tạo thư viện của bạn từ thẻ của chúng.",
   "music.action.getStarted": "Bắt đầu",
-  "music.description.playAnywhereWeb": "Danh sách phát theo bạn sang ứng dụng dosya trên điện thoại và lên ô tô với CarPlay."
+  "music.description.playAnywhereWeb": "Danh sách phát theo bạn sang ứng dụng dosya trên điện thoại và lên ô tô với CarPlay.",
+  "files.action.emptyTrash": "Dọn thùng rác",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# mục}} sẽ bị xóa khỏi bộ nhớ. Không thể hoàn tác.",
+  "files.description.typeNameToConfirm": "Nhập {name} để xác nhận.",
+  "files.error.weCouldntLoadTheTrash": "Không tải được thùng rác"
 }

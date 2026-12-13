@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Creamos estos álbumes a partir de la etiqueta de álbum de tus canciones.",
   "music.description.addSongsToGetStarted": "Añade canciones y crearemos tu biblioteca a partir de sus etiquetas.",
   "music.action.getStarted": "Empezar",
-  "music.description.playAnywhereWeb": "Tus listas te acompañan en la app de dosya para el móvil y en el coche con CarPlay."
+  "music.description.playAnywhereWeb": "Tus listas te acompañan en la app de dosya para el móvil y en el coche con CarPlay.",
+  "files.action.emptyTrash": "Vaciar papelera",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {Se eliminará # elemento del almacenamiento} other {Se eliminarán # elementos del almacenamiento}}. No se puede deshacer.",
+  "files.description.typeNameToConfirm": "Escribe «{name}» para confirmar.",
+  "files.error.weCouldntLoadTheTrash": "No se pudo cargar la papelera"
 }

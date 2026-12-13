@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "我們會根據歌曲檔案中的標籤資訊自動建立這些內容。",
   "music.description.addSongsToGetStarted": "加入歌曲後，我們會依標籤為您建立音樂庫。",
   "music.action.getStarted": "開始使用",
-  "music.description.playAnywhereWeb": "您的播放清單可以在 dosya 手機 App 中播放，也可以透過 CarPlay 在車上播放。"
+  "music.description.playAnywhereWeb": "您的播放清單可以在 dosya 手機 App 中播放，也可以透過 CarPlay 在車上播放。",
+  "files.action.emptyTrash": "清空垃圾桶",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# 個項目將從儲存空間移除。此操作無法復原。}}",
+  "files.description.typeNameToConfirm": "輸入 {name} 以確認。",
+  "files.error.weCouldntLoadTheTrash": "無法載入垃圾桶"
 }

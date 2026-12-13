@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Мы собираем их по тегу альбома в файлах ваших песен.",
   "music.description.addSongsToGetStarted": "Добавьте песни, и мы соберём вашу медиатеку по их тегам.",
   "music.action.getStarted": "Начать",
-  "music.description.playAnywhereWeb": "Ваши плейлисты всегда с вами — в приложении dosya на телефоне и в машине с CarPlay."
+  "music.description.playAnywhereWeb": "Ваши плейлисты всегда с вами — в приложении dosya на телефоне и в машине с CarPlay.",
+  "files.action.emptyTrash": "Очистить корзину",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# элемент будет удалён из хранилища.} few {# элемента будут удалены из хранилища.} many {# элементов будут удалены из хранилища.} other {# элемента будут удалены из хранилища.}} Это действие нельзя отменить.",
+  "files.description.typeNameToConfirm": "Для подтверждения введите: {name}.",
+  "files.error.weCouldntLoadTheTrash": "Не удалось загрузить корзину"
 }

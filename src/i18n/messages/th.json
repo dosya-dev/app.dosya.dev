@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "เราสร้างอัลบั้มเหล่านี้จากแท็กอัลบั้มในไฟล์เพลงของคุณ",
   "music.description.addSongsToGetStarted": "เพิ่มเพลง แล้วเราจะสร้างคลังเพลงของคุณจากแท็ก",
   "music.action.getStarted": "เริ่มต้นใช้งาน",
-  "music.description.playAnywhereWeb": "เพลย์ลิสต์ของคุณตามไปที่แอป dosya บนโทรศัพท์ และในรถผ่าน CarPlay"
+  "music.description.playAnywhereWeb": "เพลย์ลิสต์ของคุณตามไปที่แอป dosya บนโทรศัพท์ และในรถผ่าน CarPlay",
+  "files.action.emptyTrash": "ล้างถังขยะ",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, other {# รายการ}} จะถูกนำออกจากพื้นที่เก็บข้อมูล การดำเนินการนี้ย้อนกลับไม่ได้",
+  "files.description.typeNameToConfirm": "พิมพ์ {name} เพื่อยืนยัน",
+  "files.error.weCouldntLoadTheTrash": "โหลดถังขยะไม่สำเร็จ"
 }

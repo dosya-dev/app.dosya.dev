@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Creiamo questi album dal tag album dei tuoi brani.",
   "music.description.addSongsToGetStarted": "Aggiungi dei brani e creeremo la tua libreria dai loro tag.",
   "music.action.getStarted": "Inizia",
-  "music.description.playAnywhereWeb": "Le tue playlist ti seguono nell’app dosya sul telefono e in auto con CarPlay."
+  "music.description.playAnywhereWeb": "Le tue playlist ti seguono nell’app dosya sul telefono e in auto con CarPlay.",
+  "files.action.emptyTrash": "Svuota cestino",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# elemento verrà rimosso} other {# elementi verranno rimossi}} dallo spazio di archiviazione. L’operazione è irreversibile.",
+  "files.description.typeNameToConfirm": "Digita {name} per confermare.",
+  "files.error.weCouldntLoadTheTrash": "Impossibile caricare il cestino"
 }

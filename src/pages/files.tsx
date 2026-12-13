@@ -24,6 +24,8 @@ import {
 import { usePermissions } from '@/hooks/use-permissions';
 import { runBulk, chunkSelection, BULK_CONCURRENCY } from '@/lib/bulk-run';
 import { BulkProgressDialog, type BulkDeleteProgress } from '@/components/bulk-progress-dialog';
+import { EmptyTrashDialog, type EmptyTrashState } from '@/components/empty-trash-dialog';
+import { collectTrash, trashPagePath, type TrashContents } from '@/lib/empty-trash';
 import type { FileItem, FolderItem } from '@/lib/file-types';
 import { filesQueryKey, filesRequestPath, FILES_QUERY_ROOT, type FilesView } from '@/lib/files-request';
 import { useWorkspace } from '@/stores/workspace';
@@ -395,6 +397,12 @@ export default function FilesPage() {
   // The runner polls this between requests - a ref, so an in-flight run sees
   // the click without re-rendering its way into a stale closure.
   const bulkCancelRef = useRef(false);
+  // "Empty trash": null while closed, else where its confirm dialog stands.
+  const [emptyTrash, setEmptyTrash] = useState<EmptyTrashState | null>(null);
+  // Bumped on every open and close, so a count still paging when the dialog
+  // is dismissed (or reopened) cannot write its answer into the next one.
+  const emptyTrashRun = useRef(0);
+  const workspaceName = useSession((s) => s.workspaces?.find((w) => w.id === wsId)?.name ?? '');
   /** File/folder ids with a restore request in flight - guards row-level
    * Restore (context menu / dropdown) against the same double-click race,
    * which has previously double-credited storage at the API layer. */
@@ -1379,13 +1387,15 @@ export default function FilesPage() {
     else toast.success(t('common.feedback.restored'), t('files.feedback.okPluralOneItemOtherItemsRestored', { ok }));
   };
 
-  const runBulkPermanentDelete = async () => {
+  // `explicit` is Empty trash handing over the whole trash, counted across
+  // every page; without it the run takes the selection, as the bulk bar does.
+  const runBulkPermanentDelete = async (explicit?: TrashContents) => {
     setBulkDeleteConfirm(null);
     setBulkBusy(true);
     bulkCancelRef.current = false;
     setBulkCancelRequested(false);
-    const fileIds = Array.from(selected);
-    const folderIds = Array.from(selectedFolders);
+    const fileIds = explicit ? explicit.fileIds : Array.from(selected);
+    const folderIds = explicit ? explicit.folderIds : Array.from(selectedFolders);
     const total = fileIds.length + folderIds.length;
     let done = 0;
     setBulkProgress({ done, total, permanent: true });
@@ -1468,6 +1478,29 @@ export default function FilesPage() {
     }
   };
 
+  // Empty trash. Opening the dialog starts the count; the confirm button only
+  // comes alive once it lands and the workspace name has been typed.
+  const openEmptyTrash = async () => {
+    const run = ++emptyTrashRun.current;
+    setEmptyTrash({ phase: 'counting' });
+    // The name is what gets typed; without it the dialog could never be confirmed.
+    if (!workspaceName) void useSession.getState().fetchWorkspaces().catch(() => {});
+    try {
+      const contents = await collectTrash(
+        (page) => fetchFilesListing(trashPagePath(wsId, page)),
+        { file: canDeleteFile, folder: canDeleteFolder },
+        { shouldStop: () => emptyTrashRun.current !== run },
+      );
+      if (emptyTrashRun.current === run) setEmptyTrash({ phase: 'ready', contents });
+    } catch (err) {
+      if (emptyTrashRun.current === run) setEmptyTrash({ phase: 'error', message: apiErrorMessage(err, t('files.error.weCouldntLoadTheTrash')) });
+    }
+  };
+  const closeEmptyTrash = () => { emptyTrashRun.current++; setEmptyTrash(null); };
+  const confirmEmptyTrash = (contents: TrashContents) => {
+    closeEmptyTrash();
+    void runBulkPermanentDelete(contents);
+  };
 
   // ── Drag and drop ─────────────────────────────────────────
 
@@ -2087,8 +2120,22 @@ export default function FilesPage() {
           permanent delete reclaims it. Static text, not a dismissible
           banner. */}
       {isDeletedView && (
-        <div className="px-5 py-2 border-b shrink-0 text-xs text-muted-foreground bg-muted/30">
-          {t('files.description.itemsInTheTrashStillCountAgainstYourStorage')}
+        <div className="flex items-center gap-3 px-5 py-2 border-b shrink-0 text-xs text-muted-foreground bg-muted/30">
+          <span className="min-w-0 flex-1">{t('files.description.itemsInTheTrashStillCountAgainstYourStorage')}</span>
+          {/* The whole trash, so only offered at its root - inside a trashed
+              folder it would read as "empty this folder" - and only to a role
+              that may delete anyone's files. A member limited to their own
+              would empty part of it; they keep select + Delete permanently. */}
+          {!currentFolderId && can('delete_any_file') && (files.length > 0 || folders.length > 0) && (
+            <Button
+              variant="outline" size="sm"
+              className="h-7 shrink-0 text-xs text-destructive border-destructive/30"
+              disabled={bulkBusy}
+              onClick={() => void openEmptyTrash()}
+            >
+              <Trash2 className="size-3 me-1" /> {t('files.action.emptyTrash')}
+            </Button>
+          )}
         </div>
       )}
 
@@ -2539,7 +2586,7 @@ export default function FilesPage() {
             <Button variant="outline" onClick={() => setBulkDeleteConfirm(null)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
-              onClick={bulkDeleteConfirm?.permanent ? runBulkPermanentDelete : runBulkDelete}
+              onClick={bulkDeleteConfirm?.permanent ? () => runBulkPermanentDelete() : runBulkDelete}
             >
               {bulkDeleteConfirm?.permanent ? t('files.action.deletePermanently') : t('common.delete')}
             </Button>
@@ -2548,6 +2595,14 @@ export default function FilesPage() {
       </Dialog>
 
       {/* Blocking progress while a bulk delete runs; cancel only on the permanent path */}
+      <EmptyTrashDialog
+        state={emptyTrash}
+        workspaceName={workspaceName}
+        onClose={closeEmptyTrash}
+        onRetry={() => void openEmptyTrash()}
+        onConfirm={confirmEmptyTrash}
+      />
+
       <BulkProgressDialog
         progress={bulkProgress}
         cancelRequested={bulkCancelRequested}

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Τα δημιουργούμε από το tag άλμπουμ στα αρχεία των τραγουδιών σας.",
   "music.description.addSongsToGetStarted": "Προσθέστε τραγούδια και θα φτιάξουμε τη βιβλιοθήκη σας από τα tags τους.",
   "music.action.getStarted": "Ξεκινήστε",
-  "music.description.playAnywhereWeb": "Οι playlist σας σάς ακολουθούν στην εφαρμογή dosya στο κινητό και στο αυτοκίνητο με CarPlay."
+  "music.description.playAnywhereWeb": "Οι playlist σας σάς ακολουθούν στην εφαρμογή dosya στο κινητό και στο αυτοκίνητο με CarPlay.",
+  "files.action.emptyTrash": "Άδειασμα κάδου",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# στοιχείο θα αφαιρεθεί} other {# στοιχεία θα αφαιρεθούν}} από τον αποθηκευτικό χώρο. Αυτό δεν αναιρείται.",
+  "files.description.typeNameToConfirm": "Πληκτρολογήστε {name} για επιβεβαίωση.",
+  "files.error.weCouldntLoadTheTrash": "Δεν φορτώθηκε ο κάδος απορριμμάτων"
 }

@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Criamos estes álbuns a partir da etiqueta de álbum das suas músicas.",
   "music.description.addSongsToGetStarted": "Adicione músicas e criamos a sua biblioteca a partir das etiquetas delas.",
   "music.action.getStarted": "Começar",
-  "music.description.playAnywhereWeb": "As suas listas de reprodução acompanham-no na app dosya do telemóvel e no carro com CarPlay."
+  "music.description.playAnywhereWeb": "As suas listas de reprodução acompanham-no na app dosya do telemóvel e no carro com CarPlay.",
+  "files.action.emptyTrash": "Esvaziar lixo",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# item será removido do armazenamento. Esta ação é irreversível.} other {# itens serão removidos do armazenamento. Esta ação é irreversível.}}",
+  "files.description.typeNameToConfirm": "Escreva {name} para confirmar.",
+  "files.error.weCouldntLoadTheTrash": "Não foi possível carregar o lixo"
 }

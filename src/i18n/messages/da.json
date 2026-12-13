@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "Vi laver disse albums ud fra albumtagget i dine sangfiler.",
   "music.description.addSongsToGetStarted": "Tilføj sange, så bygger vi dit bibliotek ud fra deres tags.",
   "music.action.getStarted": "Kom i gang",
-  "music.description.playAnywhereWeb": "Dine playlister følger med til dosya-appen på telefonen og ud i bilen med CarPlay."
+  "music.description.playAnywhereWeb": "Dine playlister følger med til dosya-appen på telefonen og ud i bilen med CarPlay.",
+  "files.action.emptyTrash": "Tøm papirkurv",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# element} other {# elementer}} fjernes fra lagerpladsen. Det kan ikke fortrydes.",
+  "files.description.typeNameToConfirm": "Skriv {name} for at bekræfte.",
+  "files.error.weCouldntLoadTheTrash": "Papirkurven kunne ikke indlæses"
 }

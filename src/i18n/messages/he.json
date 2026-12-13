@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "האלבומים כאן נבנים מתג האלבום שבקובצי השירים שלך.",
   "music.description.addSongsToGetStarted": "הוסיפו שירים ואנחנו נבנה את הספרייה שלכם מהתגים שלהם.",
   "music.action.getStarted": "מתחילים",
-  "music.description.playAnywhereWeb": "רשימות ההשמעה שלכם עוברות איתכם לאפליקציית dosya בטלפון, ולרכב עם CarPlay."
+  "music.description.playAnywhereWeb": "רשימות ההשמעה שלכם עוברות איתכם לאפליקציית dosya בטלפון, ולרכב עם CarPlay.",
+  "files.action.emptyTrash": "ריקון האשפה",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {פריט אחד יוסר מהאחסון. לא ניתן לבטל זאת.} two {שני פריטים יוסרו מהאחסון. לא ניתן לבטל זאת.} other {# פריטים יוסרו מהאחסון. לא ניתן לבטל זאת.}}",
+  "files.description.typeNameToConfirm": "לאישור, יש להקליד את שם סביבת העבודה: {name}.",
+  "files.error.weCouldntLoadTheTrash": "לא הצלחנו לטעון את האשפה"
 }

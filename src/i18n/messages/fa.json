@@ -5072,5 +5072,9 @@
   "music.empty.weBuildTheseFromTheAlbumTagInYourSongFiles": "این‌ها را از برچسب آلبوم در فایل‌های آهنگ شما می‌سازیم.",
   "music.description.addSongsToGetStarted": "آهنگ اضافه کنید تا کتابخانه‌تان را از برچسب‌هایشان بسازیم.",
   "music.action.getStarted": "شروع کنید",
-  "music.description.playAnywhereWeb": "فهرست‌های پخش شما در برنامهٔ dosya روی گوشی و در خودرو با CarPlay همراهتان هستند."
+  "music.description.playAnywhereWeb": "فهرست‌های پخش شما در برنامهٔ dosya روی گوشی و در خودرو با CarPlay همراهتان هستند.",
+  "files.action.emptyTrash": "خالی کردن سطل زباله",
+  "files.description.nItemsWillBeRemovedFromStorageThisCannotBeUndone": "{n, plural, one {# مورد} other {# مورد}} از فضای ذخیره‌سازی حذف می‌شود. این کار برگشت‌پذیر نیست.",
+  "files.description.typeNameToConfirm": "برای تأیید، {name} را وارد کنید.",
+  "files.error.weCouldntLoadTheTrash": "سطل زباله بارگیری نشد"
 }
