@@ -20,6 +20,8 @@ export interface UseMoveDragOptions {
   selectedFolders: ReadonlySet<string>;
   /** Label for the drag image when several items are dragged ("3 items"). */
   countLabel: (count: number) => string;
+  /** Label for the drag image when one item is dragged (its name). */
+  itemLabel?: (item: DragItem) => string | undefined;
   onDrop: (items: MoveItems, target: MoveDropTarget) => void;
 }
 
@@ -27,14 +29,17 @@ const ROOT_KEY = '\u0000root';
 const keyOf = (id: string | null) => id ?? ROOT_KEY;
 
 /**
- * A small pill for the drag image when more than one item moves. It has to be
- * in the document and rendered when setDragImage reads it, then can go.
+ * A small pill for the drag image: the item's name, or "3 items". Set on every
+ * drag, never left to the browser: Chromium's own snapshot of a row can come
+ * out as a see-through copy of half the page laid over the real one (seen on
+ * Windows), which reads as the whole UI breaking mid-drag. It has to be in the
+ * document and rendered when setDragImage reads it, then can go.
  */
-function showCountImage(dt: DataTransfer, label: string) {
+function showDragImage(dt: DataTransfer, label: string) {
   if (typeof dt.setDragImage !== 'function') return;
   const el = document.createElement('div');
   el.textContent = label;
-  el.className = 'fixed -top-96 inset-s-0 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground shadow-md whitespace-nowrap pointer-events-none';
+  el.className = 'fixed -top-96 inset-s-0 max-w-64 truncate rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground shadow-md whitespace-nowrap pointer-events-none';
   document.body.appendChild(el);
   dt.setDragImage(el, -12, -12);
   window.setTimeout(() => el.remove(), 0);
@@ -101,7 +106,8 @@ export function useMoveDrag(opts: UseMoveDragOptions) {
         dt.setData(MOVE_DRAG_TYPE, encodeMovePayload({ workspaceId, ...items }));
         dt.effectAllowed = 'move';
         const count = moveCount(items);
-        if (count > 1) showCountImage(dt, countLabel(count));
+        const label = count > 1 ? countLabel(count) : (latest.current.itemLabel?.(item) || countLabel(1));
+        showDragImage(dt, label);
         activeRef.current = items;
         countersRef.current.clear();
       },

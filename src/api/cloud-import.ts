@@ -1,4 +1,4 @@
-import { api, BACKGROUND_HEADERS } from '@/api/client';
+import { api, API_BASE, BACKGROUND_HEADERS } from '@/api/client';
 
 export interface CloudProvider { id: string; label: string }
 
@@ -35,6 +35,8 @@ export interface CloudJob {
   completed_bytes: number;
   failed_files: number;
   skipped_files: number;
+  /** Files the import found already in dosya (same name and size) and left alone. Absent from an API older than 0559. */
+  existing_files?: number;
   error_message: string | null;
   created_at: number;
   updated_at: number;
@@ -93,6 +95,26 @@ export const getJob = (id: string) =>
     current: { remote_name: string; size_bytes: number; bytes_uploaded: number } | null;
     problems: Array<{ remote_name: string; status: string; error_message: string | null }>;
   }>(`/api/cloud/imports/${id}`);
+
+export interface FailedImportItem {
+  name: string;
+  size_bytes: number;
+  /** Path of the dosya folder it was headed for; "" is the workspace root, null a folder no longer there. */
+  folder: string | null;
+  error: string;
+}
+
+export const listFailedItems = (id: string, page: number) =>
+  api<{ items: FailedImportItem[]; page: number; pages: number; total: number; page_size: number }>(
+    `/api/cloud/imports/${encodeURIComponent(id)}/failed?page=${page}`,
+  );
+
+/** A plain link: the browser downloads the CSV with the session cookie. */
+export const failedItemsCsvUrl = (id: string) =>
+  `${API_BASE}/api/cloud/imports/${encodeURIComponent(id)}/failed?format=csv`;
+
+export const retryJob = (id: string) =>
+  api<{ ok: boolean; status: string; retried: number }>(`/api/cloud/imports/${encodeURIComponent(id)}/retry`, { method: 'POST' });
 
 export const cancelJob = (id: string) =>
   api<{ ok: boolean }>(`/api/cloud/imports/${id}/cancel`, { method: 'POST' });

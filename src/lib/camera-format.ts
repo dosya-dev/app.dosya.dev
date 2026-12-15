@@ -13,6 +13,8 @@ export interface CameraInfo {
   /** "1/1200" for exposures under a second, "2" or "0.5" otherwise; no unit. */
   exposure_time: string | null;
   iso: number | null;
+  /** What the photographer wrote into the file (IPTC caption, XMP or EXIF description); null when none. */
+  caption?: string | null;
 }
 
 /** One decimal, a trailing ".0" dropped: 6.86 -> "6.9", 26 -> "26", 1.78 -> "1.8", 2 -> "2". */
@@ -44,4 +46,16 @@ export function dimensionsLine(c: CameraInfo): string | null {
   if (!c.width || !c.height) return null;
   const mp = oneDecimal((c.width * c.height) / 1_000_000);
   return `${c.width} × ${c.height} · ${mp} MP`;
+}
+
+/**
+ * "41.90280° N, 12.49640° E": five decimals (about a metre, as precise as a
+ * phone's fix), hemisphere letters instead of signs so it reads the same in
+ * every language. Null for a missing or out-of-range pair.
+ */
+export function coordinatesLine(lat: number | null | undefined, lon: number | null | undefined): string | null {
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const fmt = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(5)}° ${v < 0 ? neg : pos}`;
+  return `${fmt(lat, 'N', 'S')}, ${fmt(lon, 'E', 'W')}`;
 }

@@ -10,11 +10,14 @@ import { api, API_BASE } from '@/api/client';
 import {
   X, Download, ChevronLeft, ChevronRight, ChevronDown, Pencil, Clock, SquarePen, Loader2,
   Star, Share2, MoreHorizontal, PanelRight, Trash2, Move, Lock, LockOpen,
-  Minus, Plus, Maximize, Check, Link2, MessageSquare, FileText,
+  Minus, Plus, Maximize, Check, Link2, MessageSquare, FileText, Expand, Shrink, ExternalLink,
 } from 'lucide-react';
 import { PeopleChips } from '@/components/personas/people-chips';
 import { humanSize, extOf, isImage, isVideo, isAudio, fileIconSrc, isOfficeFile, isArchive, colorFor, regionLabel, originLabel, timeAgo } from '@/lib/helpers';
 import { FilePreviewImage } from '@/components/file-preview-image';
+import { ViewerImageStage, MIN_ZOOM, MAX_ZOOM } from '@/components/viewer-image-stage';
+import { fileRawUrl } from '@/lib/file-url';
+import { isHeic } from '@/lib/helpers';
 import { DecodedPreview } from '@/components/decoded-preview';
 import { ArchiveViewer } from '@/components/archive-viewer/archive-viewer';
 import { toast } from '@/lib/toast';
@@ -230,6 +233,10 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
   const [menuByKeyboard, setMenuByKeyboard] = useState(false);
   const [stripCollapsed, setStripCollapsed] = useState(false);
   const [zoom, setZoom] = useState(100);
+  // Fullscreen: the image alone on black, header, inspector and strip hidden.
+  // Uses the browser's fullscreen where it has one (not iPhone Safari), and
+  // is the same edge-to-edge view inside the window where it does not.
+  const [immersive, setImmersive] = useState(false);
   const [restoringVer, setRestoringVer] = useState<number | null>(null);
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const editorInstanceRef = useRef<any>(null);
@@ -306,6 +313,41 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     setZoom(100);
     setMenuOpen(false);
   }
+
+  // Images (and formats decoded in the browser) get the zoom group and fullscreen.
+  const imageStage = isImage(file.name) || previewKindFor(file.name, file.mime_type) === 'decode';
+  // The original, for a tab of its own. Not for HEIC: most browsers cannot draw it.
+  const newTabUrl = previewKindFor(file.name, file.mime_type) === 'image' && !isHeic(file.name)
+    ? fileRawUrl({ fileId: file.id, version: activeVersion > 0 && versions.length > 0 && activeVersion !== versions[0].version_number ? activeVersion : undefined })
+    : null;
+
+  const enterImmersive = useCallback(() => {
+    setImmersive(true);
+    setMenuOpen(false);
+    const root = document.documentElement;
+    if (!document.fullscreenElement && typeof root.requestFullscreen === 'function') {
+      root.requestFullscreen().catch(() => { /* refused: the in-window view still works */ });
+    }
+  }, []);
+  const exitImmersive = useCallback(() => {
+    setImmersive(false);
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  // Leaving the browser's fullscreen (Esc, F11, the browser's own button) leaves ours too.
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setImmersive(false); };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  // Closing the viewer ends fullscreen.
+  useEffect(() => () => {
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') document.exitFullscreen().catch(() => {});
+  }, []);
+  // Arrowing onto a file with no image stage ends it as well.
+  if (immersive && !imageStage) setImmersive(false);
 
   // Close the more-menu on any outside click while it is open.
   useEffect(() => {
@@ -435,7 +477,12 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
       // Move...) owns the keyboard: I, the arrows and Escape must not reach
       // the viewer behind it (field report 2026-12-04).
       if (overlayOwnsKeyboard(t)) return;
-      if (e.key === 'Escape') { handleClose(); return; }
+      if (e.key === 'Escape') { if (immersive) exitImmersive(); else handleClose(); return; }
+      if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && imageStage) {
+        e.preventDefault();
+        if (immersive) exitImmersive(); else enterImmersive();
+        return;
+      }
       // Arrow keys follow the reading direction: the arrow on the inline-end side opens the next file.
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const forward = (e.key === 'ArrowRight') === (currentDir() === 'ltr');
@@ -444,11 +491,11 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
       }
       if (e.key === 'ArrowUp') { e.preventDefault(); navigateVersion(-1); }
       if (e.key === 'ArrowDown') { e.preventDefault(); navigateVersion(1); }
-      if (e.key === 'i' || e.key === 'I') setInspectorOpen((o) => !o);
+      if ((e.key === 'i' || e.key === 'I') && !immersive) setInspectorOpen((o) => !o);
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [hasPrev, hasNext, idx, navFiles, onNavigate, navigateVersion, editingOpen, textEditOpen]);
+  }, [hasPrev, hasNext, idx, navFiles, onNavigate, navigateVersion, editingOpen, textEditOpen, immersive, imageStage, enterImmersive, exitImmersive]);
 
   // Lock body scroll
   useEffect(() => {
@@ -617,7 +664,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
         {/* Header: identity left, type-specific controls dead center (the PDF
             toolbar portals into the center slot; images get the zoom cluster),
             actions right. */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 ps-3 pe-2 py-2 border-b shrink-0 relative z-30 bg-background">
+        <div className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 ps-3 pe-2 py-2 border-b shrink-0 relative z-30 bg-background ${immersive ? 'hidden' : ''}`}>
           <div className="flex items-center gap-2 min-w-0">
             {isPdf(file.name) && <div data-pdf-slot="left" ref={setPdfSlotLeft} className="hidden sm:flex items-center shrink-0 -ms-1" />}
             <span
@@ -632,17 +679,20 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
           </div>
           <div className="flex items-center justify-center">
             {isPdf(file.name) && <div data-pdf-slot="center" ref={setPdfSlotCenter} className="hidden sm:flex items-center gap-1 shrink-0" />}
-            {(isImage(file.name) || previewKindFor(file.name, file.mime_type) === 'decode') && (
+            {imageStage && (
               <div className="hidden sm:flex items-center gap-0.5 p-0.5 border rounded-lg bg-muted/40" role="group" aria-label={t('common.accessibility.zoom')}>
-                <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.zoomOut')} onClick={() => setZoom((z) => Math.max(25, z - 25))}>
+                <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.zoomOut')} onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 25))}>
                   <Minus className="size-3.5" />
                 </button>
                 <span className="text-[11px] font-mono text-muted-foreground min-w-11 text-center">{zoom}%</span>
-                <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.zoomIn')} onClick={() => setZoom((z) => Math.min(300, z + 25))}>
+                <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.zoomIn')} onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 25))}>
                   <Plus className="size-3.5" />
                 </button>
                 <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.fitToScreen')} onClick={() => setZoom(100)}>
                   <Maximize className="size-3.5" />
+                </button>
+                <button className="size-6.5 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground" aria-label={t('common.action.fullscreenF')} title={t('common.action.fullscreenF')} onClick={enterImmersive}>
+                  <Expand className="size-3.5" />
                 </button>
               </div>
             )}
@@ -679,6 +729,11 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
               </button>
             )}
             <OpenInOffice fileId={file.id} fileName={file.name} variant="toolbar" />
+            {newTabUrl && (
+              <a href={newTabUrl} target="_blank" rel="noopener noreferrer" className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.openInNewTab')} aria-label={t('common.action.openInNewTab')}>
+                <ExternalLink className="size-4 text-muted-foreground" />
+              </a>
+            )}
             <a href={downloadUrl} download className="size-8 rounded-md flex items-center justify-center hover:bg-muted" title={t('common.action.download')} aria-label={t('common.action.download')}>
               <Download className="size-4 text-muted-foreground" />
             </a>
@@ -755,16 +810,28 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
               Audio is the exception: its player is a theme-token surface
               (title, waveform, chips all read theme colors), so it keeps the
               theme background - dark-on-dark otherwise in light themes. */}
-          <div data-testid="viewer-stage" className={`flex-1 min-h-0 min-w-0 relative ${isAudio(file.name) ? 'bg-background' : 'bg-[oklch(0.135_0.018_238.9)]'}`}>
+          <div data-testid="viewer-stage" className={`flex-1 min-h-0 min-w-0 relative ${immersive ? 'bg-black' : isAudio(file.name) ? 'bg-background' : 'bg-[oklch(0.135_0.018_238.9)]'}`}>
             {/* Audio owns the whole area - it is a surface, not an object sitting
                 on one - so it drops the centring and padding every other type wants. */}
             {/* PDF joins audio here: its viewer brings its own toolbar, scroller,
                 and background, so the centring and padding would just inset it. */}
             {/* Archive joins them too, for the same reason: it is a surface, not
                 an object sitting on one. */}
-            <div className={`absolute inset-0 flex ${isAudio(file.name) || isPdf(file.name) || isArchive(file.name) ? 'overflow-hidden' : 'items-center justify-center overflow-auto p-6'}`}>
-              <FileContent file={file} files={files} rawUrl={rawUrl()} stableRawUrl={stableRawUrl} downloadUrl={downloadUrl} version={previewVersion} workspaceId={workspaceId} pdfToolbarSlots={pdfSlots} zoom={zoom} onSaved={() => { onRefresh(); loadVersions(); }} onNavigate={onNavigate} />
+            {/* A still image brings its own scroller (ViewerImageStage), so it
+                drops the centring and padding too. */}
+            <div className={`absolute inset-0 flex ${isAudio(file.name) || isPdf(file.name) || isArchive(file.name) || usesImageStage(file) ? 'overflow-hidden' : 'items-center justify-center overflow-auto p-6'}`}>
+              <FileContent file={file} files={files} rawUrl={rawUrl()} stableRawUrl={stableRawUrl} downloadUrl={downloadUrl} version={previewVersion} workspaceId={workspaceId} pdfToolbarSlots={pdfSlots} zoom={zoom} immersive={immersive} onZoomChange={setZoom} onSaved={() => { onRefresh(); loadVersions(); }} onNavigate={onNavigate} />
             </div>
+            {immersive && (
+              <button
+                className="absolute top-3 inset-e-3 z-20 size-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-sm text-[oklch(0.93_0.008_238.5)] flex items-center justify-center"
+                aria-label={t('common.accessibility.exitFullscreen')}
+                title={t('common.accessibility.exitFullscreen')}
+                onClick={exitImmersive}
+              >
+                <Shrink className="size-4" />
+              </button>
+            )}
             <button
               className={`absolute inset-s-4 top-1/2 -translate-y-1/2 size-10 rounded-full backdrop-blur-sm flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none transition-colors z-10 ${isAudio(file.name) ? 'bg-foreground/10 text-foreground hover:bg-foreground/15' : 'bg-white/10 text-[oklch(0.93_0.008_238.5)] hover:bg-white/20'}`}
               aria-label={t('common.action.previousFile')}
@@ -786,7 +853,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
           </div>
 
           {/* Inspector: 316px rail on desktop, bottom sheet on small screens. */}
-          {inspectorOpen && (
+          {inspectorOpen && !immersive && (
             <>
               <div className="md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setInspectorOpen(false)} aria-hidden="true" />
               <aside
@@ -1007,7 +1074,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
         </AnchorProvider>
 
         {/* Thumbnail strip footer */}
-        <div className={`flex items-center gap-2 px-3 border-t shrink-0 ${stripCollapsed ? 'py-0.5 justify-end' : 'py-2 justify-center'}`}>
+        <div className={`flex items-center gap-2 px-3 border-t shrink-0 ${stripCollapsed ? 'py-0.5 justify-end' : 'py-2 justify-center'} ${immersive ? 'hidden' : ''}`}>
           {!stripCollapsed && (
           <>
           <div className="flex items-center gap-0.5">
@@ -1105,7 +1172,12 @@ function PropRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, workspaceId, pdfToolbarSlots, zoom, onSaved, onNavigate }: { file: FileItem; files: FileItem[]; rawUrl: string; stableRawUrl: string; downloadUrl: string; version?: number; workspaceId: string; pdfToolbarSlots: { left: HTMLElement | null; center: HTMLElement | null }; zoom?: number; onSaved: () => void; onNavigate: (f: FileItem) => void }) {
+/** A still image (not a live photo): shown by ViewerImageStage, which scrolls itself. */
+function usesImageStage(file: FileItem): boolean {
+  return previewKindFor(file.name, file.mime_type) === 'image' && !isLiveStill(file);
+}
+
+function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, workspaceId, pdfToolbarSlots, zoom, immersive, onZoomChange, onSaved, onNavigate }: { file: FileItem; files: FileItem[]; rawUrl: string; stableRawUrl: string; downloadUrl: string; version?: number; workspaceId: string; pdfToolbarSlots: { left: HTMLElement | null; center: HTMLElement | null }; zoom?: number; immersive?: boolean; onZoomChange?: (zoom: number) => void; onSaved: () => void; onNavigate: (f: FileItem) => void }) {
   const t = useT();
   const ext = extOf(file.name);
   // The same question the share page asks (packages/shared/src/files/
@@ -1131,22 +1203,7 @@ function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, 
     if (isLiveStill(file)) {
       return <LivePhotoStage key={file.live_video_id!} file={file} twinId={file.live_video_id!} version={version} zoom={zoom} />;
     }
-    return (
-      <div
-        className="max-w-full max-h-full flex items-center justify-center transition-transform duration-150"
-        style={zoom && zoom !== 100 ? { transform: `scale(${zoom / 100})` } : undefined}
-      >
-        <FilePreviewImage
-          fileId={file.id}
-          fileName={file.name}
-          version={version}
-          size={1600}
-          className="max-w-full max-h-full object-contain rounded-md"
-          alt={file.name}
-          fallback={<img src={fileIconSrc(file.name)} alt={file.name} className="size-24" />}
-        />
-      </div>
-    );
+    return <ViewerImageStage key={`${file.id}:${version ?? 0}`} fileId={file.id} fileName={file.name} version={version} zoom={zoom ?? 100} immersive={immersive} onZoomChange={onZoomChange} />;
   }
 
   if (kind === 'video') {

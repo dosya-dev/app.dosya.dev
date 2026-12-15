@@ -924,3 +924,54 @@ describe('Video comment markers', () => {
     info.mockRestore();
   });
 });
+
+describe('FileViewer fullscreen and open in new tab', () => {
+  function key(k: string) {
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+  }
+  const inspector = () => container!.querySelector('[data-testid="viewer-inspector"]');
+  const exitButton = () => byLabel('Exit Fullscreen');
+
+  it('F shows the image alone (browser fullscreen asked for), Esc leaves fullscreen without closing the viewer', async () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await mountViewer();
+    expect(inspector()).toBeTruthy();
+
+    key('f');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(inspector()).toBeNull();
+    expect(exitButton()).toBeTruthy();
+    expect(container!.querySelector('[data-testid="viewer-stage"]')!.className).toContain('bg-black');
+
+    key('Escape');
+    expect(exitButton()).toBeNull();
+    expect(inspector()).toBeTruthy();
+    delete (document.documentElement as { requestFullscreen?: unknown }).requestFullscreen;
+  });
+
+  it('works without the Fullscreen API (iPhone Safari): the toolbar button still gives the edge-to-edge view', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await mountViewer();
+    await click(byLabel('Fullscreen (F)'));
+    expect(inspector()).toBeNull();
+    await click(exitButton());
+    expect(inspector()).toBeTruthy();
+  });
+
+  it('offers the original in a new tab for a JPEG, and not for a HEIC most browsers cannot draw', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await mountViewer();
+    const link = byLabel('Open in new tab') as HTMLAnchorElement;
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(link.getAttribute('href')).toMatch(/\/api\/files\/f1\/raw$/);
+    act(() => root!.unmount());
+    container!.remove();
+    root = null;
+
+    await mountViewer({ file: { ...imageFile(), name: 'photo.heic', mime_type: 'image/heic', extension: 'heic' } });
+    expect(byLabel('Open in new tab')).toBeNull();
+  });
+});

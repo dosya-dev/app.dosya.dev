@@ -39,6 +39,20 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Permissions-Policy: geolocation=(), microphone=(), camera=()
 
+# The ebook reader (/reader/index.html, framed by src/components/
+# book-viewer.tsx) renders UNTRUSTED books: foliate-js turns each chapter into
+# a blob: document in a same-origin iframe, and blob: documents inherit this
+# page's policy. The global policy above lets script-src reach the Google tag,
+# the Cloudflare beacon and the ONLYOFFICE loader, and connect-src reach the
+# api - none of which a book should touch. Header rules ADD to each other, so
+# the inherited policy is detached (`! Content-Security-Policy`) and replaced
+# with the reader's own. It must equal READER_CSP_HEADER in
+# scripts/reader-template.mjs (the page's meta copy, minus frame-ancestors,
+# which only a header can carry); src/lib/csp-headers.unit.test.ts checks it.
+/reader/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src blob: data:; media-src blob: data:; font-src blob: data:; frame-src blob:; connect-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+
 # Vite content-hashes everything under /assets/, so cache forever. Unhashed
 # files (theme-init.js, sw.js, favicons) keep the Pages default revalidation.
 /assets/*

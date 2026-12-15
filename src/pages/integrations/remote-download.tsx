@@ -50,6 +50,9 @@ const ERROR_MESSAGES: Record<string, MessageKey> = {
   source_changed: 'integrations-remote-download.label.fileChangedOnTheSourceServer',
   network: 'integrations-remote-download.error.connectionToTheSourceFailed',
   backup_locked: 'integrations-remote-download.label.destinationIsALockedBackup',
+  // The server retires an active job nobody touched for an hour (api
+  // lib/remote-download/list.ts). Retry starts it again like any failure.
+  stalled: 'common.label.interrupted',
 };
 
 function errorLabel(code: string | null): string {

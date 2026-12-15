@@ -8,6 +8,7 @@ import { ProviderPickerDialog } from '@/components/cloud-import/provider-picker-
 import { ConnectedAccountsCard } from '@/components/cloud-import/connected-accounts-card';
 import { CloudConnectNotice } from '@/components/cloud-import/cloud-connect-notice';
 import { ImportProgressCard } from '@/components/cloud-import/import-progress-card';
+import { FinishedImportsCard } from '@/components/cloud-import/finished-imports-card';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -54,6 +55,9 @@ export default function DropboxSetup() {
       </Step>
       <div className="mt-4 empty:hidden">
         <ImportProgressCard provider="dropbox" />
+      </div>
+      <div className="mt-4 empty:hidden">
+        <FinishedImportsCard provider="dropbox" />
       </div>
       <ProviderPickerDialog
         open={pickerOpen}

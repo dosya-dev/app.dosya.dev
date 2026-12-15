@@ -49,7 +49,7 @@ const camera = {
 };
 
 type AlbumRef = { id: string; title: string };
-async function mount(opts: { on?: boolean; camera?: unknown; albums?: AlbumRef[] | (() => AlbumRef[]); albumList?: unknown[]; archiveMode?: 'archive' | 'unarchive'; onClose?: () => void } = {}) {
+async function mount(opts: { on?: boolean; camera?: unknown; gps?: { latitude: number | null; longitude: number | null }; albums?: AlbumRef[] | (() => AlbumRef[]); albumList?: unknown[]; archiveMode?: 'archive' | 'unarchive'; onClose?: () => void } = {}) {
   const on = opts.on ?? true;
   useWorkspace.setState({ activeId: 'ws_1' });
   useSession.setState({
@@ -62,7 +62,7 @@ async function mount(opts: { on?: boolean; camera?: unknown; albums?: AlbumRef[]
       return Promise.resolve({ ok: true, user_id: 'u1', role_id: 'r', role_name: 'R', is_builtin: false, root_folder_id: null, root_folder_name: null, permissions: { access_album: true, access_files: true, create_folders: true } });
     }
     if (path.startsWith('/api/files/f1/albums')) return Promise.resolve({ ok: true, albums: (typeof opts.albums === 'function' ? opts.albums() : opts.albums) ?? [] });
-    if (path === '/api/files/f1') return Promise.resolve({ ok: true, file: { ...photo, camera: opts.camera === undefined ? camera : opts.camera } });
+    if (path === '/api/files/f1') return Promise.resolve({ ok: true, file: { ...photo, ...opts.gps, camera: opts.camera === undefined ? camera : opts.camera } });
     if (path.startsWith('/api/photos/archive')) return Promise.resolve({ ok: true, changed: 1 });
     if (path.startsWith('/api/albums') && !init) return Promise.resolve({ ok: true, albums: opts.albumList ?? [] });
     if (/^\/api\/albums\/[^/]+\/items$/.test(path)) return Promise.resolve({ ok: true, added: 1 });
@@ -106,6 +106,30 @@ describe('FileViewer Album details', () => {
     expect(container!.querySelector('[data-camera-lens]')).toBeNull();
     expect(container!.querySelector('[data-camera-exposure]')).toBeNull();
     expect(text('[data-camera-dimensions]')).toBe('4032 × 3024 · 12.2 MP');
+  });
+
+  it('shows the caption written into the photo, line breaks kept', async () => {
+    await mount({ camera: { ...camera, caption: 'Grandma\'s 90th\nRome, May 2026' } });
+    const block = container!.querySelector('[data-photo-caption]')!;
+    expect(block.textContent).toContain('Caption');
+    expect(block.querySelector('p[dir="auto"]')!.textContent).toBe('Grandma\'s 90th\nRome, May 2026');
+  });
+
+  it('hides the caption block when the photo carries none', async () => {
+    await mount({ camera: { ...camera, caption: null } });
+    expect(container!.querySelector('[data-photo-caption]')).toBeNull();
+  });
+
+  it('shows where the photo was taken, hemispheres as letters', async () => {
+    await mount({ gps: { latitude: -33.856784, longitude: 151.215297 } });
+    expect(container!.querySelector('[data-photo-location]')!.textContent).toContain('Location');
+    expect(text('[data-photo-coordinates]')).toBe('33.85678° S, 151.21530° E');
+  });
+
+  it('hides the location block for a photo without GPS, even with a camera', async () => {
+    await mount({ gps: { latitude: null, longitude: null } });
+    expect(container!.querySelector('[data-photo-location]')).toBeNull();
+    expect(container!.querySelector('[data-camera]')).not.toBeNull();
   });
 
   it('shows nothing of Album when the switch is off, and asks nothing', async () => {

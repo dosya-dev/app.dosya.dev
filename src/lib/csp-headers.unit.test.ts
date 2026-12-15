@@ -9,7 +9,24 @@ import { resolve } from 'node:path';
 // preview was blocked at the browser. These assertions pin the directives the
 // app actually depends on at runtime.
 const HEADERS = readFileSync(resolve(__dirname, '../../public/_headers'), 'utf8');
-const CSP = HEADERS.split('\n').find((l) => l.includes('Content-Security-Policy')) ?? '';
+
+/** The _headers file as rules: a path line, then its indented header lines. */
+function rules(): { path: string; lines: string[] }[] {
+  const out: { path: string; lines: string[] }[] = [];
+  for (const raw of HEADERS.split('\n')) {
+    if (raw.startsWith('#') || raw.trim() === '') continue;
+    if (/^\S/.test(raw)) out.push({ path: raw.trim(), lines: [] });
+    else out.at(-1)?.lines.push(raw.trim());
+  }
+  return out;
+}
+
+function cspOf(path: string): string {
+  const line = rules().find((r) => r.path === path)?.lines.find((l) => l.startsWith('Content-Security-Policy:'));
+  return line?.slice('Content-Security-Policy:'.length).trim() ?? '';
+}
+
+const CSP = cspOf('/*');
 
 function directive(name: string): string {
   const match = CSP.match(new RegExp(`${name} ([^;]*)`));
@@ -101,5 +118,66 @@ describe('web CSP invariants', () => {
   it('allows crash reports to reach the Sentry ingest host, and only that host', () => {
     expect(directive('connect-src')).toContain('https://o4512130123825152.ingest.de.sentry.io');
     expect(directive('connect-src')).not.toContain('*.sentry.io');
+  });
+});
+
+// Bounty (reader isolation): /reader/index.html renders untrusted books as
+// same-origin blob: chapter documents, which inherit the reader page's policy.
+// It used to get only the global policy above (the build had dropped the
+// page's own meta CSP), so a book's chapter ran under a script-src that
+// allows third-party hosts and a connect-src that reaches the api.
+describe('reader CSP', () => {
+  const READER = cspOf('/reader/*');
+  const reader = (name: string) => READER.match(new RegExp(`(?:^|; )${name} ([^;]*)`))?.[1] ?? '';
+  const readerRule = () => rules().find((r) => r.path === '/reader/*');
+
+  it('replaces the inherited policy for /reader/* instead of adding to it', () => {
+    const rule = readerRule();
+    expect(rule).toBeDefined();
+    // Rules add up in file order; without the detach the browser would get two
+    // policies joined into one header value.
+    const lines = rule!.lines;
+    const detach = lines.indexOf('! Content-Security-Policy');
+    const set = lines.findIndex((l) => l.startsWith('Content-Security-Policy:'));
+    expect(detach).toBeGreaterThanOrEqual(0);
+    expect(set).toBeGreaterThan(detach);
+    // A detach only removes what EARLIER rules set, so this must follow /*.
+    const order = rules().map((r) => r.path);
+    expect(order.indexOf('/reader/*')).toBeGreaterThan(order.indexOf('/*'));
+  });
+
+  it('is strict: no third-party host, no inline or eval script, nothing to the api', () => {
+    expect(reader('default-src')).toBe("'none'");
+    expect(reader('script-src')).toBe("'self'");
+    expect(READER).not.toMatch(/https?:|wss?:/);
+    expect(READER).not.toContain("'unsafe-eval'");
+    expect(READER).not.toContain("'wasm-unsafe-eval'");
+    expect(reader('script-src')).not.toContain("'unsafe-inline'");
+    expect(reader('object-src')).toBe("'none'");
+    expect(reader('base-uri')).toBe("'none'");
+    expect(reader('form-action')).toBe("'none'");
+  });
+
+  it('keeps what foliate needs: blob: chapters, book styles, fonts, images, media', () => {
+    expect(reader('frame-src')).toBe('blob:');
+    expect(reader('style-src')).toContain('blob:');
+    expect(reader('style-src')).toContain("'unsafe-inline'");
+    for (const d of ['img-src', 'font-src', 'media-src']) {
+      expect(reader(d)).toContain('blob:');
+      expect(reader(d)).toContain('data:');
+    }
+    // sanitize.ts reads each chapter blob back before it is framed.
+    expect(reader('connect-src')).toBe('blob:');
+  });
+
+  it('can still be framed by the app itself, and only by it', () => {
+    expect(reader('frame-ancestors')).toBe("'self'");
+  });
+
+  it('matches the meta policy the reader page carries (header adds frame-ancestors only)', () => {
+    const page = readFileSync(resolve(__dirname, '../../public/reader/index.html'), 'utf8');
+    const meta = /<meta\s+http-equiv=["']Content-Security-Policy["']\s+content=(["'])(.*?)\1/i.exec(page)?.[2];
+    expect(meta).toBeTruthy();
+    expect(READER).toBe(`${meta}; frame-ancestors 'self'`);
   });
 });

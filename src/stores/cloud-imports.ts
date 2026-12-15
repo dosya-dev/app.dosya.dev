@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { ApiError } from '@/api/client';
 import {
-  type CloudJob, cancelJob, createImport, listJobs, type SelectionEntry,
+  type CloudJob, cancelJob, createImport, listJobs, retryJob, type SelectionEntry,
 } from '@/api/cloud-import';
 import { rememberActiveJobs } from '@/lib/job-activity';
 
@@ -72,6 +72,8 @@ interface CloudImportState {
     selection: SelectionEntry[];
   }) => Promise<string>;
   cancel: (id: string) => Promise<void>;
+  /** Failed files of a finished job back into the queue; resolves to how many. */
+  retry: (id: string) => Promise<number>;
 }
 
 export const useCloudImports = create<CloudImportState>((set, get) => ({
@@ -117,6 +119,13 @@ export const useCloudImports = create<CloudImportState>((set, get) => ({
   async cancel(id) {
     await cancelJob(id);
     await get().refresh();
+  },
+
+  async retry(id) {
+    const { retried } = await retryJob(id);
+    // The job is active again, so this restarts the poll as well.
+    await get().refresh();
+    return retried;
   },
 }));
 

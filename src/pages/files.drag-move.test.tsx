@@ -220,6 +220,14 @@ describe('files page drag-to-move', () => {
     expect(dialogText()).toContain('You are moving Projects to Home.');
   });
 
+  it('a single-item drag gets our own image (its name), never the browser snapshot', async () => {
+    await render();
+    const { dt } = dragOnto(card('notes.txt'), card('Archive'));
+    expect(dt.dragImage?.textContent).toBe('notes.txt');
+    const folder = dragOnto(card('Projects'), card('Archive'));
+    expect(folder.dt.dragImage?.textContent).toBe('Projects');
+  });
+
   it('dragging a selected item carries the whole selection', async () => {
     await render();
     // Ctrl-click selects without opening.

@@ -1,5 +1,6 @@
 /**
- * Album's part of the viewer's Details tab: what the camera recorded, the
+ * Album's part of the viewer's Details tab: the photo's own caption, where it
+ * was taken, what the camera recorded, the
  * albums this photo sits in, and Add to album / Archive. Mounted only where
  * Album is open (see useAlbumEnabled), so Files and the other hosts of the
  * viewer are untouched.
@@ -7,13 +8,13 @@
 import { useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Camera, Images, Ruler } from 'lucide-react';
+import { Archive, ArchiveRestore, Camera, Images, MapPin, Ruler } from 'lucide-react';
 import { api } from '@/api/client';
 import { AddToAlbumDialog } from '@/components/album/add-to-album-dialog';
 import { fileAlbums } from '@/lib/album-api';
 import { albumsQueryKey, useArchivePhotos, useUnarchivePhotos } from '@/hooks/use-albums';
 import { useAlbumEnabled } from '@/hooks/use-album-enabled';
-import { cameraModel, dimensionsLine, exposureLine, type CameraInfo } from '@/lib/camera-format';
+import { cameraModel, coordinatesLine, dimensionsLine, exposureLine, type CameraInfo } from '@/lib/camera-format';
 import { useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import type { FileItem } from '@/lib/file-types';
@@ -36,9 +37,13 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
   const archive = useArchivePhotos();
   const unarchive = useUnarchivePhotos();
 
+  // One metadata GET answers the camera block, the caption and the GPS fix.
   const camera = useQuery({
     queryKey: ['file-camera', workspaceId, file.id],
-    queryFn: async () => (await api<{ ok: boolean; file: { camera?: CameraInfo | null } }>(`/api/files/${file.id}`)).file?.camera ?? null,
+    queryFn: async () => {
+      const f = (await api<{ ok: boolean; file: { camera?: CameraInfo | null; latitude?: number | null; longitude?: number | null } }>(`/api/files/${file.id}`)).file;
+      return { info: f?.camera ?? null, coords: coordinatesLine(f?.latitude, f?.longitude) };
+    },
     enabled,
     staleTime: 60_000,
   });
@@ -51,7 +56,9 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
 
   if (!enabled) return null;
 
-  const info = camera.data ?? null;
+  const info = camera.data?.info ?? null;
+  const caption = info?.caption?.trim() || null;
+  const coords = camera.data?.coords ?? null;
   const model = info && cameraModel(info);
   const lens = info?.lens?.trim() || null;
   const exposure = info && exposureLine(info);
@@ -73,6 +80,23 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
 
   return (
     <div className="mt-5 space-y-4" data-album-details>
+      {caption && (
+        <div className="border rounded-xl p-3.5 space-y-2" data-photo-caption>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t('album.heading.caption')}</p>
+          <p dir="auto" className="text-xs leading-relaxed whitespace-pre-line break-words">{caption}</p>
+        </div>
+      )}
+
+      {coords && (
+        <div className="border rounded-xl p-3.5 space-y-2" data-photo-location>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t('album.heading.location')}</p>
+          <div className="flex items-start gap-2 text-xs">
+            <MapPin className="size-3.5 mt-0.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="font-mono select-all" data-photo-coordinates><bdi>{coords}</bdi></span>
+          </div>
+        </div>
+      )}
+
       {(model || lens || exposure || dims) && (
         <div className="border rounded-xl p-3.5 space-y-2.5" data-camera>
           <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t('album.heading.camera')}</p>

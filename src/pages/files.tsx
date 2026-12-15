@@ -1194,6 +1194,7 @@ export default function FilesPage() {
     selectedFiles: selected,
     selectedFolders,
     countLabel: (count) => t('files.label.dragCountItems', { count }),
+    itemLabel: (item) => (item.kind === 'file' ? files.find((f) => f.id === item.id) : folders.find((f) => f.id === item.id))?.name,
     onDrop: (items, target) => { setDropMove({ items, target }); setDropMoveOpen(true); },
   });
   // Dragging needs the permission "Move to..." asks for that kind of item.
@@ -1998,8 +1999,10 @@ export default function FilesPage() {
             <p className="text-xs opacity-70">{uploadFolderId ? t('files.label.toBreadcrumbsatname', { valueName: breadcrumbs.at(-1)?.name ?? t('common.label.folder').toLocaleLowerCase(locale) }) : t('files.label.toRootFolder')}</p>
           </div>
         </div>
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 px-5 py-3 border-b shrink-0">
+      {/* Toolbar. It wraps: when the path and the controls no longer fit on
+          one row, the controls drop to a second row instead of the path being
+          drawn over them. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 border-b shrink-0">
         {isLibraryView ? (
           /* The library spans every folder, so there is no path to walk -
              the breadcrumb is replaced by the view's name and its size. */
@@ -2011,18 +2014,53 @@ export default function FilesPage() {
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-1 text-sm flex-1 min-w-0">
+          /* The path takes what is left of the row, but never less than
+             min-w-64: below that the controls wrap to their own row. Every
+             crumb truncates with its full name in the tooltip. A short name
+             never shrinks and a long one keeps min-w-16 (a few letters and the
+             ellipsis), so no crumb shrinks to a bare chevron. Parent folders
+             are capped at max-w-40; the current folder has no cap, so it uses
+             the free space and gives way first (flex shrinks the widest most). The clip
+             (with a margin, so the drop-target outline still shows) stops a
+             very deep path from ever painting over the controls. */
+          <div className="flex items-center gap-1 text-sm flex-1 min-w-64 overflow-clip [overflow-clip-margin:4px]">
             {/* Every crumb is also a drop target for drag-to-move; the root is
                 named "Home" in the confirm, as the location line names it. */}
-            <button onClick={() => navigateToFolder(null)} aria-label={t('common.label.home')} title={t('common.label.home')} {...moveDrag.dropTargetProps({ id: null, name: t('common.label.home') })} className={`rounded-sm text-muted-foreground hover:text-foreground ${moveDrag.isOver(null) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`}><Home className="size-4" /></button>
-            {breadcrumbs.map((b) => (
-              <span key={b.id} className="flex items-center gap-1">
-                <ChevronRight className="size-3 text-muted-foreground rtl:-scale-x-100" />
-                <button onClick={() => navigateToFolder(b.id)} {...moveDrag.dropTargetProps({ id: b.id, name: b.name })} className={`rounded-sm text-xs font-medium hover:text-foreground text-muted-foreground truncate max-w-30 ${moveDrag.isOver(b.id) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`} dir="auto">{b.name}</button>
+            <button onClick={() => navigateToFolder(null)} aria-label={t('common.label.home')} title={t('common.label.home')} {...moveDrag.dropTargetProps({ id: null, name: t('common.label.home') })} className={`shrink-0 rounded-sm text-muted-foreground hover:text-foreground ${moveDrag.isOver(null) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`}><Home className="size-4" /></button>
+            {/* A deep path keeps the first folder and the last two; the ones in
+                between fold into a "..." menu instead of shrinking to bare
+                chevrons. */}
+            {(breadcrumbs.length > 3
+              ? [breadcrumbs[0], null, ...breadcrumbs.slice(-2)]
+              : breadcrumbs
+            ).map((b, i, shown) => b === null ? (
+              <span key="__folded" className="flex items-center gap-1 shrink-0">
+                <ChevronRight className="size-3 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger aria-label={t('files.action.more')} title={t('files.action.more')} className="rounded-sm px-0.5 text-muted-foreground hover:text-foreground hover:bg-muted/50">
+                    <MoreHorizontal className="size-3.5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="min-w-44 max-w-72">
+                    {breadcrumbs.slice(1, -2).map((h) => (
+                      <DropdownMenuItem key={h.id} onClick={() => navigateToFolder(h.id)} className="text-xs">
+                        <FolderOpen className="size-3.5 shrink-0" />
+                        <span className="truncate" dir="auto">{h.name}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </span>
+            ) : (
+              <span key={b.id} className={`flex items-center gap-1 ${b.name.length > 6 ? 'min-w-16' : 'shrink-0'}`}>
+                <ChevronRight className="size-3 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+                <button onClick={() => navigateToFolder(b.id)} title={b.name} {...moveDrag.dropTargetProps({ id: b.id, name: b.name })} className={`rounded-sm text-xs font-medium hover:text-foreground text-muted-foreground text-start truncate min-w-0 ${i === shown.length - 1 ? '' : 'max-w-40'} ${moveDrag.isOver(b.id) ? 'text-foreground outline-2 outline-offset-2 outline-primary bg-primary/10' : ''}`} dir="auto">{b.name}</button>
               </span>
             ))}
           </div>
         )}
+        {/* The controls are one group, so when the row is too narrow they
+            move under the path together instead of one at a time. */}
+        <div className="flex flex-wrap items-center gap-3 ms-auto">
         <div className="relative w-48">
           <Search className="size-3.5 absolute inset-s-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input value={searchInput} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchInput(e.target.value)} placeholder={isLibraryView ? KIND_COPY[libraryKind].searchPlaceholder : t('files.placeholder.searchFiles')} className="h-8 text-xs ps-8" />
@@ -2114,6 +2152,7 @@ export default function FilesPage() {
             {can('access_upload') && can('upload_files') && <Link to={uploadHref}><Button size="sm" className="h-8 text-xs gap-1.5"><Upload className="size-3.5" /> {t('common.action.upload')}</Button></Link>}
           </>
         )}
+        </div>
       </div>
 
       {/* Trash notice - items here still count against storage; only a
