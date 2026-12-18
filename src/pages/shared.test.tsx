@@ -51,7 +51,7 @@ const withMeRow = {
   is_password_protected: 0, lock_mode: 'none',
   expires_at: null, revoked_at: null, status: 'active',
   shared_at: 1_700_000_000, invited_at: 1_700_000_000,
-  verified_at: null, sender_name: 'Dana',
+  verified_at: null, sender_name: 'Dana', sender_id: 'u_dana',
 };
 
 /** A link carrying every protection the endpoint can report at once. */
@@ -242,6 +242,50 @@ describe('SharedPage', () => {
       expect(tab, 'With me tab').toBeTruthy();
       act(() => { tab.click(); });
     }
+
+    /** Base UI's menu opens on mousedown, not click - drive the whole gesture. */
+    async function openActions(linkId: string): Promise<string[]> {
+      const trigger = container!.querySelector(`[data-testid="with-me-actions-${linkId}"]`)!;
+      expect(trigger, 'row actions').toBeTruthy();
+      expect(trigger.getAttribute('aria-label')).toBe('Actions for brief.pdf');
+      await act(async () => {
+        trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+        trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        trigger.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+        (trigger as HTMLElement).click();
+      });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      return [...document.body.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim() ?? '');
+    }
+
+    it('offers Report and Block sender on a link someone sent you', async () => {
+      await renderTabs({ links: [withMeRow] });
+      clickWithMe();
+      expect(await openActions('link_wm')).toEqual(['Report', 'Block sender']);
+    });
+
+    it('offers only Report when the sender is unknown', async () => {
+      await renderTabs({ links: [{ ...withMeRow, sender_id: null, sender_name: null }] });
+      clickWithMe();
+      expect(await openActions('link_wm')).toEqual(['Report']);
+    });
+
+    it('Block sender asks "Are you sure?", blocks the sender and reloads the list', async () => {
+      await renderTabs({ links: [withMeRow] });
+      clickWithMe();
+      await openActions('link_wm');
+      const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent?.trim() === 'Block sender')!;
+      await act(async () => { item.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      const dialog = document.querySelector<HTMLElement>('[data-testid="block-dialog"]')!;
+      expect(dialog.textContent).toContain('Are you sure?');
+      expect(dialog.textContent).toContain('You are blocking Dana.');
+      const before = apiMock.mock.calls.filter(([p]) => String(p).includes('/with-me')).length;
+      await act(async () => { dialog.querySelector<HTMLElement>('[data-testid="block-confirm"]')!.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(apiMock).toHaveBeenCalledWith('/api/me/blocks', { method: 'POST', body: JSON.stringify({ user_id: 'u_dana' }) });
+      expect(apiMock.mock.calls.filter(([p]) => String(p).includes('/with-me')).length).toBe(before + 1);
+    });
 
     it('asks the endpoint for links sent to this account', async () => {
       await renderTabs({ links: [] });

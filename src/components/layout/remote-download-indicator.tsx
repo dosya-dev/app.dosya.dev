@@ -9,6 +9,7 @@ import { useT } from '@/lib/i18n';
 import { formatBytes } from '@/lib/format-locale';
 import { cn } from '@/lib/utils';
 import { RateMeter, formatDuration, secondsLeft } from '@/lib/takeout/rate';
+import { RemoteDownloadLimitRow } from '@/components/integrations/remote-download-limit';
 
 const RADIUS = 5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -46,6 +47,7 @@ export function RemoteDownloadIndicator() {
   const t = useT();
   const activeId = useWorkspace((s) => s.activeId);
   const jobs = useRemoteDownloads((s) => s.jobs);
+  const limit = useRemoteDownloads((s) => s.limit);
   const refresh = useRemoteDownloads((s) => s.refresh);
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export function RemoteDownloadIndicator() {
           <Stat value={queuedCount} label={t('common.label.queued')} className="border-x" />
           <Stat value={failedCount} label={t('common.status.failed')} danger={failedCount > 0} />
         </dl>
+        {limit && <RemoteDownloadLimitRow limit={limit} />}
         <Link
           to="/integrations/remote-download"
           className="flex items-center justify-between border-t px-3.5 py-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"

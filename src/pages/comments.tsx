@@ -13,9 +13,12 @@ import { listComments, postComment } from '@/components/comments/api';
 import { anchorLabel } from '@/components/comments/format';
 import { viewerHref } from '@/components/comments/deep-link';
 import {
-  ChevronLeft, CornerDownRight, Pencil, Trash2, X,
+  Ban, ChevronLeft, CornerDownRight, Flag, Pencil, Trash2, X,
   Loader2, MessageSquare,
 } from 'lucide-react';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import { BlockDialog, type BlockRequest } from '@/components/moderation/block-dialog';
+import { REPORT_NAME_MAX, type ReportTarget } from '@/lib/moderation';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import {
   humanSize, timeAgo, isImage, fileIconSrc, colorFor,
@@ -89,6 +92,9 @@ export default function CommentsPage() {
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
+  // Report and Block, offered on other people's comments (Guideline 1.2).
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [blockRequest, setBlockRequest] = useState<BlockRequest | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -255,6 +261,11 @@ export default function CommentsPage() {
                 onSaveEdit={handleEdit}
                 onEditBodyChange={setEditBody}
                 onDelete={handleDelete}
+                onReport={(c) => setReportTarget({
+                  type: 'comment', id: c.id, name: c.body.slice(0, REPORT_NAME_MAX),
+                  workspaceId: wsId, reportedUserId: c.user_id,
+                })}
+                onBlock={(c) => setBlockRequest({ target: { userId: c.user_id }, name: c.user_name || c.user_email || null })}
               />
             )}
             <div ref={chatEndRef} />
@@ -364,6 +375,9 @@ export default function CommentsPage() {
           )}
         </aside>
       </div>
+      <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      {/* The server drops a blocked person's comments, so a refetch is all the thread needs. */}
+      <BlockDialog request={blockRequest} onClose={() => setBlockRequest(null)} onBlocked={() => { void loadComments(); }} />
     </div>
   );
 }
@@ -396,7 +410,7 @@ function CommentAvatar({ comment, displayName, bgColor }: { comment: Comment; di
   );
 }
 
-function ChatMessages({ comments, allComments, currentUser, highlightId, editId, editBody, onReply, onStartEdit, onCancelEdit, onSaveEdit, onEditBodyChange, onDelete }: {
+function ChatMessages({ comments, allComments, currentUser, highlightId, editId, editBody, onReply, onStartEdit, onCancelEdit, onSaveEdit, onEditBodyChange, onDelete, onReport, onBlock }: {
   comments: Comment[];
   allComments: Comment[];
   currentUser: CurrentUser | null;
@@ -409,6 +423,8 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
   onSaveEdit: (id: string) => void;
   onEditBodyChange: (body: string) => void;
   onDelete: (id: string) => void;
+  onReport: (c: Comment) => void;
+  onBlock: (c: Comment) => void;
 }) {
   const t = useT();
   let lastDay = '';
@@ -493,6 +509,16 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
                         </button>
                         <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onDelete(c.id)} title={t('common.delete')} aria-label={t('common.action.deleteComment')}>
                           <Trash2 className="size-3 text-destructive" />
+                        </button>
+                      </>
+                    )}
+                    {currentUser && !isMine && (
+                      <>
+                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onReport(c)} title={t('moderation.action.report')} aria-label={t('moderation.action.report')}>
+                          <Flag className="size-3 text-muted-foreground" />
+                        </button>
+                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onBlock(c)} title={t('moderation.action.blockName', { name: displayName })} aria-label={t('moderation.action.blockName', { name: displayName })}>
+                          <Ban className="size-3 text-destructive" />
                         </button>
                       </>
                     )}

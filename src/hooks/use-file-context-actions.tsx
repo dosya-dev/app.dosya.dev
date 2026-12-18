@@ -24,6 +24,8 @@ import { LockModal, type LockTarget } from '@/components/lock-modal';
 import { HideModal } from '@/components/hide-modal';
 import { FileInfoDialog, type InfoTarget } from '@/components/file-info-dialog';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import type { ReportTarget } from '@/lib/moderation';
 import { API_BASE, apiErrorMessage } from '@/api/client';
 import { useFavouriteFiles } from '@/hooks/use-favourite-files';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -75,6 +77,7 @@ export function useFileContextActions({ files, canLock = false, canHide = false,
   const [groupTarget, setGroupTarget] = useState<{ id: string; name: string; type: 'file' } | null>(null);
   const [groups, setGroups] = useState<GroupRef[]>([]);
   const [versionTarget, setVersionTarget] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const versionInput = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(() => {
@@ -116,6 +119,10 @@ export function useFileContextActions({ files, canLock = false, canHide = false,
       twin: isLiveStill(f) ? { id: f.live_video_id!, name: liveTwinOf(files, f)?.name ?? t('files.label.itsLivePhotoVideo') } : null,
       withTwin: true,
     }),
+    // Report (Guideline 1.2): what another member uploaded, never your own.
+    onReport: userId && f.uploaded_by !== userId
+      ? () => setReportTarget({ type: 'file', id: f.id, name: f.name, workspaceId: wsId, reportedUserId: f.uploaded_by })
+      : undefined,
     extra: extraItems?.(f),
   });
 
@@ -177,6 +184,7 @@ export function useFileContextActions({ files, canLock = false, canHide = false,
       <LockModal open={!!lockTarget} target={lockTarget} onClose={() => setLockTarget(null)} onDone={refresh} />
       <HideModal open={!!hideTarget} target={hideTarget} onClose={() => setHideTarget(null)} onDone={refresh} />
       <FileInfoDialog target={infoTarget} onClose={() => setInfoTarget(null)} />
+      <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
       <AddToGroupDialog target={groupTarget} groups={groups} onClose={() => setGroupTarget(null)} />
       <VersionUploadInput
         inputRef={(el) => { versionInput.current = el; }}

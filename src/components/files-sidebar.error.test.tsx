@@ -89,7 +89,13 @@ describe('FilesSidebar: failed favourites and groups', () => {
     expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
   });
 
-  it('still shows the empty copy when both lists load empty', async () => {
+  it('empty sections start closed with a count of 0, and open to a one-line hint', async () => {
+    // Option B of the 2026-12-18 sidebar redesign: no full empty state in
+    // the rail; an empty section is one header row until it is opened.
+    try {
+      localStorage.removeItem('dosya_fs_section_favourites_open');
+      localStorage.removeItem('dosya_fs_section_groups_open');
+    } catch { /* none */ }
     apiMock.mockImplementation(async (path: string) => {
       if (path.startsWith('/api/favourites')) return { ok: true, files: [] };
       if (path.startsWith('/api/groups')) return { ok: true, groups: [] };
@@ -97,7 +103,20 @@ describe('FilesSidebar: failed favourites and groups', () => {
     });
     await render();
     expect(container!.querySelector('[data-testid="error-state"]')).toBeNull();
-    expect(container!.textContent).toContain('No favourites yet');
-    expect(container!.textContent).toContain('No groups yet');
+    const favToggle = container!.querySelector('button[aria-controls="fs-section-favourites"]') as HTMLButtonElement;
+    const groupsToggle = container!.querySelector('button[aria-controls="fs-section-groups"]') as HTMLButtonElement;
+    expect(favToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(groupsToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(favToggle.textContent).toContain('0');
+    expect(container!.textContent).not.toContain('No favourites yet');
+    expect(container!.textContent).not.toContain('Star a file');
+
+    await act(async () => { favToggle.click(); });
+    expect(favToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container!.querySelector('#fs-section-favourites')!.textContent).toContain('Star a file');
+    // The choice is the person's and outlives the page.
+    expect(localStorage.getItem('dosya_fs_section_favourites_open')).toBe('1');
+    // New group stays one click away while the section is shut.
+    expect(container!.querySelector('button[aria-label="New group"]')).not.toBeNull();
   });
 });

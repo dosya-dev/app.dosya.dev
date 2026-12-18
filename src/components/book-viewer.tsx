@@ -408,6 +408,13 @@ export function BookViewer({
             data-testid="book-frame"
             title={tr('common.tooltip.bookFileName', { fileName: file.name })}
             src="/reader/index.html"
+            // The reader renders someone else's book. allow-same-origin keeps
+            // the synchronous __dosya* bridge above working (same origin, so
+            // contentWindow is reachable) and allow-scripts runs reader.js;
+            // everything else - popups, top navigation, forms, downloads,
+            // modals, pointer lock - is denied to the frame and, by nesting,
+            // to every blob: chapter frame inside it.
+            sandbox="allow-same-origin allow-scripts"
             className="h-full w-full border-none"
             style={{ background: theme.bg }}
           />

@@ -17,7 +17,13 @@ import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Search, X, Share2, Folder, Lock, Users, Eye, Mail, AlertCircle } from 'lucide-react';
+import { Search, X, Share2, Folder, Lock, Users, Eye, Mail, AlertCircle, MoreHorizontal, Flag, Ban } from 'lucide-react';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import { BlockDialog, type BlockRequest } from '@/components/moderation/block-dialog';
+import type { ReportTarget } from '@/lib/moderation';
 import { CopyCheck } from '@/components/ui/copy-check';
 import { humanSize, timeAgo, colorFor, labelFor } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
@@ -69,6 +75,8 @@ interface SharedWithMe {
   expires_at: number | null; revoked_at: number | null;
   status: string; shared_at: number; invited_at: number;
   verified_at: number | null; sender_name: string | null;
+  /** Who shared it: what Report names and Block sender blocks. Null when the account is gone. */
+  sender_id: string | null;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -462,6 +470,10 @@ function WithMePanel({ rows, loading, error, onRetry, emailVerified }: {
   emailVerified: boolean;
 }) {
   const t = useT();
+  // Report / Block sender (Guideline 1.2). The server drops a blocked
+  // sender's links, so a refetch is all the list needs afterwards.
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [blockRequest, setBlockRequest] = useState<BlockRequest | null>(null);
   if (loading) {
     return <div className="px-8 pt-4 space-y-2">{[1,2,3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>;
   }
@@ -502,6 +514,7 @@ function WithMePanel({ rows, loading, error, onRetry, emailVerified }: {
             {[t('common.label.fileTitleCase'), t('shared.label.from'), t('lan-transfer.label.received'), t('common.column.expiry'), t('common.column.status')].map((h, i) => (
               <TableHead key={i} className={`h-auto text-[10px] font-semibold text-muted-foreground uppercase tracking-wider py-2.5 px-2 ${i === 0 ? 'ps-0' : ''}`}>{h}</TableHead>
             ))}
+            <TableHead className="h-auto w-10 py-2.5 px-2"><span className="sr-only">{t('common.label.actions')}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -547,11 +560,34 @@ function WithMePanel({ rows, loading, error, onRetry, emailVerified }: {
                     {statusLabel(t, l.status)}
                   </Badge>
                 </TableCell>
+                <TableCell className="py-3 px-2 text-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={t('common.accessibility.actionsForName', { name: l.display_name })}
+                      data-testid={`with-me-actions-${l.link_id}`}
+                      className="size-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-40">
+                      <DropdownMenuItem onClick={() => setReportTarget({ type: 'share', id: l.link_id, name: l.display_name, reportedUserId: l.sender_id })}>
+                        <Flag /> {t('moderation.action.report')}
+                      </DropdownMenuItem>
+                      {l.sender_id && (
+                        <DropdownMenuItem variant="destructive" onClick={() => setBlockRequest({ target: { userId: l.sender_id! }, name: l.sender_name })}>
+                          <Ban /> {t('moderation.action.blockSender')}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
               </TableRow>
             );
           })}
         </TableBody>
       </Table>
+      <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      <BlockDialog request={blockRequest} onClose={() => setBlockRequest(null)} onBlocked={onRetry} />
     </div>
   );
 }

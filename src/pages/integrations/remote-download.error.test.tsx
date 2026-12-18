@@ -53,3 +53,43 @@ describe('remote download: a failed jobs load', () => {
     expect(container.textContent).toContain('No remote downloads yet');
   });
 });
+
+describe('remote download: the daily allowance strip', () => {
+  async function mount(limit: unknown) {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/remote-downloads?')) return { ok: true, jobs: [], limit };
+      return { ok: true };
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root!.render(<MemoryRouter><RemoteDownloadPage /></MemoryRouter>); });
+    await flush();
+  }
+
+  it('shows the figure from the list response', async () => {
+    await mount({ scope: 'account', used: 312, max: 1000, frees_at: null });
+    const strip = container!.querySelector('[data-testid="remote-download-limit"]')!;
+    expect(strip).not.toBeNull();
+    expect(strip.textContent).toContain('312');
+    expect(strip.getAttribute('data-state')).toBe('ok');
+  });
+
+  it('disables Fetch once the allowance is used up', async () => {
+    await mount({ scope: 'account', used: 1000, max: 1000, frees_at: Math.floor(Date.now() / 1000) + 3600 });
+    const textarea = container!.querySelector('textarea')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(textarea, 'https://example.com/a.zip');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const fetchButton = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Fetch file'))!;
+    expect(fetchButton.disabled).toBe(true);
+    expect(container!.querySelector('[data-state="reached"]')).not.toBeNull();
+  });
+
+  it('shows nothing when the server could not read it', async () => {
+    await mount(null);
+    expect(container!.querySelector('[data-testid="remote-download-limit"]')).toBeNull();
+  });
+});

@@ -180,4 +180,42 @@ describe('CommentsPanel', () => {
     await act(async () => { retry.click(); });
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
+  describe('Report and Block (Guideline 1.2)', () => {
+    const buttons = () => [...el!.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+
+    it('offers Report and Block on someone else\'s comment, not on your own', async () => {
+      await setup([c({ id: 'mine' }), c({ id: 'theirs', user_id: 'u_ada', user_name: 'Ada', anchor_ms: null })]);
+      await settle();
+      expect(buttons().filter((b) => b === 'Report')).toHaveLength(1);
+      expect(buttons()).toContain('Block Ada');
+      // Your own still has Edit and Delete, and nothing to report.
+      expect(buttons().filter((b) => b === 'Edit')).toHaveLength(1);
+    });
+
+    it('Block asks "Are you sure?", blocks the author and reloads the thread', async () => {
+      const { api } = await import('@/api/client');
+      const { thread } = await setup([c({ id: 'theirs', user_id: 'u_ada', user_name: 'Ada', anchor_ms: null })]);
+      await settle();
+      const block = [...el!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Block Ada')!;
+      await act(async () => { block.click(); });
+      await settle();
+      const dialog = document.querySelector<HTMLElement>('[data-testid="block-dialog"]')!;
+      expect(dialog.textContent).toContain('Are you sure?');
+      await act(async () => { dialog.querySelector<HTMLElement>('[data-testid="block-confirm"]')!.click(); });
+      await settle();
+      expect(api).toHaveBeenCalledWith('/api/me/blocks', { method: 'POST', body: JSON.stringify({ user_id: 'u_ada' }) });
+      expect(thread.reload).toHaveBeenCalled();
+    });
+
+    it('Report opens the form on that comment', async () => {
+      await setup([c({ id: 'theirs', user_id: 'u_ada', user_name: 'Ada', body: 'rude words', anchor_ms: null })]);
+      await settle();
+      const report = [...el!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Report')!;
+      await act(async () => { report.click(); });
+      await settle();
+      expect(document.querySelector('[data-testid="report-target"]')!.textContent).toContain('You are reporting rude words.');
+    });
+  });
 });

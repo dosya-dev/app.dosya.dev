@@ -4,7 +4,7 @@ import { CodeBlock } from '@/components/integrations/code-block';
 import { useIntegrationCtx } from '@/hooks/use-integration-ctx';
 import { usePermissions } from '@/hooks/use-permissions';
 import { Lock } from 'lucide-react';
-import { getIntegration, s3Endpoint, S3_REGION, s3AwsConfig, s3Examples, s3BucketAlias } from '@/lib/integrations';
+import { getIntegration, s3Endpoint, S3_HOST_ENDPOINT, S3_REGION, s3AwsConfig, s3Examples, s3BucketAlias } from '@/lib/integrations';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -53,6 +53,8 @@ export default function S3Setup() {
             `Bucket     ${ctx.workspaceId}`,
           ].join('\n')}
         />
+        <p>{t('integrations-s3.description.someBackupToolsReadTheFirstPartOfThePathAsTheBucket')}</p>
+        <CodeBlock lang="text" code={S3_HOST_ENDPOINT} />
         {bucketAlias && (
           <>
             <p>{t('integrations-s3.description.appsThatOnlyAcceptLowercaseBucketNames')}</p>

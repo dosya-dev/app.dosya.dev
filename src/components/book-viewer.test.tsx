@@ -25,6 +25,18 @@ function send(data: unknown, source: Window, origin = window.location.origin) {
   });
 }
 
+describe('BookViewer reader frame', () => {
+  // Bounty (reader isolation): the frame shows untrusted books, so it is
+  // sandboxed. allow-same-origin is required for the synchronous __dosya*
+  // bridge; nothing beyond scripts is granted.
+  it('sandboxes the reader frame to same-origin scripts only', async () => {
+    await mount();
+    const frame = shown!.container.querySelector('[data-testid="book-frame"]') as HTMLIFrameElement;
+    expect(frame.getAttribute('src')).toBe('/reader/index.html');
+    expect(frame.getAttribute('sandbox')!.split(/\s+/).sort()).toEqual(['allow-same-origin', 'allow-scripts']);
+  });
+});
+
 describe('BookViewer message bridge', () => {
   it('opens an http(s) link the reader frame hands over', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);

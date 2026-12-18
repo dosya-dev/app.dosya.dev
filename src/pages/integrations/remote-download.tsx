@@ -17,7 +17,8 @@ import { timeAgo, humanSize } from '@/lib/helpers';
 import { toast } from '@/lib/toast';
 import { t, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
-import { useRemoteDownloads } from '@/stores/remote-downloads';
+import { useRemoteDownloads, type RemoteDownloadLimit } from '@/stores/remote-downloads';
+import { RemoteDownloadLimitStrip, limitState } from '@/components/integrations/remote-download-limit';
 
 const meta = getIntegration('remote-download')!;
 const POLL_MS = 3_000;
@@ -73,6 +74,7 @@ export default function RemoteDownloadPage() {
   const t = useT();
   const workspaceId = useWorkspace((s) => s.activeId);
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [limit, setLimit] = useState<RemoteDownloadLimit | null>(null);
   const [text, setText] = useState('');
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
   const [folder, setFolder] = useState<{ id: string | null; name: string }>({ id: null, name: '' });
@@ -85,8 +87,11 @@ export default function RemoteDownloadPage() {
   const load = useCallback(async () => {
     if (!workspaceId) return;
     try {
-      const data = await api<{ ok: boolean; jobs: Job[] }>(`/api/remote-downloads?workspace_id=${workspaceId}`);
+      const data = await api<{ ok: boolean; jobs: Job[]; limit?: RemoteDownloadLimit | null }>(`/api/remote-downloads?workspace_id=${workspaceId}`);
       setJobs(data.jobs ?? []);
+      // The sidebar card shows the same figure.
+      setLimit(data.limit ?? null);
+      useRemoteDownloads.setState({ limit: data.limit ?? null });
       setLoadError(null);
     } catch (err) {
       setLoadError(apiErrorMessage(err));
@@ -104,6 +109,7 @@ export default function RemoteDownloadPage() {
   }, [hasActive, load]);
 
   const links = parseLinks(text);
+  const limitReached = limit !== null && limitState(limit) === 'reached';
 
   function start(url: string, folderId: string | null) {
     return api<{ ok: boolean; job: Job }>('/api/remote-downloads', {
@@ -121,12 +127,14 @@ export default function RemoteDownloadPage() {
     const started: Job[] = [];
     const left: string[] = [];
     let firstError: unknown = null;
+    let limited = false;
     for (let i = 0; i < links.length; i++) {
       try {
         started.push(await start(links[i], folder.id));
       } catch (err) {
         firstError ??= err;
         if (err instanceof ApiError && err.status === 429) {
+          limited = true;
           left.push(...links.slice(i));
           break;
         }
@@ -137,6 +145,9 @@ export default function RemoteDownloadPage() {
       setJobs((prev) => [...started.reverse(), ...(prev ?? [])]);
       useRemoteDownloads.getState().refresh();
     }
+    // A 429 may be the daily allowance: re-read it so the strip turns red
+    // with the time to the next slot, rather than only a toast.
+    if (started.length || limited) void load();
     setText(left.join('\n'));
     if (left.length === 0) {
       toast.success(
@@ -214,11 +225,12 @@ export default function RemoteDownloadPage() {
           <Button variant="outline" onClick={() => setPickerOpen(true)}>
             <Folder className="size-4" /> {folder.id ? folder.name : t('common.label.home')}
           </Button>
-          <Button onClick={submit} disabled={links.length === 0 || submitting}>
+          <Button onClick={submit} disabled={links.length === 0 || submitting || limitReached}>
             {submitting ? <Loader2 className="size-4 animate-spin" /> : <CloudDownload className="size-4" />}
             {links.length > 1 ? t('integrations-remote-download.action.fetchCountFiles', { count: links.length }) : t('integrations-remote-download.action.fetchFile')}
           </Button>
         </div>
+        {limit && <RemoteDownloadLimitStrip limit={limit} className="-mx-4 -mb-4 mt-3 rounded-b-[inherit]" />}
       </Card>
 
       {jobs === null && loadError !== null ? (

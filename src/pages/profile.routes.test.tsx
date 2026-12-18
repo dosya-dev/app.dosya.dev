@@ -41,6 +41,7 @@ function answer(path: string): unknown {
   if (path === '/api/workspaces') return { ok: true, workspaces: [] };
   if (path === '/api/cloud/accounts') return { ok: true, accounts: [] };
   if (path === '/api/me/ai-connections') return { ok: true, connections: [] };
+  if (path === '/api/me/blocks') return { ok: true, blocks: [] };
   if (path === '/api/me/notifications') return { ok: true, groups: [], channels: {} };
   if (path === '/api/me/delete-preview') return { ok: true, workspaces: [], file_count: 0, window_days: 30, deletion_scheduled_for: null };
   return { ok: true };
@@ -142,7 +143,7 @@ describe('profile routes', () => {
     const links = Array.from(container!.querySelectorAll('a[href^="/profile/"]')).map((a) => a.getAttribute('href'));
     expect(links).toEqual([
       '/profile/identity', '/profile/appearance', '/profile/password', '/profile/api', '/profile/sessions',
-      '/profile/notifications', '/profile/integrations', '/profile/ai-apps', '/profile/workspaces', '/profile/privacy', '/profile/delete',
+      '/profile/notifications', '/profile/integrations', '/profile/ai-apps', '/profile/blocked', '/profile/workspaces', '/profile/privacy', '/profile/delete',
     ]);
     expect(headings()).toEqual([]);
   });

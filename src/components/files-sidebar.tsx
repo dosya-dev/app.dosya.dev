@@ -3,7 +3,6 @@ import { localDigits } from '@/lib/format-locale';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { api, apiErrorMessage } from '@/api/client';
 import { ErrorState } from '@/components/ui/error-state';
-import { EmptyState } from '@/components/ui/empty-state';
 import { fileIconSrc } from '@/lib/helpers';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { useWorkspace } from '@/stores/workspace';
@@ -35,6 +34,54 @@ interface GroupFile { file_id: string; file_name: string; folder_id: string | nu
 interface Group { id: string; name: string; color: string; folders: GroupFolder[]; files: GroupFile[] }
 
 type Filter = 'all' | 'documents' | 'videos' | 'images' | 'shared' | 'deleted' | 'hidden';
+
+type SectionKey = 'favourites' | 'groups';
+const sectionPrefKey = (k: SectionKey) => `dosya_fs_section_${k}_open`;
+
+/** The person's own open/closed choice for a section, or null when they never made one. */
+function readSectionPref(k: SectionKey): boolean | null {
+  try {
+    const v = localStorage.getItem(sectionPrefKey(k));
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSectionPref(k: SectionKey, open: boolean) {
+  try { localStorage.setItem(sectionPrefKey(k), open ? '1' : '0'); } catch { /* private mode: the choice lasts this page only */ }
+}
+
+/**
+ * A sidebar section header that opens and closes its section (2026-12-18
+ * redesign, option B). The full-page empty state (icon tile, title, wrapped
+ * sentence) outweighed the 12 px nav above it in a 192 px rail, so a section
+ * is now one row: chevron, name, count. Empty sections start closed; opening
+ * one shows a one-line hint. `actions` sit beside the toggle, never inside
+ * it, so a nested button never swallows the click.
+ */
+function SectionHeader({ id, label, count, open, onToggle, actions, expandLabel, collapseLabel }: {
+  id: string; label: string; count: number | null; open: boolean; onToggle: () => void;
+  actions?: React.ReactNode; expandLabel: string; collapseLabel: string;
+}) {
+  return (
+    <div className="flex items-center gap-0.5">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={id}
+        title={open ? collapseLabel : expandLabel}
+        className="flex-1 min-w-0 flex items-center gap-1.5 h-7 ps-1.5 pe-2 rounded-md text-[11px] font-semibold text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors text-start"
+      >
+        <ChevronRight className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : 'rtl:rotate-180'}`} />
+        <span className="truncate">{label}</span>
+        {count !== null && <span className="ms-auto font-normal text-muted-foreground/80 tabular-nums">{localDigits(count)}</span>}
+      </button>
+      {actions}
+    </div>
+  );
+}
 
 // Holds message KEYS; the sidebar translates them at render.
 const NAV_ITEMS: { value: Filter; labelKey: 'common.label.all' | 'common.label.documents.documents' | 'common.label.videos' | 'common.label.images' | 'common.label.shared' | 'common.label.deleted' | 'common.label.hidden'; icon: React.ReactNode }[] = [
@@ -101,6 +148,15 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
   const [groupsLoaded, setGroupsLoaded] = useState(false);
   const [groupsError, setGroupsError] = useState<string | null>(null);
   const [fileRequestCount, setFileRequestCount] = useState(0);
+
+  // Open/closed per section. No stored choice: open when the section has
+  // something in it, closed when it is empty.
+  const [favPref, setFavPref] = useState<boolean | null>(() => readSectionPref('favourites'));
+  const [groupsPref, setGroupsPref] = useState<boolean | null>(() => readSectionPref('groups'));
+  const favOpen = favPref ?? favourites.length > 0;
+  const groupsOpen = groupsPref ?? groups.length > 0;
+  const toggleFavSection = () => { const next = !favOpen; setFavPref(next); writeSectionPref('favourites', next); };
+  const toggleGroupsSection = () => { const next = !groupsOpen; setGroupsPref(next); writeSectionPref('groups', next); };
 
   // Group modal
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -320,24 +376,32 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
             <div className="mx-3 border-t mb-3" />
 
             {/* Favourites */}
-            <div className="px-3 mb-4">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <Star className="size-3 text-muted-foreground" />
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t('common.label.favourites')}</span>
-              </div>
+            <div className="px-1.5 mb-2">
+              <SectionHeader
+                id="fs-section-favourites"
+                label={t('common.label.favourites')}
+                count={favLoaded && !favError ? favourites.length : null}
+                open={favOpen || !!favError}
+                onToggle={toggleFavSection}
+                expandLabel={t('common.action.expand')}
+                collapseLabel={t('common.action.collapse')}
+              />
+              <div id="fs-section-favourites">
+              {/* A failed load shows whether or not the section is open:
+                  hiding it would read as "nothing starred". */}
               {favError ? (
                 <ErrorState inline icon={Star} description={favError} onRetry={() => { void loadFavourites(); }} />
-              ) : !favLoaded ? null : favourites.length === 0 ? (
-                <EmptyState size="inline" icon={Star} title={t('common.label.noFavouritesYet')} description={t('files.empty.starAFileToKeepItHere')} />
+              ) : !favLoaded || !favOpen ? null : favourites.length === 0 ? (
+                <p className="ps-7 pe-2 pt-0.5 pb-1.5 text-[11px] leading-snug text-muted-foreground">{t('files.empty.starAFileToKeepItHere')}</p>
               ) : (
                 <div className="space-y-0.5">
                   {favourites.map((f) => (
                     <div key={f.file_id} className="group/fav flex items-center gap-1 rounded hover:bg-muted/50">
                       <button
                         onClick={() => onFavouriteClick(f.file_id)}
-                        className="flex items-center gap-2 px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground flex-1 min-w-0 text-start"
+                        className="flex items-center gap-2.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground flex-1 min-w-0 text-start"
                       >
-                        <Star className="size-2.5 text-orange-400 fill-orange-400 shrink-0" />
+                        <Star className="size-3.5 text-orange-400 fill-orange-400 shrink-0" />
                         <span className="truncate">{f.file_name}</span>
                       </button>
                       <button
@@ -352,32 +416,36 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                   ))}
                 </div>
               )}
+              </div>
             </div>
 
             {/* Groups */}
-            <div className="px-3">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <FolderOpen className="size-3 text-muted-foreground" />
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex-1">{t('common.heading.groups')}</span>
-                <button
-                  onClick={() => setGroupModalOpen(true)}
-                  className="relative size-4 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground after:absolute after:-inset-1"
-                  title={t('common.action.newGroup')}
-                  aria-label={t('common.action.newGroup')}
-                >
-                  <Plus className="size-3" />
-                </button>
-              </div>
+            <div className="px-1.5">
+              <SectionHeader
+                id="fs-section-groups"
+                label={t('common.heading.groups')}
+                count={groupsLoaded && !groupsError ? groups.length : null}
+                open={groupsOpen || !!groupsError}
+                onToggle={toggleGroupsSection}
+                expandLabel={t('common.action.expand')}
+                collapseLabel={t('common.action.collapse')}
+                actions={(
+                  <button
+                    type="button"
+                    onClick={() => setGroupModalOpen(true)}
+                    className="relative size-6 shrink-0 rounded flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground after:absolute after:-inset-1"
+                    title={t('common.action.newGroup')}
+                    aria-label={t('common.action.newGroup')}
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                )}
+              />
+              <div id="fs-section-groups">
               {groupsError ? (
                 <ErrorState inline title={t('files.error.couldNotLoadYourGroups')} description={groupsError} onRetry={() => { void loadGroups(); }} />
-              ) : !groupsLoaded ? null : groups.length === 0 ? (
-                <EmptyState
-                  size="inline"
-                  icon={FolderOpen}
-                  title={t('common.empty.noGroupsYet')}
-                  description={t('files.empty.collectFilesFromAnyFolderInOnePlace')}
-                  secondary={{ label: t('common.action.newGroup'), onClick: () => setGroupModalOpen(true) }}
-                />
+              ) : !groupsLoaded || !groupsOpen ? null : groups.length === 0 ? (
+                <p className="ps-7 pe-2 pt-0.5 pb-1.5 text-[11px] leading-snug text-muted-foreground">{t('files.empty.collectFilesFromAnyFolderInOnePlace')}</p>
               ) : (
                 <div className="space-y-0.5">
                   {groups.map((g) => {
@@ -399,12 +467,12 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                           </button>
                           <button
                             onClick={() => onGroupClick(g.id)}
-                            className="flex items-center gap-1.5 pe-2 py-1 flex-1 min-w-0 text-start text-[11px] text-muted-foreground hover:text-foreground"
+                            className="flex items-center gap-2 pe-2 py-1.5 flex-1 min-w-0 text-start text-xs text-muted-foreground hover:text-foreground"
                             title={t('common.action.openGroup')}
                           >
                             <div className="size-2.5 rounded-full shrink-0" style={{ background: g.color || '#a0a0a0' }} />
                             <span className="truncate flex-1">{g.name}</span>
-                            <span className="text-[9px] text-muted-foreground/60">{localDigits(itemCount)}</span>
+                            <span className="text-[11px] text-muted-foreground/80 tabular-nums">{localDigits(itemCount)}</span>
                           </button>
                           <button
                             className="opacity-0 group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 focus-visible:opacity-100 shrink-0 px-1"
@@ -453,6 +521,7 @@ export function FilesSidebar({ onFilterChange, onFavouriteClick, onGroupClick, f
                   })}
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}

@@ -40,7 +40,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
-import { Upload, FolderPlus, Search, ChevronRight, Home, Download, Share2, Trash2, MoreHorizontal, FolderOpen, Grid3X3, List, Loader2, Lock, Pencil, Copy, Move, Eye, EyeOff, MessageSquare, Star, SlidersHorizontal, RotateCcw, RefreshCw, Info, ArrowUp, ArrowDown, ZoomIn, ZoomOut, FileCode, FileText, FileType, SearchX } from 'lucide-react';
+import { Upload, FolderPlus, Search, ChevronRight, Home, Download, Share2, Trash2, MoreHorizontal, FolderOpen, Grid3X3, List, Loader2, Lock, Pencil, Copy, Move, Eye, EyeOff, MessageSquare, Star, SlidersHorizontal, RotateCcw, RefreshCw, Info, ArrowUp, ArrowDown, ZoomIn, ZoomOut, FileCode, FileText, FileType, SearchX, Flag } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -67,6 +67,8 @@ import { FileViewer } from '@/components/file-viewer';
 import { LockModal, type LockTarget } from '@/components/lock-modal';
 import { FolderLockedPanel } from '@/components/folder-locked-panel';
 import { HideModal } from '@/components/hide-modal';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import type { ReportTarget } from '@/lib/moderation';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { OriginBadge } from '@/components/origin-badge';
@@ -367,6 +369,8 @@ export default function FilesPage() {
   // Context menu
   const [ctxPos, setCtxPos] = useState<ContextMenuPosition | null>(null);
   const [ctxTarget, setCtxTarget] = useState<{ type: 'file' | 'folder' | 'blank'; item?: FileItem | FolderItem } | null>(null);
+  // Report (Guideline 1.2): offered on what another member uploaded or created.
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   // Modals
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
@@ -1849,6 +1853,9 @@ export default function FilesPage() {
       onLock: () => setLockTarget({ id: f.id, name: f.name, type: 'file', size_bytes: f.size_bytes, extension: f.extension, lock_mode: f.lock_mode }),
       onHide: () => setHideTarget({ id: f.id, name: f.name, type: 'file' }),
       onDelete: () => setDeleteTarget(fileDeleteTarget(f)),
+      onReport: currentUserId && f.uploaded_by !== currentUserId
+        ? () => setReportTarget({ type: 'file', id: f.id, name: f.name, workspaceId: wsId, reportedUserId: f.uploaded_by })
+        : undefined,
     });
   };
 
@@ -1888,6 +1895,11 @@ export default function FilesPage() {
       { label: f.lock_mode !== 'none' ? t('common.label.unlock') : t('files.label.lock'), icon: <Lock />, hidden: !canLock, onClick: () => setLockTarget({ id: f.id, name: f.name, type: 'folder', file_count: f.file_count, total_size_bytes: f.total_size_bytes, lock_mode: f.lock_mode }) },
       { label: f.is_hidden ? t('files.label.unhide') : t('files.label.hide'), icon: f.is_hidden ? <Eye /> : <EyeOff />, hidden: !canHide, onClick: () => setHideTarget({ id: f.id, name: f.name, type: 'folder' }) },
       { label: '', separator: true, onClick: () => {}, icon: null },
+      // Same rule as a file's Report: hidden on a folder you created yourself.
+      {
+        label: t('moderation.action.report'), icon: <Flag />, hidden: !currentUserId || f.created_by === currentUserId,
+        onClick: () => setReportTarget({ type: 'folder', id: f.id, name: f.name, workspaceId: wsId, reportedUserId: f.created_by }),
+      },
       { label: t('common.delete'), icon: <Trash2 />, hidden: !can('delete_any_file') && !can('delete_own_files'), onClick: () => setDeleteTarget({ id: f.id, name: f.name, type: 'folder' }), danger: true },
     ];
   };
@@ -2724,6 +2736,8 @@ export default function FilesPage() {
         // them) - clear explicitly so a stale id can't linger in the selection.
         onDone={() => { clearSelection(); loadFiles(); }}
       />
+
+      <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
 
       {/* Get-info dialog */}
       <FileInfoDialog

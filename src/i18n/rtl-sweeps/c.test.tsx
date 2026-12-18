@@ -191,7 +191,7 @@ const EN_BASELINE: Record<string, string> = {
   // sections now render the INLINE row card (tile + text + outline Try again).
   // Before: files sidebar "7542d95412ee", file detail panel "95a53e1d3ff0".
   // Re-recorded for the empty-state refit: inline rows lost the card and black tile.
-  "files sidebar": "16628efcc3dc",
+  "files sidebar": "0df974176cf0",
   "dashboard sidebar": "b659ebf930bf",
   "share modal": "9c6c8b0546fd",
   // Re-recorded for the empty-state refit (inline rows).

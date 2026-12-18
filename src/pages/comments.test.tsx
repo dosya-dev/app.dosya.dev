@@ -108,4 +108,47 @@ describe('CommentsPage', () => {
     expect(container.querySelector('[data-testid="error-state"]')).toBeNull();
     expect(container.querySelector('#comment-c1')).not.toBeNull();
   });
+
+  async function renderAs(userId: string) {
+    apiMock.mockImplementation((path: string) => Promise.resolve(
+      path.startsWith('/api/me/blocks')
+        ? { ok: true }
+        : path.startsWith('/api/me')
+          ? { user: { id: userId, name: 'Me', email: 'm@x.dev', avatar_url: null } }
+          : path.startsWith('/api/files')
+            ? { ok: true, files: [] }
+            : { ok: true },
+    ));
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<MemoryRouter initialEntries={['/comments?file_id=f1']}><CommentsPage /></MemoryRouter>);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+
+  it('offers Report and Block on someone else\'s message, and blocks only after "Are you sure?"', async () => {
+    await renderAs('u1');
+    expect(container!.querySelector('button[aria-label="Report"]')).not.toBeNull();
+    const block = container!.querySelector<HTMLButtonElement>('button[aria-label="Block Bob"]')!;
+    expect(block).not.toBeNull();
+    await act(async () => { block.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const dialog = document.querySelector<HTMLElement>('[data-testid="block-dialog"]')!;
+    expect(dialog.textContent).toContain('Are you sure?');
+    expect(apiMock).not.toHaveBeenCalledWith('/api/me/blocks', expect.anything());
+    vi.mocked(commentsApi.listComments).mockClear();
+    await act(async () => { dialog.querySelector<HTMLElement>('[data-testid="block-confirm"]')!.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(apiMock).toHaveBeenCalledWith('/api/me/blocks', { method: 'POST', body: JSON.stringify({ user_id: 'u2' }) });
+    // The thread is refetched; the server leaves the blocked person's comments out.
+    expect(commentsApi.listComments).toHaveBeenCalled();
+  });
+
+  it('offers neither on your own message', async () => {
+    await renderAs('u2');
+    expect(container!.querySelector('button[aria-label="Report"]')).toBeNull();
+    expect(container!.querySelector('button[aria-label^="Block"]')).toBeNull();
+  });
 });

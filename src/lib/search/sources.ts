@@ -18,6 +18,7 @@ const PROFILE_KEYWORDS: Record<string, string[]> = {
   notifications: ['email', 'alerts'],
   integrations: ['google drive', 'onedrive', 'dropbox', 'connected accounts'],
   'ai-apps': ['claude', 'chatgpt', 'mcp', 'ai', 'connector'],
+  blocked: ['block', 'unblock', 'blocked users', 'mute'],
   workspaces: ['workspace', 'leave workspace'],
   privacy: ['export', 'gdpr', 'download my data', 'data'],
   delete: ['close account', 'remove account', 'delete account'],

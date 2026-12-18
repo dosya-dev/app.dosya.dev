@@ -17,6 +17,7 @@ import SessionsPage from './sessions';
 import NotificationsPage from './notifications';
 import IntegrationsPage from './integrations';
 import AiAppsPage from './ai-apps';
+import BlockedPeoplePage from './blocked';
 import WorkspacesPage from './workspaces';
 import DeletePage from './delete';
 
@@ -128,6 +129,7 @@ function SectionBody({ id, ctx }: { id: SectionId; ctx: ProfileContext }) {
     case 'notifications': return <NotificationsPage />;
     case 'integrations': return <IntegrationsPage />;
     case 'ai-apps': return <AiAppsPage />;
+    case 'blocked': return <BlockedPeoplePage />;
     case 'workspaces': return <WorkspacesPage />;
     case 'privacy': return <PrivacySection />;
     case 'delete': return <DeletePage {...ctx} />;

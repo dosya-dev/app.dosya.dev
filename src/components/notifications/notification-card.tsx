@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { parseActions, relativeTime, isUnread, openDestination, type NotificationItem } from "../../lib/notifications";
 import { useNotifications } from "../../stores/notifications";
 import { NotificationIcon } from "./notification-icon";
 import { useT } from "../../lib/i18n";
+import { inviteTokenFromLink } from "../../lib/moderation";
+import { BlockDialog, type BlockRequest } from "../moderation/block-dialog";
 
 export function NotificationCard({ item }: { item: NotificationItem }) {
   const t = useT();
@@ -12,6 +15,10 @@ export function NotificationCard({ item }: { item: NotificationItem }) {
   const dismissItem = useNotifications((s) => s.dismissItem);
   const setOpen = useNotifications((s) => s.setOpen);
   const actions = parseActions(item.actions);
+  // "Block this person" on a workspace invitation (Guideline 1.2). The server
+  // finds the inviter from the token, so the card never needs their id.
+  const inviteToken = inviteTokenFromLink(item.type, item.link_path);
+  const [blockRequest, setBlockRequest] = useState<BlockRequest | null>(null);
   const now = Math.floor(Date.now() / 1000);
 
   function goTo(path: string | null) {
@@ -46,7 +53,7 @@ export function NotificationCard({ item }: { item: NotificationItem }) {
           <span className="ms-auto text-xs text-muted-foreground shrink-0">{relativeTime(item.created_at, now)}</span>
         </div>
         {item.body && <p id={bodyId} dir="auto" className="text-sm text-muted-foreground line-clamp-2">{item.body}</p>}
-        {actions.length > 0 && (
+        {(actions.length > 0 || inviteToken) && (
           <div className="relative z-[1] mt-1.5 flex gap-1.5">
             {actions.map((a, idx) => (
               <button
@@ -61,6 +68,15 @@ export function NotificationCard({ item }: { item: NotificationItem }) {
                 {a.label}
               </button>
             ))}
+            {inviteToken && (
+              <button
+                type="button"
+                className="text-xs px-2 py-1 rounded-md border text-destructive hover:bg-destructive/10"
+                onClick={() => setBlockRequest({ target: { inviteToken }, name: item.actor_name })}
+              >
+                {t('moderation.action.blockThisPerson')}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -72,6 +88,7 @@ export function NotificationCard({ item }: { item: NotificationItem }) {
       >
         <X className="size-3.5" />
       </button>
+      <BlockDialog request={blockRequest} onClose={() => setBlockRequest(null)} onBlocked={() => dismissItem(item.id)} />
     </div>
   );
 }

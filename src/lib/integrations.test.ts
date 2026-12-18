@@ -6,7 +6,7 @@ import {
   INTEGRATIONS, getIntegration, API_HOST, S3_REGION, ZAPIER_INVITE_URL, WORDPRESS_ORG_URL,
   MAC_APP_STORE_URL, MS_STORE_URL, SNAP_STORE_URL, N8N_NODE_PUBLISHED, N8N_PACKAGE_NAME, N8N_EXAMPLES_URL,
   rcloneConfig, webdavUrl, webdavWindowsMount, webdavLinuxMount,
-  sftpConnect, sftpConfig, s3Endpoint, s3Examples, s3BucketAlias, desktopDownload,
+  sftpConnect, sftpConfig, s3Endpoint, S3_HOST_ENDPOINT, s3Examples, s3BucketAlias, desktopDownload,
   cliExamples, restExample, badgeSnippet, BADGE_FILES, BADGE_HREF,
 } from './integrations';
 import { ZAPIER_BRAND } from './zapier-brand';
@@ -303,6 +303,8 @@ describe('snippet builders inject context + use the API host', () => {
   });
   it('s3 endpoint/region/bucket', () => {
     expect(s3Endpoint()).toBe('https://api.dosya.dev/s3');
+    // The host form has no /s3 path, so restic/Kopia/minio-go take the workspace as the bucket.
+    expect(S3_HOST_ENDPOINT).toBe('https://s3.dosya.dev');
     expect(S3_REGION).toBe('us-east-1');
     expect(s3Examples(ctx)).toContain('s3://ws_abc123/');
   });

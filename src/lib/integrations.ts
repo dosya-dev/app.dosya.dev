@@ -352,6 +352,14 @@ export function s3Endpoint(): string {
 }
 
 /**
+ * The S3 gateway's own host (apps/api/src/lib/s3/host-style.ts). restic,
+ * Kopia, minio-go clients and NAS backup apps take a bare host and read the
+ * first path segment as the bucket, so on s3Endpoint() they would see a bucket
+ * named "s3". This host answers the same gateway without the /s3 prefix.
+ */
+export const S3_HOST_ENDPOINT = 'https://s3.dosya.dev';
+
+/**
  * The workspace id as a bucket name that passes AWS bucket rules: lowercase,
  * with `ws-` in place of `ws_`. Apps such as Duplicati reject the canonical
  * mixed-case id; the S3 gateway maps this spelling back to the same workspace

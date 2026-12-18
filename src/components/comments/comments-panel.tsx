@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CornerDownRight, Pencil, Trash2, MessageSquare } from 'lucide-react';
+import { Ban, CornerDownRight, Flag, Pencil, Trash2, MessageSquare } from 'lucide-react';
 import { api } from '@/api/client';
 import { toast } from '@/lib/toast';
 import { ErrorState } from '@/components/ui/error-state';
@@ -10,6 +10,9 @@ import { useAnchorTarget, useAnchorMarkers } from './anchor-context';
 import { anchorLabel, isOlderVersion } from './format';
 import { CommentBody } from './comment-body';
 import { MentionComposer } from './mention-composer';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import { BlockDialog, type BlockRequest } from '@/components/moderation/block-dialog';
+import { REPORT_NAME_MAX, type ReportTarget } from '@/lib/moderation';
 import { deleteComment, editComment, postComment } from './api';
 import type { Comment, DraftAnchor } from './types';
 import type { useFileComments } from './use-file-comments';
@@ -31,6 +34,9 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
   const [anchor, setAnchor] = useState<DraftAnchor>(null);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // Report and Block, offered on other people's comments (Guideline 1.2).
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [blockRequest, setBlockRequest] = useState<BlockRequest | null>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
 
   useEffect(() => { api<{ user: { id: string } }>('/api/me').then((d) => setMe(d.user), () => {}); }, []);
@@ -144,6 +150,27 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
               <Trash2 className="size-3" />{t('common.delete')}
             </button>
           )}
+          {me && !mine && (
+            <>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 hover:text-foreground"
+                onClick={() => setReportTarget({
+                  type: 'comment', id: c.id, name: c.body.slice(0, REPORT_NAME_MAX),
+                  workspaceId, reportedUserId: c.user_id,
+                })}
+              >
+                <Flag className="size-3" />{t('moderation.action.report')}
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-w-0 items-center gap-1 hover:text-destructive"
+                onClick={() => setBlockRequest({ target: { userId: c.user_id }, name: c.user_name || c.user_email || null })}
+              >
+                <Ban className="size-3 shrink-0" /><span className="truncate">{t('moderation.action.blockName', { name: c.user_name || c.user_email })}</span>
+              </button>
+            </>
+          )}
         </div>
       </li>
     );
@@ -178,6 +205,8 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
           onSubmit={submit}
         />
       </div>
+      <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      <BlockDialog request={blockRequest} onClose={() => setBlockRequest(null)} onBlocked={() => { void thread.reload(); }} />
     </div>
   );
 }

@@ -10,7 +10,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import {
-  Copy, Download, Eye, EyeOff, FolderPlus, History, Info, Loader2, Lock, MessageSquare, Move, Pencil,
+  Copy, Download, Eye, EyeOff, Flag, FolderPlus, History, Info, Loader2, Lock, MessageSquare, Move, Pencil,
   Share2, SquarePen, Star, Trash2, Upload,
 } from 'lucide-react';
 import { api, apiErrorMessage } from '@/api/client';
@@ -57,6 +57,12 @@ export interface FileMenuContext {
   onLock: () => void;
   onHide: () => void;
   onDelete: () => void;
+  /**
+   * Report (App Review Guideline 1.2). Left out for a file the viewer uploaded
+   * themselves, which is the phone's rule: you report what someone else put
+   * in front of you.
+   */
+  onReport?: () => void;
   /** The extension point: a surface's own items, in a group of their own just above Delete. */
   extra?: ContextMenuItem[];
 }
@@ -97,6 +103,7 @@ export function fileMenuItems(f: FileItem, c: FileMenuContext): ContextMenuItem[
     { label: f.is_hidden ? t('files.label.unhide') : t('files.label.hide'), icon: f.is_hidden ? <Eye /> : <EyeOff />, hidden: !c.canHide, onClick: c.onHide },
     ...(extra.length > 0 ? [SEPARATOR, ...extra] : []),
     SEPARATOR,
+    { label: t('moderation.action.report'), icon: <Flag />, hidden: !c.onReport, onClick: () => c.onReport?.() },
     { label: t('common.delete'), icon: <Trash2 />, hidden: !c.canDelete, onClick: c.onDelete, danger: true },
   ];
 }

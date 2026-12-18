@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { t, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 import {
-  User, Lock, Key, Monitor, Bell, Plug, Building2, Trash2, Check, Loader2, ShieldCheck, Palette, Bot,
+  User, Lock, Key, Monitor, Bell, Plug, Building2, Trash2, Check, Loader2, ShieldCheck, Palette, Bot, Ban,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -65,7 +65,7 @@ export interface ProfileContext {
 // page without a mapping table.
 export type SectionId =
   | 'identity' | 'appearance' | 'password' | 'api' | 'sessions'
-  | 'notifications' | 'integrations' | 'ai-apps' | 'workspaces' | 'privacy' | 'delete';
+  | 'notifications' | 'integrations' | 'ai-apps' | 'blocked' | 'workspaces' | 'privacy' | 'delete';
 
 /** Group ids stay English (they are identifiers); GROUP_LABEL_KEYS holds the words. */
 export const NAV_GROUPS = ['Profile', 'Workspaces', 'Your data'] as const;
@@ -101,6 +101,7 @@ export const NAV: readonly NavEntry[] = [
   entry('notifications', 'profile.label.notifications', Bell, 'Profile'),
   entry('integrations', 'common.label.integrations', Plug, 'Profile'),
   entry('ai-apps', 'profile.label.connectedAiApps', Bot, 'Profile'),
+  entry('blocked', 'moderation.heading.blockedPeople', Ban, 'Profile'),
   entry('workspaces', 'common.label.myWorkspaces', Building2, 'Workspaces'),
   entry('privacy', 'profile.label.privacyAndYourData', ShieldCheck, 'Your data'),
   entry('delete', 'profile.label.deleteAccount', Trash2, 'Your data', true),

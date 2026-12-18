@@ -91,6 +91,7 @@ function route(overrides: Record<string, unknown> = {}) {
     '/api/me/ai-connections': { ok: true, connections: [{ id: 'c1', clientName: 'Zzz client', workspaceId: 'w', workspaceName: 'Acme', scopes: ['files.read', 'account.read'], createdAt: 1_790_672_400 }] },
     '/api/workspaces': { ok: true, workspaces: [{ id: 'w', name: 'Acme', icon_initials: 'AC', icon_color: '#123456', role_id: 'role_owner', joined_at: 1_790_672_400 }] },
     '/api/me/data': { ok: true, request: null },
+    '/api/me/blocks': { ok: true, blocks: [{ id: 'u9', name: 'Zzz person', email: 'zzz@example.test', avatar_url: null, created_at: 1_790_672_400 }] },
     '/api/me/delete-preview': {
       ok: true, workspaces: [{ id: 'w', name: 'Acme' }], file_count: 12, total_bytes: 10, blockers: [], window_days: 30, deletion_scheduled_for: null,
     },
@@ -154,7 +155,7 @@ describe('profile pages in Turkish', () => {
     expect(mine(shown.leftover())).toEqual([]);
   });
 
-  for (const section of ['identity', 'appearance', 'password', 'sessions', 'notifications', 'integrations', 'ai-apps', 'workspaces', 'delete']) {
+  for (const section of ['identity', 'appearance', 'password', 'sessions', 'notifications', 'integrations', 'ai-apps', 'blocked', 'workspaces', 'delete']) {
     it(`${section} tab has no leftover English`, async () => {
       route();
       const r = await showSection(section);

@@ -7,6 +7,12 @@ import { useNotifications } from '@/stores/notifications';
 import { NotificationCard } from './notification-card';
 import { axeViolations } from '../../../tests/helpers/axe';
 
+const apiMock = vi.hoisted(() => vi.fn());
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>();
+  return { ...actual, api: (...args: unknown[]) => apiMock(...args) };
+});
+
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
 const markItemRead = vi.fn(async () => {});
@@ -27,14 +33,19 @@ const item = {
   actions: JSON.stringify([{ label: 'Open', handler: 'navigate', params: { path: '/files' } }]),
 };
 
-async function mount() {
+async function mount(card: Record<string, unknown> = item) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(<I18nProvider initial="en"><MemoryRouter><main><NotificationCard item={item as never} /></main></MemoryRouter></I18nProvider>);
+    root!.render(<I18nProvider initial="en"><MemoryRouter><main><NotificationCard item={card as never} /></main></MemoryRouter></I18nProvider>);
   });
 }
+
+const invite = {
+  ...item, id: 'n2', type: 'team_invite_received', title: 'Ada invited you to Acme', body: null,
+  actor_name: 'Ada', link_path: '/invite/tok_abc', actions: null,
+};
 
 describe('NotificationCard', () => {
   it('opens through a real button; the action and dismiss buttons are siblings, not nested in it', async () => {
@@ -66,5 +77,28 @@ describe('NotificationCard', () => {
   it('passes axe', async () => {
     await mount();
     expect(await axeViolations()).toEqual([]);
+  });
+
+  it('offers no Block on an ordinary notification', async () => {
+    await mount({ ...item, type: 'share_received' });
+    expect([...container!.querySelectorAll('button')].some((b) => b.textContent === 'Block this person')).toBe(false);
+  });
+
+  it('blocks the inviter behind a workspace invitation after "Are you sure?", then dismisses it', async () => {
+    apiMock.mockReset();
+    apiMock.mockResolvedValue({ ok: true });
+    await mount(invite);
+    const block = [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Block this person')!;
+    expect(block).toBeTruthy();
+    await act(async () => { block.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const dialog = document.querySelector<HTMLElement>('[data-testid="block-dialog"]')!;
+    expect(dialog.textContent).toContain('Are you sure?');
+    expect(dialog.textContent).toContain('You are blocking Ada.');
+    expect(markItemRead).not.toHaveBeenCalled();
+    await act(async () => { dialog.querySelector<HTMLElement>('[data-testid="block-confirm"]')!.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(apiMock).toHaveBeenCalledWith('/api/me/blocks', { method: 'POST', body: JSON.stringify({ invite_token: 'tok_abc' }) });
+    expect(dismissItem).toHaveBeenCalledWith('n2');
   });
 });
