@@ -159,7 +159,7 @@ export function officeSwitchOn(email?: string | null): boolean {
 }
 
 async function launchInto(fileId: string, target: string | null, doc?: Document, action: 'edit' | 'view' = 'edit'): Promise<void> {
-  const res = await api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, {
+  const res = await api<LaunchResponse>(`/api/files/${encodeURIComponent(fileId)}/wopi-launch`, {
     method: 'POST',
     body: JSON.stringify({ action, site: officeSite() }),
   });

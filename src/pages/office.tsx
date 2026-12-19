@@ -26,7 +26,14 @@ export default function OfficePage() {
   useEffect(() => {
     let cancelled = false;
     const action = search.get('action') === 'view' ? 'view' : 'edit';
-    api<LaunchResponse>(`/api/files/${fileId}/wopi-launch`, { method: 'POST', body: JSON.stringify({ action, site: officeSite() }) })
+    // The id comes from the URL, so anyone can link here with any value: only
+    // an id-shaped one is sent, and encoded, so it stays one path segment
+    // (bounty report 2026-12-19, ct_mzNt).
+    if (!fileId || !/^[A-Za-z0-9_-]{1,64}$/.test(fileId)) {
+      setError(t('common.tooltip.pageNotFound'));
+      return;
+    }
+    api<LaunchResponse>(`/api/files/${encodeURIComponent(fileId)}/wopi-launch`, { method: 'POST', body: JSON.stringify({ action, site: officeSite() }) })
       .then((res) => {
         if (!cancelled) postToHost(res, search).submit();
       })

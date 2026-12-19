@@ -91,10 +91,27 @@ export function apiErrorMessage(err: unknown, fallback = t('common.description.n
  */
 export const BACKGROUND_HEADERS: Record<string, string> = { 'X-Dosya-Background': '1' };
 
+/**
+ * True when the path part of `path` (before any `?` or `#`) has a `.` or `..`
+ * segment, spelled plainly or percent-encoded. fetch() resolves those, so a
+ * route parameter such as `/office/..%2Ffamily%2Fleave%23` (react-router
+ * decodes it to `../family/leave#`) turned `/api/files/${id}/wopi-launch`
+ * into a credentialed POST to /api/family/leave (bounty report 2026-12-19,
+ * ct_mzNt). No API route has such a segment, so none is ever sent.
+ */
+export function hasDotSegment(path: string): boolean {
+  const pathname = path.split(/[?#]/, 1)[0] ?? '';
+  return pathname.split(/[\\/]|%2f|%5c/i).some((seg) => {
+    const s = seg.replace(/%2e/gi, '.');
+    return s === '.' || s === '..';
+  });
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (hasDotSegment(path)) throw new Error('Refusing a request with a "." or ".." path segment');
   // `headers` must be merged AFTER spreading `options`, not before: spreading
   // options last overwrote the merged object with the caller's raw `headers`,
   // dropping the JSON Content-Type default for any caller that set a header of

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { api, apiErrorMessage, responseErrorMessage, ApiError } from './client';
+import { api, apiErrorMessage, responseErrorMessage, ApiError, hasDotSegment } from './client';
 
 // Verifies the end-to-end error path that the workspace-delete UI relies on:
 // a server jsonError body must survive api() -> ApiError -> apiErrorMessage()
@@ -146,5 +146,32 @@ describe('api() on a 401', () => {
     } finally {
       stop();
     }
+  });
+});
+
+// Bounty report 2026-12-19 (ct_mzNt): /office/..%2Ffamily%2Fleave%23 made the
+// office page POST to /api/family/leave. Dot segments are never sent.
+describe('hasDotSegment', () => {
+  it('catches plain and encoded dot segments before the query or fragment', () => {
+    for (const p of [
+      '/api/files/../family/leave#/wopi-launch',
+      '/api/files/%2e%2e/auth/logout',
+      '/api/files/.%2E/x',
+      '/api/files/..%2Fauth%2Flogout',
+      '/api/files/..\\auth/logout',
+      '/api/files/./x',
+      '/api/files/..',
+    ]) expect(hasDotSegment(p), p).toBe(true);
+  });
+  it('leaves ordinary paths and dots in the query alone', () => {
+    for (const p of ['/api/files/file_abc/wopi-launch', '/api/files?path=../x', '/api/files/a..b', '/api/files/.env', '/api/x#..'])
+      expect(hasDotSegment(p), p).toBe(false);
+  });
+  it('api() refuses such a path without sending it', async () => {
+    const spy = vi.fn();
+    vi.stubGlobal('fetch', spy);
+    await expect(api('/api/files/../family/leave#/wopi-launch', { method: 'POST' })).rejects.toThrow();
+    expect(spy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

@@ -122,3 +122,24 @@ describe('chapter sanitiser: keeps the book intact', () => {
     expect(isExternalResource('#x')).toBe(false);
   });
 });
+
+// Bounty report 2026-12-19 (ct_QUSj): form/math/style nesting hid markup
+// inside a <style> that came back to life when the output was parsed again.
+describe('chapter sanitiser: mutation XSS', () => {
+  const PAYLOAD = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter 1</title></head><body><h1>Chapter 1</h1>'
+    + '<form><math><mtext></form><form><mglyph><style></math><meta http-equiv="refresh" content="0;url=https://evil.example/phish"><img src onerror=alert(document.domain)>'
+    + '<iframe src="https://evil.example"></iframe><base href="https://evil.example/"><script>alert(1)</script></body></html>';
+  for (const type of ['text/html', 'application/xhtml+xml']) {
+    it(`nothing live survives a second parse (${type})`, () => {
+      const { markup, type: out } = sanitizeMarkup(PAYLOAD, type);
+      const reparsed = new DOMParser().parseFromString(markup, out as DOMParserSupportedType);
+      expect(reparsed.querySelector('meta[http-equiv]')).toBeNull();
+      expect(reparsed.querySelector('iframe, base, script, object, embed')).toBeNull();
+      for (const el of Array.from(reparsed.getElementsByTagName('*'))) {
+        for (const a of Array.from(el.attributes)) expect(a.name.toLowerCase().startsWith('on'), a.name).toBe(false);
+      }
+      // and the output is a fixed point: cleaning it again changes nothing
+      expect(sanitizeMarkup(markup, out).markup).toBe(markup);
+    });
+  }
+});
