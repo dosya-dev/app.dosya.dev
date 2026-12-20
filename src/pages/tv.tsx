@@ -2,16 +2,15 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader2, MapPin, Tv } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/api/client';
 import { humanizeApiError } from '@/api/error-copy';
-import { PublicNav } from '@/components/public-nav';
-import { Logo } from '@/components/brand/logo';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
 import { normalizeTvCode } from '@/lib/tv-code';
 import { richText } from '@/lib/rich-text';
+import { AuthShell, AUTH_FIELD, AUTH_FIELD_ERROR, AUTH_MUTED, AUTH_OUTLINE_BUTTON, AUTH_SUBMIT } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { t as translate, useT } from '@/lib/i18n';
 
 /** GET /api/auth/tv/lookup (docs/TV-API-CONTRACT.md §1). */
@@ -66,19 +65,11 @@ export default function TvPage() {
   const code = raw ? normalizeTvCode(raw) : null;
 
   return (
-    <div className="min-h-screen bg-background">
-      <PublicNav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Logo className="mb-6 h-8" />
-        <Card className="w-full">
-          <CardContent className="space-y-4 p-6">
+    <AuthShell width="wide">
             {code
               ? <Approve key={code} code={code} />
               : <EnterCode initial={raw} invalid={raw !== ''} t={t} />}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          </AuthShell>
   );
 }
 
@@ -97,9 +88,9 @@ function EnterCode({ initial, invalid, t }: { initial: string; invalid: boolean;
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
-      <h1 className="text-xl font-semibold">{t('connect-tv.heading.signInOnATv')}</h1>
-      <p className="text-sm text-muted-foreground">{t('connect-tv.description.enterTheCodeShownOnYourTv')}</p>
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-tv.heading.signInOnATv')}</h1>
+      <p className={`text-sm ${AUTH_MUTED}`}>{t('connect-tv.description.enterTheCodeShownOnYourTv')}</p>
       <div className="space-y-1.5">
         <label htmlFor={inputId} className="text-sm font-medium">{t('connect-tv.label.tvCode')}</label>
         <Input
@@ -115,16 +106,14 @@ function EnterCode({ initial, invalid, t }: { initial: string; invalid: boolean;
           maxLength={12}
           aria-invalid={showError || undefined}
           aria-describedby={showError ? errorId : undefined}
-          className="h-11 text-center font-mono text-lg tracking-widest uppercase"
+          className={`${AUTH_FIELD} h-12 text-center font-mono text-lg tracking-widest uppercase ${showError ? AUTH_FIELD_ERROR : ''}`}
           autoFocus
         />
         {showError && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
-            {t('connect-tv.error.enterThe8CharacterCodeFromYourTv')}
-          </p>
+          <AuthAlert tone="error" id={errorId} title={t('connect-tv.error.enterThe8CharacterCodeFromYourTv')} />
         )}
       </div>
-      <Button type="submit" className="w-full">{t('common.continue')}</Button>
+      <Button type="submit" className={AUTH_SUBMIT}>{t('common.continue')}</Button>
     </form>
   );
 }
@@ -193,7 +182,7 @@ function Approve({ code }: { code: string }) {
   switch (view.kind) {
     case 'loading':
       return (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p className={`flex items-center gap-2 text-sm ${AUTH_MUTED}`}>
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           {t('connect-tv.description.lookingUpTheCode')}
         </p>
@@ -214,8 +203,8 @@ function Approve({ code }: { code: string }) {
     case 'failed':
       return (
         <>
-          <p dir="auto" role="alert" className="text-sm text-destructive">{view.message}</p>
-          <Button variant="outline" onClick={() => { setView({ kind: 'loading' }); setAttempt((n) => n + 1); }}>{t('common.action.tryAgain')}</Button>
+          <AuthAlert tone="error" title={view.message} />
+          <Button variant="outline" className={AUTH_OUTLINE_BUTTON} onClick={() => { setView({ kind: 'loading' }); setAttempt((n) => n + 1); }}>{t('common.action.tryAgain')}</Button>
         </>
       );
     case 'ready': {
@@ -223,13 +212,13 @@ function Approve({ code }: { code: string }) {
       return (
         <>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold">{t('connect-tv.heading.signInOnATvQuestion')}</h1>
-            <p className="text-sm text-muted-foreground">{t('connect-tv.description.checkThisMatchesTheCodeOnYourTv')}</p>
+            <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-tv.heading.signInOnATvQuestion')}</h1>
+            <p className={`text-sm ${AUTH_MUTED}`}>{t('connect-tv.description.checkThisMatchesTheCodeOnYourTv')}</p>
           </div>
-          <p dir="ltr" data-testid="tv-code" className="rounded-lg border bg-muted px-4 py-3 text-center font-mono text-3xl font-semibold tracking-widest">
+          <p dir="ltr" data-testid="tv-code" className="rounded-xl border border-[#d9d9d9] bg-white px-4 py-3 text-center font-mono text-3xl dark:border-input dark:bg-card font-semibold tracking-widest">
             {lookup.user_code || code}
           </p>
-          <div className="divide-y rounded-lg border">
+          <div className="divide-y rounded-xl border border-[#d9d9d9] bg-white dark:border-input dark:bg-card">
             <Fact icon={<Tv className="h-5 w-5" aria-hidden="true" />} value={lookup.device_type} hint={t('connect-tv.label.deviceTypeReportedByTheTv')} />
             {lookup.location && (
               <Fact
@@ -248,10 +237,10 @@ function Approve({ code }: { code: string }) {
               maxLength={NAME_MAX}
               onChange={(e) => setName(e.target.value)}
               disabled={busy !== null}
-              className="h-10"
+              className={AUTH_FIELD}
             />
           </div>
-          <div data-testid="tv-warning" className="flex gap-3 rounded-lg border px-3 py-3 text-sm">
+          <div data-testid="tv-warning" className="flex gap-3 rounded-xl border border-[#d9d9d9] bg-white px-3.5 py-3 text-sm dark:border-input dark:bg-card">
             <Eye className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <p>
               {richText(t('connect-tv.description.thisTvWillBeAbleToSeeAll'), {
@@ -259,13 +248,13 @@ function Approve({ code }: { code: string }) {
               })}
             </p>
           </div>
-          {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && <AuthAlert tone="error" title={error} />}
           <div className="flex flex-col gap-2">
-            <Button onClick={() => decide('allow')} disabled={busy !== null} className="h-10">
+            <Button onClick={() => decide('allow')} disabled={busy !== null} className={AUTH_SUBMIT}>
               {busy === 'allow' ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
               {t('common.action.allow')}
             </Button>
-            <Button variant="outline" onClick={() => decide('deny')} disabled={busy !== null} className="h-10">
+            <Button variant="outline" onClick={() => decide('deny')} disabled={busy !== null} className={AUTH_OUTLINE_BUTTON}>
               {busy === 'deny' ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
               {t('common.cancel')}
             </Button>
@@ -282,7 +271,7 @@ function Fact({ icon, value, hint }: { icon: ReactNode; value: string; hint: str
       {icon}
       <div className="flex min-w-0 flex-col">
         <span dir="auto" className="truncate text-sm font-semibold">{value}</span>
-        <span className="text-xs text-muted-foreground">{hint}</span>
+        <span className={`text-xs ${AUTH_MUTED}`}>{hint}</span>
       </div>
     </div>
   );
@@ -291,8 +280,8 @@ function Fact({ icon, value, hint }: { icon: ReactNode; value: string; hint: str
 function Outcome({ title, body }: { title: string; body?: ReactNode }) {
   return (
     <>
-      <h1 className="text-xl font-semibold">{title}</h1>
-      {body && <p className="text-sm text-muted-foreground">{body}</p>}
+      <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{title}</h1>
+      {body && <p className={`text-sm ${AUTH_MUTED}`}>{body}</p>}
     </>
   );
 }

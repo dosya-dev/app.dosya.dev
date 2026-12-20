@@ -1,15 +1,14 @@
 // apps/web/src/pages/connect/lightroom.tsx
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { api, ApiError } from '@/api/client';
 import { humanizeApiError } from '@/api/error-copy';
-import { PublicNav } from '@/components/public-nav';
-import { Logo } from '@/components/brand/logo';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
 import { useWorkspace } from '@/stores/workspace';
+import { AuthShell, AUTH_MUTED, AUTH_SUBMIT, AUTH_OUTLINE_BUTTON } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { t as translate, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -121,23 +120,18 @@ export default function ConnectLightroomPage() {
   const workspaceName = workspaces?.find((w) => w.id === selected)?.name ?? '';
 
   return (
-    <div className="min-h-screen bg-background">
-      <PublicNav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Logo className="mb-6 h-8" />
-        <Card className="w-full">
-          <CardContent className="space-y-4 p-6">
+    <AuthShell width="wide">
             {!code ? (
               <>
-                <h1 className="text-xl font-semibold">{t('common.heading.thisConnectRequestIsIncomplete')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('common.heading.thisConnectRequestIsIncomplete')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-lightroom.description.startTheConnectionFromTheDosyaPlugInInLightroomClassicNot')}
                 </p>
               </>
             ) : outcome === 'allowed' ? (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-lightroom.heading.returnToLightroomClassic')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-lightroom.heading.returnToLightroomClassic')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-lightroom.description.requestdeviceNameLightroomIsConnectedHasworkspace', {
                     requestDevice_nameLightroom: request?.device_name || 'Lightroom Classic',
                     hasWorkspace: workspaceName ? 'true' : 'other',
@@ -147,24 +141,24 @@ export default function ConnectLightroomPage() {
               </>
             ) : outcome === 'denied' ? (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-lightroom.heading.connectionDenied')}</h1>
-                <p className="text-sm text-muted-foreground">{t('connect-lightroom.description.nothingWasConnectedYouCanCloseThisTab')}</p>
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-lightroom.heading.connectionDenied')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>{t('connect-lightroom.description.nothingWasConnectedYouCanCloseThisTab')}</p>
               </>
             ) : !request ? (
               error
-                ? <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>
-                : <p className="text-sm text-muted-foreground">{t('connect-lightroom.description.loadingTheRequest')}</p>
+                ? <AuthAlert tone="error" title={error} />
+                : <p className={`text-sm ${AUTH_MUTED}`}>{t('connect-lightroom.description.loadingTheRequest')}</p>
             ) : dead ? (
               <>
-                <h1 className="text-xl font-semibold">{dead}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{dead}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-lightroom.description.chooseConnectAgainInTheDosyaPlugInInLightroomClassicTo')}
                 </p>
               </>
             ) : (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-lightroom.heading.connectLightroomClassicToDosya')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-lightroom.heading.connectLightroomClassicToDosya')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {richText(
                     t('connect-lightroom.description.allowRequestdeviceNameHasplugin', {
                       requestDevice_name: '{requestDevice_name}',
@@ -176,7 +170,7 @@ export default function ConnectLightroomPage() {
                     },
                   )}
                 </p>
-                <p data-testid="lr-scope" className="text-sm text-muted-foreground">
+                <p data-testid="lr-scope" className={`text-sm ${AUTH_MUTED}`}>
                   {richText(t('connect-lightroom.description.itCanUploadReadChangeDeleteAndShareFilesInWorkspacenametheworkspace'), {
                     workspaceNameTheWorkspace: <span className="font-medium text-foreground">{workspaceName || t('connect-lightroom.label.theWorkspaceYouPick')}</span>,
                   })}
@@ -185,7 +179,7 @@ export default function ConnectLightroomPage() {
                   {t('connect-lightroom.description.onlyAllowThisIfYouJustChoseConnectInLightroomClassic')}
                 </p>
                 <div className="rounded-lg bg-muted px-4 py-3 text-center">
-                  <p className="text-xs text-muted-foreground">{t('connect-lightroom.description.makeSureThisMatchesTheCodeInLightroomClassic')}</p>
+                  <p className={`text-xs ${AUTH_MUTED}`}>{t('connect-lightroom.description.makeSureThisMatchesTheCodeInLightroomClassic')}</p>
                   <p dir="ltr" data-testid="lr-code" className="mt-1 font-mono text-2xl font-semibold tracking-widest">{code}</p>
                 </div>
                 <div className="space-y-1.5">
@@ -195,35 +189,32 @@ export default function ConnectLightroomPage() {
                     value={selected}
                     onChange={(e) => setChosen(e.target.value)}
                     disabled={busy !== null || workspaces === null}
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                    className="h-[46px] short:h-10 w-full rounded-xl border border-[#d9d9d9] bg-white px-3 text-[15px] dark:border-input dark:bg-card"
                   >
                     {(workspaces ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </select>
-                  <p className="text-xs text-muted-foreground">{t('connect-lightroom.description.youNeedPermissionToUploadAndShareInTheWorkspaceYou')}</p>
+                  <p className={`text-xs ${AUTH_MUTED}`}>{t('connect-lightroom.description.youNeedPermissionToUploadAndShareInTheWorkspaceYou')}</p>
                 </div>
                 {workspaces !== null && workspaces.length === 0 && (
-                  <p role="alert" className="text-sm text-destructive">
+                  <AuthAlert tone="error" title={<>
                     {richText(t('connect-lightroom.description.youHaveNoWorkspaceToPublishToLink1First'), {
                       link1: <Link to="/" className="underline underline-offset-2">{t('common.action.createOneInDosya')}</Link>,
                     })}
-                  </p>
+                  </>} />
                 )}
-                {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
+                {error && <AuthAlert tone="error" title={error} />}
                 <div className="flex gap-2">
-                  <Button onClick={() => decide('allow')} disabled={busy !== null || !request || !selected} className="flex-1">
+                  <Button onClick={() => decide('allow')} disabled={busy !== null || !request || !selected} className={`${AUTH_SUBMIT} mt-0 w-auto flex-1`}>
                     {busy === 'allow' ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                     {t('common.action.allow')}
                   </Button>
-                  <Button variant="outline" onClick={() => decide('deny')} disabled={busy !== null || !request}>
+                  <Button variant="outline" onClick={() => decide('deny')} disabled={busy !== null || !request} className={`${AUTH_OUTLINE_BUTTON} h-12 short:h-11 w-auto px-5`}>
                     {busy === 'deny' ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                     {t('common.action.deny')}
                   </Button>
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          </AuthShell>
   );
 }

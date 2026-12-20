@@ -68,7 +68,8 @@ describe('connect/desktop-passkey page', () => {
       );
     });
   };
-  const button = () => container!.querySelector('button');
+  // Scoped to <main>: the page frame (AuthShell) has its own language and theme buttons.
+  const button = () => container!.querySelector('main button');
   const click = async () => { await act(async () => { button()!.click(); }); };
 
   it('sends the nonce and hands the callback to the app', async () => {

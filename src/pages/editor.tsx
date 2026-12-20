@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Eye, Download } from 'lucide-react';
-import { api, apiErrorMessage, API_BASE } from '@/api/client';
+import { api, apiErrorMessage } from '@/api/client';
+import { fileDownloadUrl, isFileIdShape } from '@/lib/file-url';
 import { useDocumentTitle } from '@/lib/page-title';
 import { t, useT } from '@/lib/i18n';
 
@@ -167,7 +168,8 @@ export default function EditorPage() {
     setNotice(null);
     (async () => {
       try {
-        const res = await api<EditorConfigResponse>(`/api/files/${fileId}/editor-config`);
+        if (!isFileIdShape(fileId)) throw new Error(t('common.tooltip.pageNotFound'));
+        const res = await api<EditorConfigResponse>(`/api/files/${encodeURIComponent(fileId)}/editor-config`);
         if (cancelled) return;
         setTitle(res.config.document.title);
         setMode(res.config.editorConfig.mode);
@@ -270,10 +272,10 @@ export default function EditorPage() {
               >
                 {t('common.action.tryAgain')}
               </button>
-              <Link to={`/files?view=${fileId}`} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
+              <Link to={isFileIdShape(fileId) ? `/files?view=${fileId}` : '/files'} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
                 <Eye className="size-3" /> {t('editor.action.openPreview')}
               </Link>
-              <a href={`${API_BASE}/api/files/${fileId}/download`} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
+              <a href={isFileIdShape(fileId) ? fileDownloadUrl({ fileId }) : undefined} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
                 <Download className="size-3" /> {t('common.action.download')}
               </a>
             </div>
@@ -294,10 +296,10 @@ export default function EditorPage() {
               </button>
               {/* The document is still there even when the editor is not. */}
               <div className="mt-4 flex items-center justify-center gap-4 text-xs">
-                <Link to={`/files?view=${fileId}`} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
+                <Link to={isFileIdShape(fileId) ? `/files?view=${fileId}` : '/files'} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
                   <Eye className="size-3" /> {t('editor.action.openPreview')}
                 </Link>
-                <a href={`${API_BASE}/api/files/${fileId}/download`} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
+                <a href={isFileIdShape(fileId) ? fileDownloadUrl({ fileId }) : undefined} className="inline-flex items-center gap-1 font-medium underline underline-offset-4 hover:text-foreground">
                   <Download className="size-3" /> {t('common.action.download')}
                 </a>
               </div>

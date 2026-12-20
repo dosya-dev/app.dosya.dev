@@ -1,14 +1,13 @@
 // apps/web/src/pages/connect/extension.tsx
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { api, ApiError } from '@/api/client';
 import { humanizeApiError } from '@/api/error-copy';
-import { PublicNav } from '@/components/public-nav';
-import { Logo } from '@/components/brand/logo';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
+import { AuthShell, AUTH_MUTED, AUTH_SUBMIT, AUTH_OUTLINE_BUTTON } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { t as translate, useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
 
@@ -87,16 +86,11 @@ export default function ConnectExtensionPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <PublicNav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Logo className="mb-6 h-8" />
-        <Card className="w-full">
-          <CardContent className="space-y-4 p-6">
+    <AuthShell width="wide">
             {complete ? (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-extension.heading.connectSaveToDosyaForBrowser', { browser: browser ?? '' })}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-extension.heading.connectSaveToDosyaForBrowser', { browser: browser ?? '' })}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-extension.description.theExtensionWillBeAbleToAsYou')}
                 </p>
                 <ul className="list-disc space-y-1 ps-5 text-sm">
@@ -104,29 +98,26 @@ export default function ConnectExtensionPage() {
                   <li>{t('common.label.createFolders')}</li>
                   <li>{t('connect-extension.description.createAShareLinkForAFileItSaved')}</li>
                 </ul>
-                <p className="text-sm text-muted-foreground">
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-extension.error.itCannotDeleteRenameOrMoveFilesChangeYourAccountOr')}
                 </p>
-                {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
+                {error && <AuthAlert tone="error" title={error} />}
                 <div className="flex gap-2">
-                  <Button onClick={allow} disabled={busy} className="flex-1">
+                  <Button onClick={allow} disabled={busy} className={`${AUTH_SUBMIT} mt-0 w-auto flex-1`}>
                     {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                     {t('common.action.allow')}
                   </Button>
-                  <Button variant="outline" onClick={() => navigate('/')} disabled={busy}>{t('common.cancel')}</Button>
+                  <Button variant="outline" onClick={() => navigate('/')} disabled={busy} className={`${AUTH_OUTLINE_BUTTON} h-12 short:h-11 w-auto px-5`}>{t('common.cancel')}</Button>
                 </div>
               </>
             ) : (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-extension.heading.thisLinkIsIncomplete')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-extension.heading.thisLinkIsIncomplete')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-extension.description.openTheSignInFromTheSaveToDosyaExtensionSPopupNot')}
                 </p>
               </>
             )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          </AuthShell>
   );
 }

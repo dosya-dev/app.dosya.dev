@@ -2,6 +2,7 @@ import { formatDateWith, localDigits } from '@/lib/format-locale';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api, API_BASE, apiErrorMessage } from '@/api/client';
+import { fileDownloadUrl, fileRawUrl, isFileIdShape } from '@/lib/file-url';
 import { ErrorState } from '@/components/ui/error-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useWorkspace } from '@/stores/workspace';
@@ -79,7 +80,10 @@ export default function CommentsPage() {
   const [searchParams] = useSearchParams();
   const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
 
-  const fileId = searchParams.get('file_id');
+  // The id comes from the URL, so it is only used when it is id-shaped
+  // (ct_2V3m): anything else would build an API path of the link's choosing.
+  const fileIdParam = searchParams.get('file_id');
+  const fileId = isFileIdShape(fileIdParam) ? fileIdParam : null;
   const fileName = searchParams.get('name') || t('common.label.fileTitleCase');
   const highlightId = searchParams.get('comment');
 
@@ -358,14 +362,14 @@ export default function CommentsPage() {
           {fileId && (
             <div className="p-4 space-y-1.5">
               <a
-                href={`${API_BASE}/api/files/${fileId}/raw`}
+                href={fileRawUrl({ fileId })}
                 target="_blank"
                 className="flex items-center gap-2 h-10 px-3 rounded-md border text-xs font-medium hover:bg-muted/50 w-full"
               >
                 {t('common.action.viewFile')}
               </a>
               <a
-                href={`${API_BASE}/api/files/${fileId}/download`}
+                href={fileDownloadUrl({ fileId })}
                 download
                 className="flex items-center gap-2 h-10 px-3 rounded-md bg-green-500 text-white text-xs font-medium hover:bg-green-600 w-full"
               >

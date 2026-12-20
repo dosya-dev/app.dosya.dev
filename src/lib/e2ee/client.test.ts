@@ -44,6 +44,25 @@ describe('buildE2eeClient', () => {
   });
 });
 
+describe('OPRF public-key pin (ct_BJ9K)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('the production API base pins the production key', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.dosya.dev');
+    vi.resetModules();
+    const { buildE2eeClient: build } = await import('./client');
+    const { PRODUCTION_OPRF_PUBLIC_KEYS } = await import('@dosya-dev/e2ee-client');
+    expect(build().api.oprfPublicKeyPins).toEqual(PRODUCTION_OPRF_PUBLIC_KEYS);
+  });
+
+  it('the localhost dev proxy base is not pinned', () => {
+    expect(buildE2eeClient().api.oprfPublicKeyPins).toBeUndefined();
+  });
+});
+
 // Fix round 2, test hygiene: the recovery key is displayed as one hex string
 // and pasted back with whatever spacing, dashes or line breaks the password
 // manager added (Contract 6 calls it whitespace- and dash-insensitive). The

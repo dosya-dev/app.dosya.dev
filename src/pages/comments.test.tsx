@@ -65,6 +65,30 @@ describe('CommentsPage', () => {
     expect(container.querySelector('#comment-c1')?.className).toContain('ring-2');
   });
 
+  // Bounty report 2026-12-20 (ct_2V3m): file_id from the URL built the preview
+  // <img> and the raw/download links, so a crafted link fired a credentialed GET
+  // to any API path without a click.
+  it('ignores a file_id that is not an id: no request, image or link built from it', async () => {
+    apiMock.mockImplementation((path: string) => Promise.resolve(
+      path.startsWith('/api/me')
+        ? { user: { id: 'u1', name: 'Me', email: 'm@x.dev', avatar_url: null } }
+        : { ok: true, files: [] },
+    ));
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <MemoryRouter initialEntries={['/comments?file_id=..%2F..%2Fauth%2Flogout%23&name=x.png']}><CommentsPage /></MemoryRouter>,
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const urls = [...container.querySelectorAll('[src],[href]')].map((el) => el.getAttribute('src') ?? el.getAttribute('href') ?? '');
+    expect(urls.filter((u) => u.includes('logout') || u.includes('..'))).toEqual([]);
+    expect(apiMock.mock.calls.map((c) => String(c[0])).filter((p) => p.includes('logout') || p.includes('..'))).toEqual([]);
+    expect(vi.mocked(commentsApi.listComments)).not.toHaveBeenCalledWith('../../auth/logout#', expect.anything());
+  });
+
   it('Reply focuses the composer', async () => {
     apiMock.mockImplementation((path: string) => Promise.resolve(
       path.startsWith('/api/me')

@@ -27,13 +27,13 @@ afterEach(() => {
   document.getElementById('onlyoffice-docsapi')?.remove();
 });
 
-function mount() {
+function mount(entry = '/editor/file_1') {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
     root!.render(
-      createElement(MemoryRouter, { initialEntries: ['/editor/file_1'] },
+      createElement(MemoryRouter, { initialEntries: [entry] },
         createElement(Routes, null,
           createElement(Route, { path: '/editor/:fileId', element: createElement(EditorPage) }),
         ),
@@ -56,6 +56,17 @@ const okConfig = {
 };
 
 describe('EditorPage', () => {
+  // Bounty report 2026-12-20 (ct_2V3m): the route id went into the config
+  // request and the download links as typed.
+  it('sends nothing and links nowhere for an id that is not an id', async () => {
+    apiMock.mockResolvedValue(okConfig);
+    mount('/editor/..%2F..%2Fauth%2Flogout%23');
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(apiMock).not.toHaveBeenCalled();
+    const hrefs = [...container!.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') ?? '');
+    expect(hrefs.filter((h) => h.includes('logout') || h.includes('..'))).toEqual([]);
+  });
+
   it('shows an error card with retry when the config request fails', async () => {
     apiMock.mockRejectedValue(new Error('nope'));
     mount();

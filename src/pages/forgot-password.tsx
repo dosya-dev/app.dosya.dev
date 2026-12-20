@@ -1,13 +1,12 @@
 import { useId, useState, useRef } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, MailCheck } from 'lucide-react';
+import { Loader2, KeyRound } from 'lucide-react';
 import { API_BASE } from '@/api/client';
-import { PublicNav } from '@/components/public-nav';
 import { TurnstileWidget, type TurnstileHandle } from '@/components/turnstile-widget';
 import { resolveTurnstileToken, turnstileFailureMessage, isTurnstileRejection } from '@/lib/turnstile-submit';
-import { Logo } from "@/components/brand/logo";
+import { AuthAlert } from '@/components/auth/auth-alert';
+import { AuthShell, AuthHeading, AuthFootnote, AUTH_FIELD, AUTH_FIELD_ERROR, AUTH_SUBMIT } from '@/components/auth/auth-shell';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -50,60 +49,48 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col" style={{ backgroundImage: 'url(/grid.svg)', backgroundRepeat: 'repeat' }}>
-      <div className="p-4 sm:p-6 lg:p-8"><PublicNav cta="login" /></div>
-      <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
-          <Card>
-            <CardContent className="pt-8 pb-6">
-              <div className="text-center mb-8">
-                <a href="/" className="inline-flex items-center gap-2 font-mono italic font-semibold text-lg">
-                  <Logo className="h-7 w-7" />
-                  dosya.dev
-                </a>
-                <h1 className="text-2xl font-bold mt-2">{t('forgot-password.heading.resetYourPassword')}</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {t('forgot-password.description.enterYourAccountEmailAndWeLlSendYouAResetLink')}
-                </p>
-              </div>
+    <AuthShell
+      switchLine={richText(t('sign-in.label.donTHaveAnAccountLink1', { link1: '{link1}' }), {
+        link1: <a href="/sign-up">{t('sign-in.action.signUp')}</a>,
+      })}
+      switchHref="/sign-up"
+      switchLabel={t('sign-in.action.signUp')}
+    >
+      <AuthHeading
+        icon={<KeyRound className="size-[22px]" aria-hidden="true" />}
+        title={t('forgot-password.heading.resetYourPassword')}
+        subtitle={t('forgot-password.description.enterYourAccountEmailAndWeLlSendYouAResetLink')}
+      />
 
-              {sent ? (
-                <div role="status" className="text-center">
-                  <div className="mx-auto w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
-                    <MailCheck className="size-6 text-(--brand-text) dark:text-green-400" />
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {richText(t('forgot-password.description.ifAnAccountExistsForEmailAPasswordResetLinkIs', { email: '{email}' }), {
-                      email: <span className="font-medium text-foreground">{email}</span>,
-                    })}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {error && <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
-                  <form onSubmit={submit} className="space-y-4">
-                    <div className="space-y-2">
-                      <label htmlFor="email" className="text-sm font-medium">{t('common.label.email')}</label>
-                      <Input id="email" type="email" autoComplete="email" aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required autoFocus className="h-10" />
-                    </div>
-                    <TurnstileWidget action="forgot-password" ref={turnstileRef} />
-                    <Button type="submit" className="w-full h-10" disabled={loading}>
-                      {loading ? <Loader2 className="size-4 animate-spin me-2" /> : null}
-                      {t('forgot-password.action.sendResetLink')}
-                    </Button>
-                  </form>
-                </>
-              )}
+      {sent ? (
+        <AuthAlert
+          tone="success"
+          title={richText(t('forgot-password.description.ifAnAccountExistsForEmailAPasswordResetLinkIs', { email: '{email}' }), {
+            email: <span className="font-bold">{email}</span>,
+          })}
+        />
+      ) : (
+        <>
+          {error && <AuthAlert id={errorId} tone="error" title={error} />}
+          <form onSubmit={submit} className="flex flex-col gap-3.5 short:gap-2.5">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="email" className="text-sm font-semibold">{t('common.label.email')}</label>
+              <Input id="email" type="email" autoComplete="email" aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} placeholder={t('common.placeholder.nameExampleCom')} value={email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} required autoFocus className={`${AUTH_FIELD} ${error ? AUTH_FIELD_ERROR : ''}`} />
+            </div>
+            <TurnstileWidget action="forgot-password" appearance="interaction-only" ref={turnstileRef} />
+            <Button type="submit" className={AUTH_SUBMIT} disabled={loading}>
+              {loading ? <Loader2 className="size-4 animate-spin me-2" /> : null}
+              {t('forgot-password.action.sendResetLink')}
+            </Button>
+          </form>
+        </>
+      )}
 
-              <p className="mt-6 text-center text-sm text-muted-foreground">
-                {richText(t('forgot-password.label.rememberedItLink1', { link1: '{link1}' }), {
-                  link1: <a href="/login" className="font-medium underline underline-offset-4 hover:text-foreground">{t('common.action.backToLogin')}</a>,
-                })}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    </div>
+      <AuthFootnote>
+        {richText(t('forgot-password.label.rememberedItLink1', { link1: '{link1}' }), {
+          link1: <a href="/login">{t('common.action.backToLogin')}</a>,
+        })}
+      </AuthFootnote>
+    </AuthShell>
   );
 }

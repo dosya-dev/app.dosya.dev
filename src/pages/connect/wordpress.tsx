@@ -1,15 +1,14 @@
 // apps/web/src/pages/connect/wordpress.tsx
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { api, ApiError } from '@/api/client';
 import { humanizeApiError } from '@/api/error-copy';
-import { PublicNav } from '@/components/public-nav';
-import { Logo } from '@/components/brand/logo';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
 import { useWorkspace } from '@/stores/workspace';
+import { AuthShell, AUTH_MUTED, AUTH_SUBMIT, AUTH_OUTLINE_BUTTON } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { t as translate, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -189,30 +188,25 @@ export default function ConnectWordPressPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <PublicNav />
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Logo className="mb-6 h-8" />
-        <Card className="w-full">
-          <CardContent className="space-y-4 p-6">
+    <AuthShell width="wide">
             {!complete ? (
               <>
-                <h1 className="text-xl font-semibold">{t('common.heading.thisConnectRequestIsIncomplete')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('common.heading.thisConnectRequestIsIncomplete')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-wordpress.description.startTheConnectionFromTheDosyaBackupPageInYourWordpress')}
                 </p>
               </>
             ) : !returnUrl ? (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-wordpress.heading.thisConnectRequestWasRefused')}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-wordpress.heading.thisConnectRequestWasRefused')}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {t('connect-wordpress.error.theReturnAddressMustBeAWpAdminPageOnHostThis', { host: site!.host })}
                 </p>
               </>
             ) : (
               <>
-                <h1 className="text-xl font-semibold">{t('connect-wordpress.heading.connectHostToDosya', { host: site!.host })}</h1>
-                <p className="text-sm text-muted-foreground">
+                <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('connect-wordpress.heading.connectHostToDosya', { host: site!.host })}</h1>
+                <p className={`text-sm ${AUTH_MUTED}`}>
                   {keepTogether(t('connect-wordpress.error.allowNameHostToStoreItsBackupsInYourDosyaAccount', { name, host: site!.host }), 'WordPress Backups')}
                 </p>
                 <div className="space-y-1.5">
@@ -222,44 +216,41 @@ export default function ConnectWordPressPage() {
                     value={selected}
                     onChange={(e) => setChosen(e.target.value)}
                     disabled={busy || workspaces === null}
-                    className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                    className="h-[46px] short:h-10 w-full rounded-xl border border-[#d9d9d9] bg-white px-3 text-[15px] dark:border-input dark:bg-card"
                   >
                     {(workspaces ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </select>
                 </div>
                 {workspaces !== null && workspaces.length === 0 && (
-                  <p role="alert" className="text-sm text-destructive">
+                  <AuthAlert tone="error" title={<>
                     {richText(t('connect-wordpress.description.youHaveNoWorkspaceToSaveBackupsInLink1First'), {
                       link1: <Link to="/" className="underline underline-offset-2">{t('common.action.createOneInDosya')}</Link>,
                     })}
-                  </p>
+                  </>} />
                 )}
                 {caps && (
-                  <div className="space-y-1 text-sm text-muted-foreground">
+                  <div className={`space-y-1 text-sm ${AUTH_MUTED}`}>
                     <p>{capsLine(planName, caps)}</p>
                     {caps.sites_max !== null && <p>{t('connect-wordpress.label.connectedOfCapssitesMaxSitesConnected', { connected: Math.min(connected, caps.sites_max), capsSites_max: caps.sites_max })}</p>}
                   </div>
                 )}
                 {atCap && (
-                  <p role="alert" className="text-sm text-destructive">
+                  <AuthAlert tone="error" title={<>
                     {richText(t('connect-wordpress.description.yourPlanSConnectedSiteLimitIsReachedLink1ToConnectMore'), {
                       link1: <Link to="/pricing" className="underline underline-offset-2">{t('common.action.seePlans')}</Link>,
                     })}
-                  </p>
+                  </>} />
                 )}
-                {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
+                {error && <AuthAlert tone="error" title={error} />}
                 <div className="flex gap-2">
-                  <Button onClick={allow} disabled={busy || !ready || atCap} className="flex-1">
+                  <Button onClick={allow} disabled={busy || !ready || atCap} className={`${AUTH_SUBMIT} mt-0 w-auto flex-1`}>
                     {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                     {t('common.action.allow')}
                   </Button>
-                  <Button variant="outline" onClick={cancel} disabled={busy}>{t('common.cancel')}</Button>
+                  <Button variant="outline" onClick={cancel} disabled={busy} className={`${AUTH_OUTLINE_BUTTON} h-12 short:h-11 w-auto px-5`}>{t('common.cancel')}</Button>
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          </AuthShell>
   );
 }

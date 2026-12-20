@@ -623,7 +623,7 @@ describe('connect/wordpress in Turkish', () => {
     expect(text()).toContain('Pro planı: 3 site, 30\u00a0gün saklama, 24\u00a0saat değişiklik koruması');
     expect(text()).toContain('3 siteden 1 tanesi bağlı');
     expect(text()).toContain(tr['connect-wordpress.label.saveBackupsInWorkspace']);
-    expect(document.querySelector('.whitespace-nowrap')?.textContent).toBe('WordPress Backups');
+    expect(document.querySelector('main .whitespace-nowrap')?.textContent).toBe('WordPress Backups');
     expect(document.querySelector('h1')?.textContent).toBe("Siteyi dosya.dev'e bağla: shop.example");
   });
   it('unlimited sites, the limit message and the incomplete and refused pages', async () => {

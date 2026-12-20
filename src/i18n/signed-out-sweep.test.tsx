@@ -54,7 +54,9 @@ afterEach(() => {
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 async function show(ui: React.ReactElement, entry = '/') {
-  apiMock.mockResolvedValue({ ok: false });
+  // Signed out: /api/me refuses, as the real API does without a session (the
+  // auth pages then offer Sign in / Sign up rather than Open dashboard).
+  apiMock.mockImplementation((path: string) => (path === '/api/me' ? Promise.reject(new Error('401')) : Promise.resolve({ ok: false })));
   shown = await renderInLocale(<MemoryRouter initialEntries={[entry]}>{ui}</MemoryRouter>, 'tr');
   await flush();
   return shown;

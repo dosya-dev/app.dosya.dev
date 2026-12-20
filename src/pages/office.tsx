@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { api, apiErrorMessage } from '@/api/client';
+import { isFileIdShape } from '@/lib/file-url';
 import { useT } from '@/lib/i18n';
 import { officeSite, postToHost, type LaunchResponse } from '@/lib/office-launch';
 
@@ -29,7 +30,7 @@ export default function OfficePage() {
     // The id comes from the URL, so anyone can link here with any value: only
     // an id-shaped one is sent, and encoded, so it stays one path segment
     // (bounty report 2026-12-19, ct_mzNt).
-    if (!fileId || !/^[A-Za-z0-9_-]{1,64}$/.test(fileId)) {
+    if (!isFileIdShape(fileId)) {
       setError(t('common.tooltip.pageNotFound'));
       return;
     }

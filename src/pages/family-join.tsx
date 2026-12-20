@@ -3,9 +3,9 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { Users, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { ApiError, apiErrorMessage } from '@/api/client';
 import { previewFamilyJoin, acceptFamilyJoin, type FamilyJoinPreview } from '@/api/family';
-import { PublicNav } from '@/components/public-nav';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { AuthShell, AUTH_MUTED, AUTH_SUBMIT } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { rememberPostAuthPath } from '@/lib/post-auth-path';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
@@ -58,46 +58,46 @@ export default function FamilyJoinPage() {
   let body: JSX.Element;
   switch (state.kind) {
     case 'loading':
-      body = <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('family-join.label.loadingInvitation')}</div>;
+      body = <div className={`flex items-center gap-2 text-sm ${AUTH_MUTED}`}><Loader2 className="size-4 animate-spin" /> {t('family-join.label.loadingInvitation')}</div>;
       break;
     case 'signed_out':
       body = (
         <>
-          <h1 className="text-xl font-semibold">{t('family-join.heading.signInToSeeThisInvitation')}</h1>
-          <p className="text-sm text-muted-foreground">{t('family-join.description.signInWithTheAddressTheInvitationWasSentToThe')}</p>
-          <Link to="/login" onClick={() => rememberPostAuthPath(location.pathname)} className={cn(buttonVariants(), 'h-10')}>{t('common.action.signIn')}</Link>
+          <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('family-join.heading.signInToSeeThisInvitation')}</h1>
+          <p className={`text-sm ${AUTH_MUTED}`}>{t('family-join.description.signInWithTheAddressTheInvitationWasSentToThe')}</p>
+          <Link to="/login" onClick={() => rememberPostAuthPath(location.pathname)} className={cn(buttonVariants(), AUTH_SUBMIT)}>{t('common.action.signIn')}</Link>
         </>
       );
       break;
     case 'missing':
-      body = <><h1 className="text-xl font-semibold">{t('family-join.heading.invitationNotFound')}</h1><p className="text-sm text-muted-foreground">{t('family-join.description.itMayHaveBeenRevokedOrAlreadyUsedAskThePerson')}</p></>;
+      body = <><h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('family-join.heading.invitationNotFound')}</h1><p className={`text-sm ${AUTH_MUTED}`}>{t('family-join.description.itMayHaveBeenRevokedOrAlreadyUsedAskThePerson')}</p></>;
       break;
     case 'accepted':
       body = (
         <>
           <CheckCircle2 className="size-8 text-primary-text" />
-          <h1 className="text-xl font-semibold">{t('family-join.heading.youAreNowOnTheStateplannamePlan', { statePlanName: state.planName })}</h1>
-          <p className="text-sm text-muted-foreground">{t('family-join.description.yourFilesStayYoursYouCanSeeTheSharedPoolAnd')}</p>
-          <Link to="/billing" className={cn(buttonVariants(), 'h-10')}>{t('family-join.action.openBilling')}</Link>
+          <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('family-join.heading.youAreNowOnTheStateplannamePlan', { statePlanName: state.planName })}</h1>
+          <p className={`text-sm ${AUTH_MUTED}`}>{t('family-join.description.yourFilesStayYoursYouCanSeeTheSharedPoolAnd')}</p>
+          <Link to="/billing" className={cn(buttonVariants(), AUTH_SUBMIT)}>{t('family-join.action.openBilling')}</Link>
         </>
       );
       break;
     case 'error':
-      body = <><AlertCircle className="size-8 text-destructive" /><h1 className="text-xl font-semibold">{t('family-join.heading.somethingWentWrong')}</h1><p dir="auto" className="text-sm text-muted-foreground">{state.message}</p></>;
+      body = <><AlertCircle className="size-8 text-destructive" /><h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('family-join.heading.somethingWentWrong')}</h1><p dir="auto" className={`text-sm ${AUTH_MUTED}`}>{state.message}</p></>;
       break;
     case 'preview': {
       const d = state.data;
       body = (
         <>
           <Users className="size-8" />
-          <h1 className="text-xl font-semibold">{t('family-join.heading.payernameInvitedYouToShareTheirPlannamePlan', { payerName: d.payer.name, planName: d.plan.name })}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-[28px] short:text-[24px] font-bold leading-tight tracking-[-0.025em]">{t('family-join.heading.payernameInvitedYouToShareTheirPlannamePlan', { payerName: d.payer.name, planName: d.plan.name })}</h1>
+          <p className={`text-sm ${AUTH_MUTED}`}>
             {t('family-join.description.dpoolLabelOfStorageSharedBetweenEveryoneInTheFamilyYouKeep', { dPool_label: d.pool_label, dInvited_email: d.invited_email })}
           </p>
-          {d.state === 'expired' && <p className="text-sm text-destructive">{t('family-join.description.thisInvitationHasExpiredAskPayernameToSendANewOne', { payerName: d.payer.name })}</p>}
-          {d.state === 'blocked' && d.block && <p dir="auto" className="text-sm text-destructive">{d.block.message}</p>}
+          {d.state === 'expired' && <AuthAlert tone="warning" title={t('family-join.description.thisInvitationHasExpiredAskPayernameToSendANewOne', { payerName: d.payer.name })} />}
+          {d.state === 'blocked' && d.block && <AuthAlert tone="error" title={d.block.message} />}
           {d.state === 'ready' && (
-            <Button onClick={() => void accept()} disabled={busy} className="h-10">
+            <Button onClick={() => void accept()} disabled={busy} className={AUTH_SUBMIT}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : t('family-join.action.acceptInvitation')}
             </Button>
           )}
@@ -108,11 +108,8 @@ export default function FamilyJoinPage() {
   }
 
   return (
-    <div className="min-h-screen">
-      <div className="p-4 sm:p-6 lg:p-8"><PublicNav cta="login" /></div>
-      <main className="mx-auto max-w-lg px-4 pb-16">
-        <Card className="p-6 sm:p-8 flex flex-col items-start gap-4">{body}</Card>
-      </main>
-    </div>
+    <AuthShell width="wide" switchHref="/login" switchLabel={t('common.action.login')}>
+      <div className="flex flex-col items-start gap-4">{body}</div>
+    </AuthShell>
   );
 }

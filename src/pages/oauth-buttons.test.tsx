@@ -56,7 +56,9 @@ describe('OAuth brand buttons - dark mode legibility', () => {
   }
 
   function brandButton(label: string): HTMLButtonElement {
-    const btn = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+    // Matches the visible text or the accessible name: the login page shows the
+    // brand alone ("GitHub") and carries the full "Continue with GitHub" as aria-label.
+    const btn = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes(label) || b.getAttribute('aria-label')?.includes(label));
     expect(btn, `expected a "${label}" button`).toBeTruthy();
     return btn!;
   }

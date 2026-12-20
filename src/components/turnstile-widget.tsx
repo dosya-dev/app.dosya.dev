@@ -95,8 +95,32 @@ function currentTheme(): 'light' | 'dark' {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
-export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
-  function TurnstileWidget({ action }, ref) {
+interface TurnstileWidgetProps {
+  action: string;
+  /**
+   * Marks the check as the thing the person still has to do (red outline),
+   * after a submit came back `turnstile_failed` while it was waiting.
+   */
+  invalid?: boolean;
+  /**
+   * Told once, as soon as no token can come on this page load (the script was
+   * blocked, or Turnstile gave up), so the page can say why straight away
+   * instead of after the next submit.
+   */
+  onUnavailable?: () => void;
+  /**
+   * 'interaction-only' keeps the box hidden unless Turnstile needs a click,
+   * so most people never see it. Default 'always' is Turnstile's own default.
+   */
+  appearance?: 'always' | 'interaction-only';
+}
+
+export const TurnstileWidget = forwardRef<TurnstileHandle, TurnstileWidgetProps>(
+  function TurnstileWidget({ action, invalid = false, onUnavailable, appearance = 'always' }, ref) {
+    // Read through a ref so a parent re-render with a new callback does not
+    // tear the widget down and render a fresh challenge.
+    const onUnavailableRef = useRef(onUnavailable);
+    onUnavailableRef.current = onUnavailable;
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<string | null>(null);
     const tokenRef = useRef('');
@@ -159,6 +183,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
           widgetIdRef.current = window.turnstile.render(containerRef.current, {
             sitekey: SITEKEY,
             action,
+            appearance,
             theme: currentTheme(),
             callback: (token: string) => { tokenRef.current = token; settle(token); },
             'expired-callback': () => { tokenRef.current = ''; },
@@ -169,6 +194,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
               tokenRef.current = '';
               unavailableRef.current = true;
               settle('');
+              onUnavailableRef.current?.();
             },
           });
         })
@@ -177,6 +203,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
           unavailableRef.current = true;
           settle('');
           setFailed(true);
+          onUnavailableRef.current?.();
         });
 
       return () => {
@@ -189,7 +216,7 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
         if (id && window.turnstile) window.turnstile.remove(id);
         widgetIdRef.current = null;
       };
-    }, [action]);
+    }, [action, appearance]);
 
     // Render nothing rather than an error box: whether this actually blocks
     // the user depends on the route's mode and on server config this component
@@ -198,6 +225,12 @@ export const TurnstileWidget = forwardRef<TurnstileHandle, { action: string }>(
     // alarm. The form handles it at submit time, where the answer is known.
     if (failed || !SITEKEY) return null;
 
-    return <div ref={containerRef} className="my-3" />;
+    return (
+      <div
+        ref={containerRef}
+        data-invalid={invalid || undefined}
+        className={`${appearance === 'interaction-only' ? 'empty:hidden' : 'my-3'} w-fit rounded-lg ${invalid ? 'ring-2 ring-red-600 ring-offset-2 ring-offset-background' : ''}`}
+      />
+    );
   },
 );

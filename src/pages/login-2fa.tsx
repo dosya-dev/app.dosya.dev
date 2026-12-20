@@ -2,7 +2,8 @@ import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { AuthAlert } from '@/components/auth/auth-alert';
+import { AuthShell, AuthHeading, AUTH_FIELD, AUTH_FIELD_ERROR, AUTH_MUTED, AUTH_SUBMIT } from '@/components/auth/auth-shell';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Lock, Loader2, ArrowLeft } from 'lucide-react';
@@ -52,94 +53,74 @@ export default function Login2faPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="w-full max-w-sm">
-        <Card className="gap-0 py-0 p-8 shadow-sm">
-          {/* Header */}
-          <div className="text-center mb-6">
-            <div className="size-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
-              <Lock className="size-6 text-muted-foreground" />
-            </div>
-            <h1 className="text-xl font-bold">{t('common.heading.twoFactorAuthentication')}</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {showRecovery ? t('two-factor.label.enterARecoveryCode') : t('two-factor.label.enterThe6DigitCodeToContinue')}
-            </p>
+    <AuthShell>
+      <AuthHeading
+        icon={<Lock className="size-[22px]" aria-hidden="true" />}
+        title={t('common.heading.twoFactorAuthentication')}
+        subtitle={showRecovery ? t('two-factor.label.enterARecoveryCode') : t('two-factor.label.enterThe6DigitCodeToContinue')}
+      />
+
+      {error && <AuthAlert id={errorId} tone="error" title={error} />}
+
+      {!showRecovery ? (
+        <div className="flex flex-col gap-3.5 short:gap-2.5">
+          <Label htmlFor={codeId} className="sr-only">{t('common.placeholder.6DigitCode')}</Label>
+          <Input
+            id={codeId}
+            type="text"
+            value={code}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
+            placeholder="000000"
+            maxLength={6}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            className={`${AUTH_FIELD} h-14 short:h-12 text-center text-2xl tracking-[0.3em] font-mono ${error ? AUTH_FIELD_ERROR : ''}`}
+            {...invalid}
+            autoFocus
+          />
+          <Button className={AUTH_SUBMIT} onClick={handleVerify} disabled={submitting}>
+            {submitting && <Loader2 className="size-4 animate-spin me-1.5" />}
+            {t('two-factor.action.verify')}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3.5 short:gap-2.5">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={recoveryId} className="text-sm font-semibold">{t('two-factor.label.recoveryCode')}</Label>
+            <Input
+              id={recoveryId}
+              type="text"
+              value={recoveryCode}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRecoveryCode(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
+              placeholder={t('two-factor.placeholder.xxxxXxxx')}
+              maxLength={9}
+              autoComplete="off"
+              className={`${AUTH_FIELD} font-mono ${error ? AUTH_FIELD_ERROR : ''}`}
+              {...invalid}
+              autoFocus
+            />
           </div>
+          <Button className={AUTH_SUBMIT} onClick={handleVerify} disabled={submitting}>
+            {submitting && <Loader2 className="size-4 animate-spin me-1.5" />}
+            {t('two-factor.action.useRecoveryCode')}
+          </Button>
+        </div>
+      )}
 
-          {/* Error */}
-          {error && (
-            <div id={errorId} role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 mb-4">
-              {error}
-            </div>
-          )}
-
-          {/* Code form */}
-          {!showRecovery ? (
-            <div className="space-y-4">
-              <Label htmlFor={codeId} className="sr-only">{t('common.placeholder.6DigitCode')}</Label>
-              <Input
-                id={codeId}
-                type="text"
-                value={code}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
-                placeholder="000000"
-                maxLength={6}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                className="text-center text-2xl tracking-[0.3em] font-mono h-12"
-                {...invalid}
-                autoFocus
-              />
-              <Button className="w-full" onClick={handleVerify} disabled={submitting}>
-                {submitting && <Loader2 className="size-4 animate-spin me-1.5" />}
-                {t('two-factor.action.verify')}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor={recoveryId} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('two-factor.label.recoveryCode')}</Label>
-                <Input
-                  id={recoveryId}
-                  type="text"
-                  value={recoveryCode}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRecoveryCode(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
-                  placeholder={t('two-factor.placeholder.xxxxXxxx')}
-                  maxLength={9}
-                  autoComplete="off"
-                  className="font-mono"
-                  {...invalid}
-                  autoFocus
-                />
-              </div>
-              <Button className="w-full" onClick={handleVerify} disabled={submitting}>
-                {submitting && <Loader2 className="size-4 animate-spin me-1.5" />}
-                {t('two-factor.action.useRecoveryCode')}
-              </Button>
-            </div>
-          )}
-
-          {/* Toggle */}
-          <div className="text-center mt-4">
-            <button
-              type="button"
-              className="text-xs text-muted-foreground hover:text-foreground underline"
-              onClick={() => { setShowRecovery(!showRecovery); setError(''); }}
-            >
-              {showRecovery ? t('two-factor.action.useAuthenticatorCode') : t('two-factor.action.useARecoveryCodeInstead')}
-            </button>
-          </div>
-
-          {/* Back */}
-          <div className="text-center mt-3">
-            <Link to="/login" className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
-              <ArrowLeft className="size-3 rtl:-scale-x-100" /> {t('common.action.backToLogin')}
-            </Link>
-          </div>
-        </Card>
+      <div className="flex flex-col items-center gap-2.5">
+        <button
+          type="button"
+          className={`text-sm font-semibold underline underline-offset-4 ${AUTH_MUTED} hover:text-[#181818] dark:hover:text-foreground`}
+          onClick={() => { setShowRecovery(!showRecovery); setError(''); }}
+        >
+          {showRecovery ? t('two-factor.action.useAuthenticatorCode') : t('two-factor.action.useARecoveryCodeInstead')}
+        </button>
+        <Link to="/login" className={`inline-flex items-center gap-1 text-sm ${AUTH_MUTED} hover:text-[#181818] dark:hover:text-foreground`}>
+          <ArrowLeft className="size-3.5 rtl:-scale-x-100" /> {t('common.action.backToLogin')}
+        </Link>
       </div>
-    </div>
+    </AuthShell>
   );
 }

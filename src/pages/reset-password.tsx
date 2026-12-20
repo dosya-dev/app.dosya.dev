@@ -1,17 +1,16 @@
 import { useId, useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { API_BASE } from '@/api/client';
-import { PublicNav } from '@/components/public-nav';
 import { PasswordStrengthMeter } from '@/components/password-strength-meter';
 import { validatePassword } from '@/lib/validation-policy.generated';
 import { translateExternal } from '@/lib/external-text';
 import { TurnstileWidget, type TurnstileHandle } from '@/components/turnstile-widget';
 import { resolveTurnstileToken, turnstileFailureMessage, isTurnstileRejection } from '@/lib/turnstile-submit';
-import { Logo } from "@/components/brand/logo";
+import { AuthAlert } from '@/components/auth/auth-alert';
+import { AuthShell, AuthHeading, AuthFootnote, AUTH_FIELD, AUTH_FIELD_ERROR, AUTH_MUTED, AUTH_SUBMIT } from '@/components/auth/auth-shell';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 
@@ -103,61 +102,47 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col" style={{ backgroundImage: 'url(/grid.svg)', backgroundRepeat: 'repeat' }}>
-      <div className="p-4 sm:p-6 lg:p-8"><PublicNav cta="login" /></div>
-      <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
-          <Card>
-            <CardContent className="pt-8 pb-6">
-              <div className="text-center mb-8">
-                <a href="/" className="inline-flex items-center gap-2 font-mono italic font-semibold text-lg">
-                  <Logo className="h-7 w-7" />
-                  dosya.dev
-                </a>
-                <h1 className="text-2xl font-bold mt-2">{t('common.heading.setANewPassword')}</h1>
-                <p className="text-sm text-muted-foreground mt-1">{t('reset-password.description.chooseAStrongPasswordForYourAccount')}</p>
+    <AuthShell>
+      <AuthHeading
+        icon={<LockKeyhole className="size-[22px]" aria-hidden="true" />}
+        title={t('common.heading.setANewPassword')}
+        subtitle={t('reset-password.description.chooseAStrongPasswordForYourAccount')}
+      />
+
+      {!token ? (
+        <AuthAlert tone="error" title={richText(t('reset-password.error.missingOrInvalidResetLinkPleaseUseTheLinkFromYour', { link1: '{link1}' }), {
+          link1: <a href="/forgot-password" className="underline underline-offset-4">{t('reset-password.action.requestANewOne')}</a>,
+        })} />
+      ) : (
+        <>
+          {error && <AuthAlert id={errorId} tone="error" title={error} />}
+          <form onSubmit={submit} className="flex flex-col gap-3.5 short:gap-2.5">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="new-password" className="text-sm font-semibold">{t('common.label.newPassword')}</label>
+              <div className="relative">
+                <Input id="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'new' ? true : undefined} aria-describedby={errorField === 'new' ? errorId : undefined} placeholder="••••••••" value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} required autoFocus className={`${AUTH_FIELD} pe-12 ${errorField === 'new' ? AUTH_FIELD_ERROR : ''}`} />
+                <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={t('common.accessibility.showPassword')} aria-pressed={showPassword} aria-controls="new-password confirm-password" className={`absolute inset-y-0 inset-e-0 flex w-12 items-center justify-center rounded-e-xl ${AUTH_MUTED} hover:text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring`}>
+                  {showPassword ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+                </button>
               </div>
+              <PasswordStrengthMeter password={newPw} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="confirm-password" className="text-sm font-semibold">{t('forgot-password.label.confirmPassword')}</label>
+              <Input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'confirm' ? true : undefined} aria-describedby={errorField === 'confirm' ? errorId : undefined} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className={`${AUTH_FIELD} ${errorField === 'confirm' ? AUTH_FIELD_ERROR : ''}`} />
+            </div>
+            <TurnstileWidget action="reset-password" appearance="interaction-only" ref={turnstileRef} />
+            <Button type="submit" className={AUTH_SUBMIT} disabled={loading}>
+              {loading ? <Loader2 className="size-4 animate-spin me-2" /> : null}
+              {t('forgot-password.action.resetPassword')}
+            </Button>
+          </form>
+        </>
+      )}
 
-              {!token ? (
-                <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-3 text-center">
-                  {richText(t('reset-password.error.missingOrInvalidResetLinkPleaseUseTheLinkFromYour', { link1: '{link1}' }), {
-                    link1: <a href="/forgot-password" className="font-medium underline underline-offset-4">{t('reset-password.action.requestANewOne')}</a>,
-                  })}
-                </div>
-              ) : (
-                <>
-                  {error && <div id={errorId} role="alert" dir="auto" className="bg-destructive/10 border border-destructive/30 text-destructive text-sm rounded-lg px-4 py-2.5 mb-4">{error}</div>}
-                  <form onSubmit={submit} className="space-y-4">
-                    <div className="space-y-2">
-                      <label htmlFor="new-password" className="text-sm font-medium">{t('common.label.newPassword')}</label>
-                      <div className="relative">
-                        <Input id="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'new' ? true : undefined} aria-describedby={errorField === 'new' ? errorId : undefined} placeholder="••••••••" value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} required autoFocus className="h-10 pe-10" />
-                        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={t('common.accessibility.showPassword')} aria-pressed={showPassword} aria-controls="new-password confirm-password" className="absolute inset-y-0 inset-e-0 flex items-center justify-center w-10 rounded-e-lg text-muted-foreground hover:text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring">
-                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                        </button>
-                      </div>
-                      <PasswordStrengthMeter password={newPw} />
-                    </div>
-                    <div className="space-y-2">
-                      <label htmlFor="confirm-password" className="text-sm font-medium">{t('forgot-password.label.confirmPassword')}</label>
-                      <Input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-invalid={errorField === 'confirm' ? true : undefined} aria-describedby={errorField === 'confirm' ? errorId : undefined} placeholder="••••••••" value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} required className="h-10" />
-                    </div>
-                    <TurnstileWidget action="reset-password" ref={turnstileRef} />
-                    <Button type="submit" className="w-full h-10" disabled={loading}>
-                      {loading ? <Loader2 className="size-4 animate-spin me-2" /> : null}
-                      {t('forgot-password.action.resetPassword')}
-                    </Button>
-                  </form>
-                </>
-              )}
-
-              <p className="mt-6 text-center text-sm text-muted-foreground">
-                <a href="/login" className="font-medium underline underline-offset-4 hover:text-foreground">{t('common.action.backToLogin')}</a>
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    </div>
+      <AuthFootnote>
+        <a href="/login">{t('common.action.backToLogin')}</a>
+      </AuthFootnote>
+    </AuthShell>
   );
 }

@@ -17,7 +17,10 @@ interface HideModalProps {
   onDone: () => void;
 }
 
-type HiddenMode = 'none' | 'everyone' | 'users' | 'roles';
+// 'only_users' is never offered: only the album code sets it, on a photo
+// album's or music album's home folder (the album owner and its members
+// see it). The dialog says so and lets a hide_files holder pick another mode.
+type HiddenMode = 'none' | 'everyone' | 'users' | 'roles' | 'only_users';
 
 interface Member { user_id: string; name: string; email: string; role_id: string; is_you: boolean }
 interface Role { id: string; name: string }
@@ -33,10 +36,12 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState('');
+  const [albumManaged, setAlbumManaged] = useState(false);
 
   useEffect(() => {
     if (!open || !target) return;
     setError('');
+    setAlbumManaged(false);
     setFetching(true);
 
     const ep = target.type === 'file' ? `/api/files/${target.id}/hide` : `/api/folders/${target.id}/hide`;
@@ -48,6 +53,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
     ]).then(([hideData, teamData, rolesData]) => {
       if (hideData.ok) {
         setMode((hideData.hidden_mode ?? 'none') as HiddenMode);
+        setAlbumManaged(hideData.hidden_mode === 'only_users');
         setSelectedTargets(new Set((hideData.rules ?? []).map((r) => r.target_id)));
       }
       if (teamData.ok && teamData.members) setMembers(teamData.members);
@@ -116,6 +122,11 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
           <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
         ) : (
           <div className="space-y-2">
+            {albumManaged && (
+              <p dir="auto" className="text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
+                {t('file-security.description.thisFolderBelongsToAnAlbumOnlyTheAlbumSOwner')}
+              </p>
+            )}
             <RadioGroup value={mode} onValueChange={(v) => { setMode(v as HiddenMode); setSelectedTargets(new Set()); }}>
               {MODES.map((m) => (
                 <label
@@ -185,7 +196,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button onClick={handleSubmit} disabled={loading || fetching}>
+          <Button onClick={handleSubmit} disabled={loading || fetching || mode === 'only_users'}>
             {loading && <Loader2 className="size-4 animate-spin me-1.5" />}
             {t('common.apply')}
           </Button>

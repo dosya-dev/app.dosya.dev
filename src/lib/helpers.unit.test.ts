@@ -219,4 +219,9 @@ describe('hiddenTitle', () => {
   it.each(['users', 'roles'])('says "some people" for a targeted hidden_mode (%s)', (mode) => {
     expect(hiddenTitle(mode)).toBe('Hidden from some people. Not included in share links.');
   });
+
+  it('names the album\'s people for an album home folder (only_users), with no share-link claim', () => {
+    // Links its people make still work and album links serve its photos.
+    expect(hiddenTitle('only_users')).toBe("Private to the album's owner and the people it is shared with.");
+  });
 });

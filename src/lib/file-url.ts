@@ -1,5 +1,27 @@
 import { API_BASE } from '@/api/client';
 
+/**
+ * What a file id looks like. Ids that come from the page URL (a query param,
+ * a route segment) are attacker-chosen: an id like `../../auth/logout#` turns
+ * `/api/files/<id>/thumb` into a credentialed GET of another API path the
+ * moment an <img> renders. Pages that take an id from the URL check it here.
+ */
+const FILE_ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isFileIdShape(id: string | null | undefined): id is string {
+  return typeof id === 'string' && FILE_ID_SHAPE.test(id);
+}
+
+/**
+ * The id as one path segment. A real id is used as it is; anything else
+ * becomes a placeholder the API answers with 404. Encoding alone is not
+ * enough: `..` (or `%2e%2e`) still climbs a segment once the browser
+ * normalises the URL.
+ */
+function fileSegment(fileId: string): string {
+  return isFileIdShape(fileId) ? fileId : '_invalid_';
+}
+
 export interface FileRef {
   fileId: string;
   /** Omit or pass 0 for the current version. */
@@ -20,7 +42,7 @@ export function fileRawUrl({ fileId, version, query }: FileRef): string {
     for (const [k, v] of new URLSearchParams(query)) params.set(k, v);
   }
   const qs = params.toString();
-  return `${API_BASE}/api/files/${fileId}/raw${qs ? `?${qs}` : ''}`;
+  return `${API_BASE}/api/files/${fileSegment(fileId)}/raw${qs ? `?${qs}` : ''}`;
 }
 
 /** Longest-edge sizes the API will serve. Anything else is rejected with a 400. */
@@ -34,5 +56,11 @@ export function fileThumbUrl({ fileId, version, query, size }: FileRef & { size:
     for (const [k, v] of new URLSearchParams(query)) params.set(k, v);
   }
   params.set('w', String(size));
-  return `${API_BASE}/api/files/${fileId}/thumb?${params}`;
+  return `${API_BASE}/api/files/${fileSegment(fileId)}/thumb?${params}`;
+}
+
+/** The attachment download URL (`Content-Disposition: attachment`). */
+export function fileDownloadUrl({ fileId, version }: Pick<FileRef, 'fileId' | 'version'>): string {
+  const qs = version && version > 0 ? `?version=${version}` : '';
+  return `${API_BASE}/api/files/${fileSegment(fileId)}/download${qs}`;
 }

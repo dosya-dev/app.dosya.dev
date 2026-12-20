@@ -136,13 +136,13 @@ describe('connect/ai page', () => {
   it('never renders an image the app supplied', async () => {
     apiMock.mockResolvedValueOnce(consentRes());
     await mount('?handle=h1');
-    expect(container!.querySelector('img')).toBeNull();
+    expect(container!.querySelector('main img')).toBeNull(); // <main> holds the consent; the frame's review badges are outside it
   });
 
   it('renders a hostile client name as text, never markup', async () => {
     apiMock.mockResolvedValueOnce(consentRes({ client: { ...VIEW.client, name: '<img src=x onerror=alert(1)>', brand: null, by: null } }));
     await mount('?handle=h1');
-    expect(container!.querySelector('img')).toBeNull();
+    expect(container!.querySelector('main img')).toBeNull(); // <main> holds the consent; the frame's review badges are outside it
     expect(text()).toContain('<img src=x onerror=alert(1)>');
   });
 

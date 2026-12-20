@@ -1,7 +1,8 @@
 // apps/web/src/pages/connect/ai.tsx
 import { Fragment, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
+import { AuthShell, AUTH_MUTED, AUTH_OUTLINE_BUTTON, AUTH_SUBMIT } from '@/components/auth/auth-shell';
+import { AuthAlert } from '@/components/auth/auth-alert';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { api, ApiError, API_BASE } from '@/api/client';
@@ -183,14 +184,14 @@ export default function ConnectAiPage() {
     if (invalid) {
       return (
         <>
-          <h1 className="text-xl font-semibold">{t('connect-ai.error.thatLinkIsNotValid')}</h1>
-          <p className="text-sm text-muted-foreground">{t('connect-ai.description.startConnectingAgainFromYourAiApp')}</p>
+          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em]">{t('connect-ai.error.thatLinkIsNotValid')}</h1>
+          <p className={`text-[15px] ${AUTH_MUTED}`}>{t('connect-ai.description.startConnectingAgainFromYourAiApp')}</p>
         </>
       );
     }
     if (!view) {
       return error
-        ? <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>
+        ? <AuthAlert tone="error" title={error} />
         : <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin" /></div>;
     }
     const c = view.client;
@@ -225,7 +226,7 @@ export default function ConnectAiPage() {
           </span>
         </div>
 
-        <h1 className="text-balance text-center text-xl font-semibold">{t('connect-ai.heading.whoWantsToReadYourDosyaFiles', { who })}</h1>
+        <h1 className="text-balance text-center text-[26px] font-bold leading-tight tracking-[-0.025em]">{t('connect-ai.heading.whoWantsToReadYourDosyaFiles', { who })}</h1>
 
         <div className="flex justify-center">
           {brand ? (
@@ -264,7 +265,7 @@ export default function ConnectAiPage() {
               disabled={busy}
               items={view.workspaces.map((w) => ({ value: w.id, label: w.name }))}
             >
-              <SelectTrigger className="h-10 w-full text-sm" aria-label={t('connect-ai.accessibility.workspaceItCanRead')}>
+              <SelectTrigger className="h-[46px] short:h-10 w-full rounded-xl border-[#d9d9d9] bg-white text-sm dark:border-input dark:bg-card" aria-label={t('connect-ai.accessibility.workspaceItCanRead')}>
                 <SelectValue placeholder={t('connect-ai.placeholder.chooseAWorkspace')} />
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
@@ -297,15 +298,15 @@ export default function ConnectAiPage() {
           <li className="flex items-start gap-2.5 text-muted-foreground"><X className="mt-0.5 size-4 shrink-0" /> {t('connect-ai.description.openYourOtherWorkspacesOrYourVault')}</li>
         </ul>
 
-        {error && <p dir="auto" role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex gap-2">
-          <Button onClick={() => decide('approve')} disabled={busy || !workspaceId} className="flex-1">
+        {error && <AuthAlert tone="error" title={error} />}
+        <div className="flex gap-2.5">
+          <Button onClick={() => decide('approve')} disabled={busy || !workspaceId} className={`${AUTH_SUBMIT} mt-0 w-auto flex-1`}>
             {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Check className="me-1.5 size-4" />}
             {t('connect-ai.action.allowBrandSelectTrueCnameOther', { brand: brand ? 'true' : '', cName: c.name })}
           </Button>
-          <Button variant="outline" onClick={() => decide('deny')} disabled={busy}>{t('common.action.deny')}</Button>
+          <Button variant="outline" onClick={() => decide('deny')} disabled={busy} className={`${AUTH_OUTLINE_BUTTON} h-12 short:h-11 w-auto px-5`}>{t('common.action.deny')}</Button>
         </div>
-        <p className="text-center text-xs text-muted-foreground">
+        <p className={`text-center text-xs ${AUTH_MUTED}`}>
           {accessLine(t('connect-ai.description.accessGoesToEmphasis1AccountemailSelectTrueSignedInAsEmphasis1', { accountEmail: accountEmail ? 'true' : '' }), c.redirectHost, accountEmail)}
         </p>
       </>
@@ -313,12 +314,6 @@ export default function ConnectAiPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="mx-auto flex max-w-md flex-col items-center px-4 py-16">
-        <Card className="w-full">
-          <CardContent className="space-y-5 p-6">{body()}</CardContent>
-        </Card>
-      </main>
-    </div>
+    <AuthShell width="wide">{body()}</AuthShell>
   );
 }

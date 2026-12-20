@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { AlertCircle, ArrowRight, Check, CheckCircle2, CreditCard, ExternalLink, KeyRound, Loader2, Lock, RefreshCw, Ticket } from 'lucide-react';
 import { api, ApiError, apiErrorMessage } from '@/api/client';
 import { getBillingStatus, type BillingStatus } from '@/api/billing';
-import { PublicNav } from '@/components/public-nav';
+import { AuthShell } from '@/components/auth/auth-shell';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -364,10 +364,8 @@ export default function RedeemPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col" style={{ backgroundImage: 'url(/grid.svg)', backgroundRepeat: 'repeat' }}>
-      <div className="p-4 sm:p-6 lg:p-8"><PublicNav cta="login" /></div>
-      <main className="flex flex-1 items-start justify-center p-4 pb-10 sm:items-center sm:pb-16">
-        <Card className="w-full max-w-4xl gap-0 overflow-hidden py-0">
+    <AuthShell width="full" panel={false} switchHref="/login" switchLabel={t('common.action.login')}>
+        <Card className="w-full max-w-4xl gap-0 overflow-hidden rounded-2xl border-[#e2e2e2] py-0 dark:border-border">
           <StepRail status={status} providerName={provider ? t(PROVIDER_COPY[provider].name) : null} />
           <div className="grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
             <section className="px-5 py-7 sm:px-8 sm:py-9" aria-live="polite" aria-atomic="true">
@@ -568,8 +566,7 @@ export default function RedeemPage() {
             </aside>
           </div>
         </Card>
-      </main>
-    </div>
+    </AuthShell>
   );
 }
 

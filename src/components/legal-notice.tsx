@@ -72,7 +72,7 @@ export function LegalNotice({ className = '' }: { className?: string }) {
   return (
     <p className={`text-center text-xs text-muted-foreground ${className}`}>
       {withLinks(
-        t('common.description.byContinuingYouAgreeToOurLink1AndLink2', { link1: SLOT_1, link2: SLOT_2 }),
+        t('common.description.byContinuingYouAgreeToOurLink1AndAcknowledgeOurLink2', { link1: SLOT_1, link2: SLOT_2 }),
         <LegalLink href={TERMS_URL}>{t('common.action.termsOfService')}</LegalLink>,
         <LegalLink href={PRIVACY_URL}>{t('common.action.privacyPolicy')}</LegalLink>,
       )}

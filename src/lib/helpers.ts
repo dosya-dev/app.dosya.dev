@@ -195,6 +195,9 @@ export function originLabel(origin: string | null | undefined): string {
 // ELSE it's hidden from, and warns that hidden items drop out of share
 // links - it must never read as "hidden from you".
 export function hiddenTitle(hiddenMode: string | null | undefined): string {
+  // 'only_users' is an album's home folder: links its people make still work,
+  // and album links serve its photos, so it makes no claim about share links.
+  if (hiddenMode === 'only_users') return t('common.label.privateToTheAlbumSOwnerAndThePeopleItIsSharedWith');
   return hiddenMode === 'everyone'
     ? t('common.label.hiddenFromEveryoneNotIncludedInShareLinks')
     : t('common.label.hiddenFromSomePeopleNotIncludedInShareLinks');
