@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "или по почте",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Ключи доступа и двухфакторный вход",
   "sign-in.label.scoreOutOf5": "{score} из 5",
+  "sign-in.label.storeRating": "Оценка в {store}",
   "sign-in.label.secureSignIn": "Безопасный вход",
   "sign-in.label.whatReviewersSay": "Что о нас пишут",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault с нулевым разглашением — бесплатно на всех тарифах",

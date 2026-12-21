@@ -104,7 +104,7 @@ describe('connect/ai page', () => {
     expect(text()).toContain('Signed in as firat@example.com');
     expect(text()).not.toContain('app on your computer');
     // The Claude mark comes from dosya's own bundle.
-    expect(container!.querySelector('path[fill="#ffffff"]')).not.toBeNull();
+    expect(container!.querySelector('main path[fill="#ffffff"]')).not.toBeNull();
   });
 
   it('quotes an unverified name, shows no brand mark, and warns about a local app', async () => {
@@ -113,7 +113,7 @@ describe('connect/ai page', () => {
     expect(text()).toContain('\u201cLocal thing\u201d wants to read your dosya files');
     expect(text()).toContain('Not verified');
     expect(text()).toContain('This sends access to an app on your computer');
-    expect(container!.querySelector('path[fill="#ffffff"]')).toBeNull();
+    expect(container!.querySelector('main path[fill="#ffffff"]')).toBeNull();
   });
 
   // Dynamic registration lets anyone call themselves Claude. Only the
@@ -124,7 +124,7 @@ describe('connect/ai page', () => {
     expect(text()).toContain('\u201cClaude\u201d wants to read');
     expect(text()).toContain('Not verified');
     expect(text()).not.toContain('Verified:');
-    expect(container!.querySelector('path[fill="#ffffff"]')).toBeNull();
+    expect(container!.querySelector('main path[fill="#ffffff"]')).toBeNull();
   });
 
   it('ignores a brand value it does not know', async () => {

@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "или с имейл",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Ключове за достъп и двуфакторен вход",
   "sign-in.label.scoreOutOf5": "{score} от 5",
+  "sign-in.label.storeRating": "Оценка в {store}",
   "sign-in.label.secureSignIn": "Сигурен вход",
   "sign-in.label.whatReviewersSay": "Какво казват рецензентите",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault с нулево знание, безплатен във всеки план",

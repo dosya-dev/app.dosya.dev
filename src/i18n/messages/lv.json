@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "vai ar e-pastu",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Piekļuves atslēgas un pierakstīšanās ar 2FA",
   "sign-in.label.scoreOutOf5": "{score} no 5",
+  "sign-in.label.storeRating": "{store} vērtējums",
   "sign-in.label.secureSignIn": "Droša pierakstīšanās",
   "sign-in.label.whatReviewersSay": "Ko saka recenzenti",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Nulles zināšanu Vault, bez maksas visos plānos",

@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "或使用邮箱登录",
   "sign-in.label.passkeysAndTwoFactorSignIn": "通行密钥与双重认证登录",
   "sign-in.label.scoreOutOf5": "{score} 分，满分 5 分",
+  "sign-in.label.storeRating": "{store} 评分",
   "sign-in.label.secureSignIn": "安全登录",
   "sign-in.label.whatReviewersSay": "评测网站的评价",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "零知识 Vault，所有套餐均免费",

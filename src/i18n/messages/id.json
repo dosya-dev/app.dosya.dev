@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "atau dengan email",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Masuk dengan kunci sandi dan 2FA",
   "sign-in.label.scoreOutOf5": "{score} dari 5",
+  "sign-in.label.storeRating": "Rating {store}",
   "sign-in.label.secureSignIn": "Masuk dengan aman",
   "sign-in.label.whatReviewersSay": "Kata para pengulas",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault zero-knowledge, gratis di semua paket",

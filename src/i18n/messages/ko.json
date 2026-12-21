@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "또는 이메일로",
   "sign-in.label.passkeysAndTwoFactorSignIn": "패스키와 2단계 인증으로 로그인",
   "sign-in.label.scoreOutOf5": "5점 만점에 {score}점",
+  "sign-in.label.storeRating": "{store} 평점",
   "sign-in.label.secureSignIn": "안전한 로그인",
   "sign-in.label.whatReviewersSay": "리뷰 사이트 평가",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "영지식 Vault, 모든 요금제에서 무료",

@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "hoặc dùng email",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Khóa truy cập và đăng nhập 2FA",
   "sign-in.label.scoreOutOf5": "{score} trên 5 sao",
+  "sign-in.label.storeRating": "Đánh giá trên {store}",
   "sign-in.label.secureSignIn": "Đăng nhập an toàn",
   "sign-in.label.whatReviewersSay": "Người đánh giá nói gì",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault chỉ bạn giải mã được, miễn phí với mọi gói",

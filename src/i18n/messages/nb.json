@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "eller med e-post",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Tilgangsnøkler og tofaktorautentisering",
   "sign-in.label.scoreOutOf5": "{score} av 5",
+  "sign-in.label.storeRating": "Vurdering i {store}",
   "sign-in.label.secureSignIn": "Sikker pålogging",
   "sign-in.label.whatReviewersSay": "Dette sier anmelderne",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault med zero-knowledge, gratis på alle abonnementer",

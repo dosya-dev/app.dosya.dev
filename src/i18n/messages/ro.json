@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "sau cu e-mail",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Chei de acces și conectare în doi pași",
   "sign-in.label.scoreOutOf5": "{score} din 5",
+  "sign-in.label.storeRating": "Evaluare în {store}",
   "sign-in.label.secureSignIn": "Conectare securizată",
   "sign-in.label.whatReviewersSay": "Ce spun recenzenții",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault zero-knowledge, gratuit în toate planurile",

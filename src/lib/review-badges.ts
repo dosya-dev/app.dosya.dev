@@ -35,11 +35,9 @@ export interface StoreScore {
   /** One decimal, as a string so "5.0" keeps its zero. */
   score: string;
   href: string;
-  src: string;
-  width: number;
 }
 
 export const STORE_SCORES: readonly StoreScore[] = [
-  { id: 'app-store', name: 'App Store', score: '4.8', href: 'https://apps.apple.com/app/id6796702157', src: '/badges/appstore.svg', width: 108 },
-  { id: 'google-play', name: 'Google Play', score: '5.0', href: 'https://play.google.com/store/apps/details?id=dev.dosya', src: '/badges/googleplay.svg', width: 122 },
+  { id: 'app-store', name: 'App Store', score: '4.8', href: 'https://apps.apple.com/app/id6796702157' },
+  { id: 'google-play', name: 'Google Play', score: '5.0', href: 'https://play.google.com/store/apps/details?id=dev.dosya' },
 ];

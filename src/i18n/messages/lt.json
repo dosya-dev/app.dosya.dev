@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "arba el. paštu",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Prieigos raktai ir prisijungimas su 2FA",
   "sign-in.label.scoreOutOf5": "{score} iš 5",
+  "sign-in.label.storeRating": "„{store}“ įvertinimas",
   "sign-in.label.secureSignIn": "Saugus prisijungimas",
   "sign-in.label.whatReviewersSay": "Ką sako apžvalgininkai",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Nulinių žinių Vault, nemokamai su bet kuriuo planu",

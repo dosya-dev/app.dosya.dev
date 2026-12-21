@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "ali z e-pošto",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Ključi za dostop in dvofaktorska prijava",
   "sign-in.label.scoreOutOf5": "{score} od 5",
+  "sign-in.label.storeRating": "Ocena v trgovini {store}",
   "sign-in.label.secureSignIn": "Varna prijava",
   "sign-in.label.whatReviewersSay": "Kaj pravijo recenzenti",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault brez našega vpogleda, brezplačen v vseh paketih",

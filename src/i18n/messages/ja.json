@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "またはメールで",
   "sign-in.label.passkeysAndTwoFactorSignIn": "パスキーと2段階認証に対応",
   "sign-in.label.scoreOutOf5": "5点満点中{score}点",
+  "sign-in.label.storeRating": "{store}の評価",
   "sign-in.label.secureSignIn": "安全なサインイン",
   "sign-in.label.whatReviewersSay": "レビューサイトの評価",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "ゼロ知識暗号化のVaultは全プランで無料",

@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "või e-postiga",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Pääsuvõtmed ja kaheastmeline autentimine",
   "sign-in.label.scoreOutOf5": "Hinnang {score} tärni 5-st",
+  "sign-in.label.storeRating": "Hinnang poes {store}",
   "sign-in.label.secureSignIn": "Turvaline sisenemine",
   "sign-in.label.whatReviewersSay": "Arvustajate hinnangud",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Nullteadmusega Vault, tasuta igas paketis",

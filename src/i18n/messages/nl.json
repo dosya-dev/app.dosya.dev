@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "of met e-mail",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Passkeys en tweestapsverificatie",
   "sign-in.label.scoreOutOf5": "{score} van de 5",
+  "sign-in.label.storeRating": "{store}-beoordeling",
   "sign-in.label.secureSignIn": "Veilig inloggen",
   "sign-in.label.whatReviewersSay": "Wat reviewers zeggen",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Zero-knowledge Vault, gratis bij elk abonnement",

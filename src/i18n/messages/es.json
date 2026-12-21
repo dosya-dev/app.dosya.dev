@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "o con tu correo",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Llaves de acceso y verificación en dos pasos",
   "sign-in.label.scoreOutOf5": "{score} de 5 estrellas",
+  "sign-in.label.storeRating": "Valoración en {store}",
   "sign-in.label.secureSignIn": "Acceso seguro",
   "sign-in.label.whatReviewersSay": "Lo que dicen las reseñas",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault de conocimiento cero, gratis en todos los planes",

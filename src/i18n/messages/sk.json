@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "alebo e-mailom",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Prístupové kľúče a dvojstupňové overenie",
   "sign-in.label.scoreOutOf5": "{score} z 5",
+  "sign-in.label.storeRating": "Hodnotenie v obchode {store}",
   "sign-in.label.secureSignIn": "Bezpečné prihlásenie",
   "sign-in.label.whatReviewersSay": "Čo hovoria recenzenti",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault s nulovou znalosťou, bezplatný v každom programe",

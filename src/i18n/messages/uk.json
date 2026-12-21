@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "або через пошту",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Ключі доступу та двофакторний вхід",
   "sign-in.label.scoreOutOf5": "{score} з 5",
+  "sign-in.label.storeRating": "Оцінка в {store}",
   "sign-in.label.secureSignIn": "Безпечний вхід",
   "sign-in.label.whatReviewersSay": "Що кажуть оглядачі",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault з нульовим розголошенням безкоштовно в усіх планах",

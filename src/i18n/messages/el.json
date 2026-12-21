@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "ή με email",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Κλειδιά πρόσβασης και σύνδεση δύο παραγόντων",
   "sign-in.label.scoreOutOf5": "{score} από 5",
+  "sign-in.label.storeRating": "Βαθμολογία στο {store}",
   "sign-in.label.secureSignIn": "Ασφαλής σύνδεση",
   "sign-in.label.whatReviewersSay": "Τι λένε οι κριτικές",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault μηδενικής γνώσης, δωρεάν σε κάθε πρόγραμμα",

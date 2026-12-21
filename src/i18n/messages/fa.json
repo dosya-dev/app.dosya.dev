@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "یا با ایمیل",
   "sign-in.label.passkeysAndTwoFactorSignIn": "کلیدهای عبور و ورود دومرحله‌ای",
   "sign-in.label.scoreOutOf5": "{score} از ۵",
+  "sign-in.label.storeRating": "امتیاز در {store}",
   "sign-in.label.secureSignIn": "ورود امن",
   "sign-in.label.whatReviewersSay": "نظر بررسی‌کنندگان",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault دانش‌صفر، رایگان در همهٔ طرح‌ها",

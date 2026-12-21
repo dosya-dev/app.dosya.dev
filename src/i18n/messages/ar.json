@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "أو بالبريد",
   "sign-in.label.passkeysAndTwoFactorSignIn": "مفاتيح المرور والمصادقة الثنائية",
   "sign-in.label.scoreOutOf5": "التقييم {score} من 5",
+  "sign-in.label.storeRating": "تقييم {store}",
   "sign-in.label.secureSignIn": "تسجيل دخول آمن",
   "sign-in.label.whatReviewersSay": "آراء المراجعين",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "ميزة Vault بمبدأ المعرفة الصفرية، مجانًا في كل الخطط",

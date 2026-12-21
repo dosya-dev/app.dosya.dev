@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "veya e-postayla",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Geçiş anahtarları ve iki adımlı doğrulama",
   "sign-in.label.scoreOutOf5": "5 üzerinden {score}",
+  "sign-in.label.storeRating": "{store} puanı",
   "sign-in.label.secureSignIn": "Güvenli oturum açma",
   "sign-in.label.whatReviewersSay": "Değerlendirmeler",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Sıfır bilgi esaslı Vault, her planda ücretsiz",

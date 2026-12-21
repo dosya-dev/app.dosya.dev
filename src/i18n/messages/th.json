@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "หรือใช้อีเมล",
   "sign-in.label.passkeysAndTwoFactorSignIn": "เข้าสู่ระบบด้วยพาสคีย์และการยืนยันแบบ 2 ขั้นตอน",
   "sign-in.label.scoreOutOf5": "{score} จาก 5 คะแนน",
+  "sign-in.label.storeRating": "คะแนนใน {store}",
   "sign-in.label.secureSignIn": "เข้าสู่ระบบอย่างปลอดภัย",
   "sign-in.label.whatReviewersSay": "เสียงจากผู้รีวิว",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault แบบ zero-knowledge ฟรีในทุกแพ็กเกจ",

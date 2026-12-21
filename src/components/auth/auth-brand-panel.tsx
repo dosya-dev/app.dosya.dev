@@ -12,7 +12,7 @@
  * is visiting it.
  */
 
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import { useT } from '@/lib/i18n';
@@ -28,6 +28,8 @@ const PANEL_BACKGROUND: CSSProperties = {
   ].join(', '),
   backgroundSize: '18px 18px, auto, auto, auto',
 };
+
+const CARD_STYLE: CSSProperties = { borderColor: 'rgb(255 255 255 / 0.1)', backgroundColor: 'rgb(255 255 255 / 0.05)' };
 
 export function AuthBrandPanel() {
   const t = useT();
@@ -80,7 +82,7 @@ export function AuthBrandPanel() {
                   alt={t('sign-in.label.dosyaReviewsOnSite', { site: b.site })}
                   width={b.width}
                   height={b.height}
-                  className={`w-auto h-24 short:h-[72px] ${b.rounded ? 'rounded-[10px]' : ''}`}
+                  className={`w-auto h-[88px] short:h-[72px] ${b.rounded ? 'rounded-[10px]' : ''}`}
                   loading="lazy"
                   decoding="async"
                 />
@@ -95,12 +97,17 @@ export function AuthBrandPanel() {
                 href={s.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-16 short:h-14 items-center justify-between gap-2.5 rounded-[14px] border px-3.5 transition-colors hover:brightness-125"
-                style={{ borderColor: 'rgb(255 255 255 / 0.1)', backgroundColor: 'rgb(255 255 255 / 0.05)' }}
+                className="flex items-center gap-3.5 rounded-[14px] border px-4 py-3.5 short:py-2.5 transition-[filter] hover:brightness-125"
+                style={CARD_STYLE}
               >
-                <img src={s.src} alt={s.name} width={s.width} height={36} className="h-9 w-auto" loading="lazy" decoding="async" />
-                <span className="whitespace-nowrap text-lg font-bold" aria-label={t('sign-in.label.scoreOutOf5', { score: s.score })}>
-                  {s.score} <span className="text-amber-400" aria-hidden="true">★</span>
+                <StoreIcon id={s.id} />
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="sr-only">{t('sign-in.label.scoreOutOf5', { score: s.score })}</span>
+                  <span className="flex items-center gap-2" aria-hidden="true">
+                    <span className="text-xl font-bold leading-none">{s.score}</span>
+                    <Stars score={Number(s.score)} />
+                  </span>
+                  <span className="text-xs leading-snug text-white/60">{t('sign-in.label.storeRating', { store: s.name })}</span>
                 </span>
               </a>
             </li>
@@ -108,5 +115,59 @@ export function AuthBrandPanel() {
         </ul>
       </div>
     </aside>
+  );
+}
+
+const STAR_PATH = 'M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.8-6.2 3.8 1.6-7L2 9.2l7.1-.6z';
+
+/** Five stars filled to the real score, so 4.8 shows the last star 80% full. */
+function Stars({ score }: { score: number }) {
+  const id = useId();
+  return (
+    <span className="flex gap-0.5" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((i) => {
+        const fill = Math.max(0, Math.min(1, score - i));
+        const gradient = `${id}-${i}`;
+        return (
+          <svg key={i} width="13" height="13" viewBox="0 0 24 24">
+            {fill > 0 && fill < 1 && (
+              <defs>
+                <linearGradient id={gradient}>
+                  <stop offset={`${fill * 100}%`} stopColor="#fbbf24" />
+                  <stop offset={`${fill * 100}%`} stopColor="#4a4a4a" />
+                </linearGradient>
+              </defs>
+            )}
+            <path d={STAR_PATH} fill={fill >= 1 ? '#fbbf24' : fill <= 0 ? '#4a4a4a' : `url(#${gradient})`} />
+          </svg>
+        );
+      })}
+    </span>
+  );
+}
+
+/** The store's mark in a small tile: Apple white on black, Play in colour on white. */
+function StoreIcon({ id }: { id: 'app-store' | 'google-play' }) {
+  if (id === 'app-store') {
+    return (
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border bg-black" style={{ borderColor: 'rgb(255 255 255 / 0.15)' }} aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24">
+          <path
+            fill="#ffffff"
+            d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"
+          />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-white" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24">
+        <path fill="#34A853" d="M4 2.8v18.4c0 .5.5.8.9.6L15 12 4.9 2.2c-.4-.2-.9.1-.9.6z" />
+        <path fill="#EA4335" d="M15 12l3.3 3.2-11 6.3 7.7-9.5z" />
+        <path fill="#4285F4" d="M15 12L7.3 2.5l11 6.3L15 12z" />
+        <path fill="#FBBC05" d="M18.3 8.8l2.6 1.5c.9.5.9 1.8 0 2.3l-2.6 1.5L15 12l3.3-3.2z" />
+      </svg>
+    </span>
   );
 }

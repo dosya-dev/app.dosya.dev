@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "או באמצעות אימייל",
   "sign-in.label.passkeysAndTwoFactorSignIn": "מפתחות גישה ואימות דו-שלבי",
   "sign-in.label.scoreOutOf5": "{score} מתוך 5 כוכבים",
+  "sign-in.label.storeRating": "דירוג ב-{store}",
   "sign-in.label.secureSignIn": "התחברות מאובטחת",
   "sign-in.label.whatReviewersSay": "מה אומרים בביקורות",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault עם הצפנת אפס ידע, בחינם בכל תוכנית",

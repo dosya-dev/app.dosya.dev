@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "tai sähköpostilla",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Pääsyavaimet ja 2FA",
   "sign-in.label.scoreOutOf5": "{score} tähteä 5:stä",
+  "sign-in.label.storeRating": "{store} -arvio",
   "sign-in.label.secureSignIn": "Turvallisesti sisään",
   "sign-in.label.whatReviewersSay": "Mitä arvioijat sanovat",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault nollatietosalauksella, maksuton joka tilauksessa",

@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "nebo e-mailem",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Přístupové klíče a dvoufázové přihlášení",
   "sign-in.label.scoreOutOf5": "{score} z 5",
+  "sign-in.label.storeRating": "Hodnocení v obchodě {store}",
   "sign-in.label.secureSignIn": "Bezpečné přihlášení",
   "sign-in.label.whatReviewersSay": "Co říkají recenzenti",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault typu zero-knowledge, zdarma v každém tarifu",

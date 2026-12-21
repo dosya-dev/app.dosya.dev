@@ -5448,6 +5448,7 @@
   "sign-in.label.whatReviewersSay": "What reviewers say",
   "sign-in.label.dosyaReviewsOnSite": "dosya.dev reviews on {site}",
   "sign-in.label.scoreOutOf5": "{score} out of 5",
+  "sign-in.label.storeRating": "{store} rating",
   "sign-in.label.orWithEmail": "or with email",
   "sign-in.placeholder.yourPassword": "Your password",
   "sign-in.error.enterYourEmailAddress": "Enter your email address.",

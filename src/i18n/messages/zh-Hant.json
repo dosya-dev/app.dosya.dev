@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "或使用電子郵件",
   "sign-in.label.passkeysAndTwoFactorSignIn": "通行密鑰與兩步驟驗證登入",
   "sign-in.label.scoreOutOf5": "{score} 分（滿分 5 分）",
+  "sign-in.label.storeRating": "{store} 評分",
   "sign-in.label.secureSignIn": "安全登入",
   "sign-in.label.whatReviewersSay": "評論網站評價",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "零知識 Vault，所有方案皆可免費使用",

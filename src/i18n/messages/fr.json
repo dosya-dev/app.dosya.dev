@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "ou par e-mail",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Clés d’accès et 2FA",
   "sign-in.label.scoreOutOf5": "{score} sur 5",
+  "sign-in.label.storeRating": "Note {store}",
   "sign-in.label.secureSignIn": "Connexion sécurisée",
   "sign-in.label.whatReviewersSay": "Avis des utilisateurs",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault à connaissance nulle, gratuit dans chaque forfait",

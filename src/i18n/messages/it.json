@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "oppure con l’email",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Passkey e autenticazione a due fattori",
   "sign-in.label.scoreOutOf5": "{score} su 5",
+  "sign-in.label.storeRating": "Valutazione su {store}",
   "sign-in.label.secureSignIn": "Accesso sicuro",
   "sign-in.label.whatReviewersSay": "Dicono di noi",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Vault a conoscenza zero, gratis in tutti i piani",

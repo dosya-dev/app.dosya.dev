@@ -4637,6 +4637,7 @@
   "sign-in.label.orWithEmail": "vagy e-maillel",
   "sign-in.label.passkeysAndTwoFactorSignIn": "Hozzáférési kulcsok és kétlépcsős azonosítás",
   "sign-in.label.scoreOutOf5": "5-ből {score}",
+  "sign-in.label.storeRating": "{store}-értékelés",
   "sign-in.label.secureSignIn": "Védett bejelentkezés",
   "sign-in.label.whatReviewersSay": "Az értékelők szerint",
   "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan": "Zero-knowledge titkosítású Vault minden csomagban ingyen",

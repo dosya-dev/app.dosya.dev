@@ -4693,6 +4693,7 @@ export type MessageKey =
   | "sign-in.label.scoreOutOf5"
   | "sign-in.label.secureSignIn"
   | "sign-in.label.signup"
+  | "sign-in.label.storeRating"
   | "sign-in.label.whatReviewersSay"
   | "sign-in.label.zeroKnowledgeVaultFreeOnEveryPlan"
   | "sign-in.placeholder.yourPassword"
