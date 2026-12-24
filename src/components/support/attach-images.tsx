@@ -1,12 +1,10 @@
 import { useRef, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
 import { ImagePlus, X } from 'lucide-react';
+import { addImages } from './accept-images';
 
 const MAX_IMAGES = 3;
-const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 export function AttachImages({ files, onChange, disabled, max = MAX_IMAGES, label }: {
   files: File[];
@@ -29,14 +27,7 @@ export function AttachImages({ files, onChange, disabled, max = MAX_IMAGES, labe
 
   const pick = (list: FileList | null) => {
     if (!list) return;
-    const next = [...files];
-    for (const f of Array.from(list)) {
-      if (next.length >= max) { toast.error(t('common.error.tooManyImages'), t('common.error.atMostMaxImagesImagesPerMessage', { MAX_IMAGES: max })); break; }
-      if (!ALLOWED.includes(f.type)) { toast.error(t('common.error.notAnImage'), t('common.error.onlyPngJpegWebpAndGifAreAllowed')); continue; }
-      if (f.size > MAX_BYTES) { toast.error(t('common.error.imageTooLarge'), t('common.error.eachImageMustBeUnder5Mb')); continue; }
-      next.push(f);
-    }
-    onChange(next);
+    onChange(addImages(files, Array.from(list), max));
     if (inputRef.current) inputRef.current.value = '';
   };
 

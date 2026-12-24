@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -13,6 +13,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 const { DashboardSidebar } = await import('./dashboard-sidebar');
 const { SidebarProvider } = await import('@/components/ui/sidebar');
 const { useWorkspace } = await import('@/stores/workspace');
+const { useSession } = await import('@/stores/session');
 
 const ROW_H = 32;
 // The "Workspace" group label above the second group collapses to zero height
@@ -218,5 +219,84 @@ describe('DashboardSidebar navigation semantics', () => {
     expect(document.getElementById(id)).not.toBeNull();
     await act(async () => { (trigger as HTMLElement).click(); });
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+// The boot opens the app without the list when its request was refused or
+// lost. The sidebar used to ask once more, at the same bad moment, and then
+// named no workspace until the page was loaded again.
+describe('DashboardSidebar without a list of workspaces', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  let t0: number;
+  /** When the list was asked for, in seconds, and with what. */
+  let asked: { at: number; options: unknown }[];
+  /** How many of those requests fail. */
+  let failures: number;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    useSession.setState({ workspaces: null });
+    t0 = Date.now();
+    asked = [];
+    failures = Infinity;
+    apiMock.mockImplementation(async (url: string, options?: unknown) => {
+      if (url !== '/api/workspaces') return { ok: false, jobs: [] };
+      asked.push({ at: Math.round((Date.now() - t0) / 1000), options });
+      if (asked.length <= failures) throw new Error('429');
+      return { ok: true, workspaces: [{ id: 'ws_1', name: 'Acme', slug: 'acme', icon_initials: 'AC', icon_color: '#000', icon_image_url: null, role_id: 'role_owner' }] };
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    container?.remove();
+    root = null;
+    container = null;
+    apiMock.mockReset();
+    useSession.setState({ workspaces: null });
+    vi.useRealTimers();
+  });
+
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const render = () => act(async () => {
+    root!.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter><SidebarProvider><DashboardSidebar /></SidebarProvider></MemoryRouter>
+      </QueryClientProvider>,
+    );
+  });
+
+  it('asks again until it has one, less and less often, and then no more', async () => {
+    failures = 6;
+    await render();
+    await pass(194_000);
+    expect(asked.map((a) => a.at)).toEqual([0, 5, 15, 35, 75, 135]);
+    expect(container!.textContent).not.toContain('Acme');
+
+    await pass(1_000);
+    expect(asked).toHaveLength(7);
+    expect(container!.textContent).toContain('Acme');
+    await pass(600_000);
+    expect(asked).toHaveLength(7);
+  });
+
+  it('does not count its repeats as something the person did', async () => {
+    failures = 1;
+    await render();
+    await pass(5_000);
+    expect(asked.map((a) => a.options)).toEqual([{}, { headers: { 'X-Dosya-Background': '1' } }]);
+  });
+
+  it('stops asking when it goes away', async () => {
+    await render();
+    await pass(6_000);
+    expect(asked).toHaveLength(2);
+    act(() => root!.unmount());
+    root = null;
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked).toHaveLength(2);
   });
 });

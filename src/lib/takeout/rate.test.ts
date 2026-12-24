@@ -27,6 +27,16 @@ describe('RateMeter', () => {
   });
 });
 
+describe('files that are to be uploaded after all', () => {
+  it('starts over, so what is taken off again never slows the speed down', () => {
+    const m = new RateMeter();
+    m.add(0, 9_000_000_000);
+    m.add(1_000, 0);
+    m.add(11_000, 10_000_000);
+    expect(m.bps()).toBe(1_000_000);
+  });
+});
+
 describe('time left', () => {
   it('needs a speed', () => {
     expect(secondsLeft(1_000, null)).toBeNull();

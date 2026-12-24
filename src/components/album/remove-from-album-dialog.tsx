@@ -22,19 +22,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
 import { removeAlbumItems } from '@/lib/album-api';
+import { leftBehind, moveFilesToTrash } from '@/lib/batch-trash';
 import { runBulk } from '@/lib/bulk-run';
+import { idChunks } from '@/lib/id-chunks';
+import { patiently } from '@/lib/request-limit';
 import { liveTwinIds, type LivePairFields } from '@/lib/live-photos';
 import { useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
-
-/** batch-delete and the album items door cap file_ids at 500 per request. */
-const TRASH_CHUNK = 500;
-
-function chunks(ids: readonly string[]): string[][] {
-  const out: string[][] = [];
-  for (let i = 0; i < ids.length; i += TRASH_CHUNK) out.push(ids.slice(i, i + TRASH_CHUNK));
-  return out;
-}
 
 export interface RemoveFromAlbumDialogProps {
   open: boolean;
@@ -70,12 +64,11 @@ export function RemoveFromAlbumDialog({ open, workspaceId, albumId, homeFolderId
     onDone();
   };
 
-  const twinsOf = () => liveTwinIds(files, new Set(fileIds));
-
   const moveTo = async (folderId: string | null) => {
     setBusy(true);
-    const moveFile = (id: string) =>
-      api(`/api/files/${encodeURIComponent(id)}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) });
+    const send = patiently();
+    const moveFile = (id: string) => send(() =>
+      api(`/api/files/${encodeURIComponent(id)}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) }));
     const res = await runBulk(fileIds, moveFile);
     const moved = fileIds.filter((_, i) => res.results[i] !== null);
     // The twin follows only a still that actually moved.
@@ -83,8 +76,8 @@ export function RemoveFromAlbumDialog({ open, workspaceId, albumId, homeFolderId
     const twinRes = await runBulk(twins, moveFile);
     const movedTwins = twins.filter((_, i) => twinRes.results[i] !== null);
     // A file can sit in the folder AND be pointed at; once it is out of the folder, drop the pointer too.
-    for (const chunk of chunks([...moved, ...movedTwins])) {
-      await removeAlbumItems(workspaceId, albumId, chunk).catch(() => 0);
+    for (const chunk of idChunks([...moved, ...movedTwins])) {
+      await send(() => removeAlbumItems(workspaceId, albumId, chunk)).catch(() => 0);
     }
     if (res.fail > 0 || twinRes.fail > 0) toast.error(t('common.error.somethingWentWrong'));
     finish();
@@ -92,13 +85,8 @@ export function RemoveFromAlbumDialog({ open, workspaceId, albumId, homeFolderId
 
   const trash = async () => {
     setBusy(true);
-    let failed = false;
-    for (const chunk of chunks([...fileIds, ...twinsOf()])) {
-      try {
-        await api('/api/files/batch-delete', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, file_ids: chunk }) });
-      } catch { failed = true; }
-    }
-    if (failed) toast.error(t('common.error.somethingWentWrong'));
+    const outcome = await moveFilesToTrash(workspaceId, fileIds, files, patiently());
+    if (outcome.moved < count) toast.error(...leftBehind(outcome, count, t('duplicates.error.theSelectedFilesCouldNotBeMovedToTrash')));
     finish();
   };
 
@@ -145,6 +133,7 @@ export function RemoveFromAlbumDialog({ open, workspaceId, albumId, homeFolderId
         excludeId={homeFolderId}
         title={t('files.label.moveTo')}
         confirmLabel={t('album.action.moveOutOfThisAlbum')}
+        confirmDisabled={busy}
         onClose={() => { if (!busy) setStep('choose'); }}
         onSelect={(folderId) => void moveTo(folderId)}
       />

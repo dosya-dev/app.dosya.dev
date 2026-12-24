@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Check, FileArchive, FolderOpen, Loader2, Upload, X } from 'lucide-react';
 import { IntegrationLayout } from '@/components/integrations/integration-layout';
@@ -10,9 +10,9 @@ import { getIntegration } from '@/lib/integrations';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { formatBytes, formatNumber } from '@/lib/format-locale';
-import { missingParts, parsePartName, ROOT_FOLDER } from '@/lib/takeout/plan';
+import { missingParts, parsePartName, ROOT_FOLDER, type MissingPart } from '@/lib/takeout/plan';
 import { formatDuration, secondsLeft } from '@/lib/takeout/rate';
-import type { ZipErrorCode } from '@/lib/takeout/zip';
+import type { Failure, Reason } from '@/lib/takeout/runner';
 import { useWorkspace } from '@/stores/workspace';
 import { useTakeoutImport, type ChosenArchive } from '@/stores/takeout-import';
 
@@ -94,13 +94,39 @@ function GuideStep({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
-function zipErrorText(t: ReturnType<typeof useT>, code: ZipErrorCode | undefined): string {
-  switch (code) {
+/** What is wrong with a whole zip that was just chosen. */
+function zipErrorText(t: ReturnType<typeof useT>, archive: ChosenArchive): string {
+  switch (archive.error) {
     case 'not-zip': return t('integrations-takeout.error.notAZip');
     case 'too-many': return t('integrations-takeout.error.tooManyFiles');
+    case 'unreadable': return t('integrations-takeout.error.zipUnreadable', { zip: archive.file.name });
     default: return t('integrations-takeout.error.damagedArchive');
   }
 }
+
+/** Why a file did not get in, or why the import stopped. A refusal arrives in the server's words; what a zip got wrong is worded here. */
+function reasonText(t: ReturnType<typeof useT>, { reason, zip }: Reason): string {
+  switch (zip?.code) {
+    case undefined: return reason;
+    case 'unreadable': return t('integrations-takeout.error.zipUnreadable', { zip: zip!.file });
+    case 'no-room': return t('integrations-takeout.error.fileNoRoom');
+    case 'unsupported': return t('integrations-takeout.error.fileUnsupported');
+    case 'encrypted': return t('common.label.thisEntryIsPasswordProtected');
+    default: return t('integrations-takeout.error.fileDamaged');
+  }
+}
+
+/** How many damaged files each zip had. */
+function damagedByZip(failures: Failure[]): [zip: string, count: number][] {
+  const zips = new Map<string, number>();
+  for (const { zip } of failures) {
+    if (zip?.code === 'damaged') zips.set(zip.file, (zips.get(zip.file) ?? 0) + 1);
+  }
+  return [...zips];
+}
+
+/** "3" for a whole part, "3-002" for one zip of it, as Google's file names have it. */
+const partName = ({ part, zip }: MissingPart) => (zip === undefined ? String(part) : `${part}-${String(zip).padStart(3, '0')}`);
 
 function ArchiveRow({ archive, index }: { archive: ChosenArchive; index: number }) {
   const t = useT();
@@ -115,7 +141,7 @@ function ArchiveRow({ archive, index }: { archive: ChosenArchive; index: number 
         <p className="truncate font-mono text-[12px]">{archive.file.name}</p>
         <p className="text-[11px] tabular-nums text-muted-foreground">
           {archive.status === 'error'
-            ? <span className="text-destructive">{zipErrorText(t, archive.error)}</span>
+            ? <span className="text-destructive">{zipErrorText(t, archive)}</span>
             : formatBytes(archive.file.size)}
         </p>
       </div>
@@ -143,10 +169,13 @@ function ReadyCard() {
   const picker = useZipPicker();
   const [picking, setPicking] = useState(false);
   const reading = s.archives.some((a) => a.status === 'reading');
-  const missing = missingParts(s.archives.map((a) => a.file.name));
-  const plan = s.plan;
+  const missing = missingParts(s.archives.map((a) => a.file.name), s.earlier?.zips);
+  const { plan, earlier, lookUp } = s;
   const totalSize = s.archives.reduce((n, a) => n + a.file.size, 0);
-  const canStart = !!plan && plan.items.length > 0 && !reading && !!workspaceId;
+  const canStart = !!plan && plan.items.length > 0 && !reading && !s.checking && !!workspaceId;
+  useEffect(() => {
+    if (plan && !reading && workspaceId) void lookUp(workspaceId);
+  }, [plan, reading, workspaceId, lookUp]);
 
   return (
     <section className="rounded-2xl border bg-card" {...picker.dropProps}>
@@ -162,7 +191,7 @@ function ReadyCard() {
         {missing.length > 0 && (
           <p className="mt-3 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-            {t('integrations-takeout.description.partsMissing', { parts: missing.map((m) => m.part).join(', ') })}
+            {t('integrations-takeout.description.partsMissing', { parts: missing.map(partName).join(', ') })}
           </p>
         )}
       </div>
@@ -202,6 +231,13 @@ function ReadyCard() {
           checked={s.dedupeAlbums} onChange={(v) => s.setOption('dedupeAlbums', v)}
           title={t('integrations-takeout.label.albumsOnce')} body={t('integrations-takeout.description.albumsOnce')}
         />
+        {!!earlier?.files && (
+          <Option
+            checked={s.again} onChange={(v) => s.setOption('again', v)}
+            title={t('integrations-takeout.action.importAgain', { count: earlier.files })}
+            body={t('integrations-takeout.description.importAgain', { count: earlier.files })}
+          />
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t bg-muted/30 px-5 py-4">
@@ -210,7 +246,11 @@ function ReadyCard() {
           <span className="truncate">{t('integrations-takeout.action.into', { folder: s.dest.id ? `${s.dest.name} / ${ROOT_FOLDER}` : ROOT_FOLDER })}</span>
         </Button>
         <div className="flex items-center gap-3">
-          {plan && <span className="text-[11px] tabular-nums text-muted-foreground">{t('integrations-takeout.label.needs', { size: formatBytes(plan.bytes) })}</span>}
+          {plan && (
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {t('integrations-takeout.label.needs', { size: formatBytes((earlier && !s.again ? earlier.rest : plan).bytes) })}
+            </span>
+          )}
           <Button disabled={!canStart} onClick={() => void s.start(workspaceId)}>{t('integrations-takeout.action.startImport')}</Button>
         </div>
       </div>
@@ -218,7 +258,7 @@ function ReadyCard() {
         <FolderPickerDialog
           open={picking} onClose={() => setPicking(false)} workspaceId={workspaceId}
           selectedId={s.dest.id} selectedName={s.dest.name}
-          onSelect={(id, name) => { s.setDest(id, name); setPicking(false); }}
+          onSelect={(id, name) => { s.setDest(id, name, workspaceId); setPicking(false); }}
         />
       )}
     </section>
@@ -278,7 +318,7 @@ function RunningCard() {
       {s.phase === 'stopped' && (
         <p className="mt-4 flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          {t('integrations-takeout.error.importStopped', { reason: s.stoppedBecause ?? '' })}
+          {t('integrations-takeout.error.importStopped', { reason: s.stoppedBecause ? reasonText(t, s.stoppedBecause) : '' })}
         </p>
       )}
       <p className="mt-4 rounded-lg border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-xs text-blue-700 dark:text-blue-300">
@@ -294,22 +334,42 @@ function DoneCard() {
   const p = s.progress!;
   const plan = s.plan!;
   const [showFailures, setShowFailures] = useState(false);
-  const imported = p.done - p.failures.length;
+  const imported = p.done - p.resumed - p.failures.length;
+  const failed = (kind: Failure['kind']) => p.failures.filter((f) => f.kind === kind).length;
+  // What an earlier import brought in is not counted as this one's.
+  const own = s.earlier?.rest ?? plan;
+  const photos = own.photos - failed('photo');
+  const videos = own.videos - failed('video');
+  const others = own.driveFiles + own.otherFiles - failed('file');
+  const importAgain = () => {
+    s.setOption('again', true);
+    void s.start(s.workspaceId!);
+  };
   return (
     <section className="rounded-2xl border bg-card">
       <div className="p-5">
         <div className="mb-4 flex items-center gap-2">
-          <span className="flex size-5 items-center justify-center rounded-full bg-[#22c55e] text-white"><Check className="size-3" strokeWidth={3} /></span>
+          {p.failures.length > 0
+            ? <AlertTriangle className="size-5 text-warning dark:text-amber-400" />
+            : <span className="flex size-5 items-center justify-center rounded-full bg-[#22c55e] text-white"><Check className="size-3" strokeWidth={3} /></span>}
           <p className="text-sm font-semibold">{t('integrations-takeout.heading.importFinished')}</p>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Stat value={plan.photos} label={t('integrations-takeout.label.statPhotos', { count: plan.photos })} />
-          <Stat value={plan.videos} label={t('integrations-takeout.label.statVideos', { count: plan.videos })} />
-          <Stat value={plan.albums} label={t('integrations-takeout.label.statAlbums', { count: plan.albums })} />
-          <Stat value={plan.driveFiles + plan.otherFiles} label={t('integrations-takeout.label.statOtherFiles', { count: plan.driveFiles + plan.otherFiles })} />
+          <Stat value={photos} label={t('integrations-takeout.label.statPhotos', { count: photos })} />
+          <Stat value={videos} label={t('integrations-takeout.label.statVideos', { count: videos })} />
+          <Stat value={own.albums} label={t('integrations-takeout.label.statAlbums', { count: own.albums })} />
+          <Stat value={others} label={t('integrations-takeout.label.statOtherFiles', { count: others })} />
         </div>
         <ul className="mt-4 space-y-1 text-xs leading-relaxed text-muted-foreground">
           <li>{t('integrations-takeout.feedback.filesImported', { count: imported })}</li>
+          {p.resumed > 0 && (
+            <li>
+              {t('integrations-takeout.feedback.filesLeftOut', { count: p.resumed })}{' '}
+              <button type="button" className="underline underline-offset-2" onClick={importAgain}>
+                {t('integrations-takeout.action.importAgain', { count: p.resumed })}
+              </button>
+            </li>
+          )}
           {p.datesApplied > 0 && <li>{t('integrations-takeout.feedback.datesApplied', { count: p.datesApplied })}</li>}
           {plan.duplicatesSkipped > 0 && <li>{t('integrations-takeout.feedback.duplicatesSkipped', { count: plan.duplicatesSkipped })}</li>}
           {p.failures.length > 0 && (
@@ -320,10 +380,13 @@ function DoneCard() {
               </button>
             </li>
           )}
+          {damagedByZip(p.failures).map(([zip, count]) => (
+            <li key={zip} className="break-words text-amber-700 dark:text-amber-400">{t('integrations-takeout.feedback.filesDamaged', { count, zip })}</li>
+          ))}
         </ul>
         {showFailures && (
           <ul className="mt-2 max-h-60 overflow-y-auto rounded-lg bg-muted p-3 font-mono text-[11px]">
-            {p.failures.map((f, i) => <li key={i} className="truncate">{f.dir}/{f.name}: {f.reason}</li>)}
+            {p.failures.map((f, i) => <li key={i} className="break-words">{f.dir}/{f.name}: {reasonText(t, f)}</li>)}
           </ul>
         )}
       </div>

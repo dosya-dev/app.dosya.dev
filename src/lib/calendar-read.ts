@@ -1,13 +1,13 @@
 import { formatDateWith, formatList } from '@/lib/format-locale';
 import { currentLocale, type useT } from '@/lib/i18n';
-import { expandCalendar, parseIcal, type IcalCalendar, type IcalEvent, type IcalOccurrence, type IcalRule } from '@/lib/ical.generated';
+import { calendarWindow, expandDates, parseIcal, type Expansion, type IcalCalendar, type IcalEvent, type IcalRule } from '@/lib/ical.generated';
 
 /**
  * Reading a .ics for the calendar viewer, and saying its repeats in the UI
  * language. Kept out of the component file so it stays components-only.
  */
 
-export type ParsedCalendar = { cal: IcalCalendar; occ: IcalOccurrence[] };
+export type ParsedCalendar = { cal: IcalCalendar } & Expansion;
 
 /** Files above this are read in a worker, so the spinner keeps moving. */
 const WORKER_MIN = 512 * 1024;
@@ -16,7 +16,7 @@ const WORKER_MIN = 512 * 1024;
 export function readCalendar(text: string, now = Date.now()): Promise<ParsedCalendar> {
   const inline = (): ParsedCalendar => {
     const cal = parseIcal(text);
-    return { cal, occ: expandCalendar(cal, now) };
+    return { cal, ...expandDates(cal, calendarWindow(cal, now)) };
   };
   if (text.length < WORKER_MIN || typeof Worker === 'undefined') return Promise.resolve(inline());
   return new Promise((resolve) => {
@@ -28,7 +28,7 @@ export function readCalendar(text: string, now = Date.now()): Promise<ParsedCale
       return;
     }
     const done = (r: ParsedCalendar) => { w.terminate(); resolve(r); };
-    w.onmessage = (e: MessageEvent<{ ok: boolean } & Partial<ParsedCalendar>>) => (e.data.ok && e.data.cal && e.data.occ ? done({ cal: e.data.cal, occ: e.data.occ }) : done(inline()));
+    w.onmessage = (e: MessageEvent<({ ok: true } & ParsedCalendar) | { ok: false }>) => done(e.data.ok ? { cal: e.data.cal, occ: e.data.occ, cut: e.data.cut } : inline());
     w.onerror = () => done(inline());
     w.postMessage({ text, now });
   });

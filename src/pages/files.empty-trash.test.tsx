@@ -154,9 +154,9 @@ describe('FilesPage: Empty trash', () => {
     const sent = deletes();
     expect(sent).toHaveLength(TOTAL + 1);
     expect(new Set(sent).size).toBe(TOTAL + 1);
-    expect(sent).toContain('/api/files/file_0');
-    expect(sent).toContain(`/api/files/file_${TOTAL - 1}`);
-    expect(sent).toContain('/api/folders/fld_1');
+    expect(sent).toContain('/api/files/file_0?if_trashed=1');
+    expect(sent).toContain(`/api/files/file_${TOTAL - 1}?if_trashed=1`);
+    expect(sent).toContain('/api/folders/fld_1?if_trashed=1');
   }, 20_000);
 
   it('cancelling the dialog deletes nothing', async () => {

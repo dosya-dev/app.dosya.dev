@@ -79,8 +79,13 @@ export interface ArchiveDownloadOptions {
   base?: string;
   /** Test seam for the download mechanism. */
   navigate?: (url: string) => void;
-  /** Called with a sentence when the selection is refused. */
-  onError?: (message: string) => void;
+  /**
+   * Called with a sentence when the selection is refused, and when parts of it
+   * did not come. The second can be minutes after the click, when the person
+   * looks elsewhere, so it brings the toast options that keep it on screen
+   * until it is closed or a note with newer numbers replaces it. Pass them on.
+   */
+  onError?: (message: string, note?: { duration: number; key: string }) => void;
 }
 
 /** `parts` is how many downloads were started; 0 means the selection was refused. */
@@ -120,26 +125,27 @@ export async function startArchiveDownload(
     return { parts: 1 };
   }
 
-  // Deliberately NOT awaited: the caller says "arriving as N ZIPs" straight
-  // away, and the parts report themselves as they settle, seconds later.
-  void runPartsInFrames(urls, opts.onError);
+  // The caller says "arriving as N ZIPs" straight away. What the server
+  // refuses is reported when it says so, seconds or minutes later.
+  runPartsInFrames(urls, opts.onError);
   return { parts: urls.length };
 }
 
 /**
  * Interval between part starts. Behind an HTTP/1.1 proxy the browser only
  * holds six connections per origin, so firing twenty requests at once buries
- * the last ones in a queue; spacing the starts keeps that queue short enough
- * that no part is still waiting when its own frame is cleaned up.
+ * the last ones in a queue; spacing the starts keeps that queue short.
  */
 export const PART_STAGGER_MS = 400;
 
 /**
- * How long a part is given to turn into a download before it is treated as
- * started. A real download fires no `load` event at all - the browser converts
- * the navigation into a save - so silence is the success signal here.
+ * How long it has to stay quiet, with no part starting and none refused,
+ * before the page says how many were refused. Refusals tend to come together,
+ * and one note with the final numbers is worth more than five in a row.
  */
 export const PART_SETTLE_MS = 4000;
+
+let downloads = 0;
 
 /**
  * Run the parts in hidden frames and report the ones that did not become
@@ -152,41 +158,58 @@ export const PART_SETTLE_MS = 4000;
  * 5 GiB / 10,000-entry caps, so this is a case that happens rather than a
  * theoretical one. Without it the page had already promised every ZIP was on
  * its way while some of them silently never started.
+ *
+ * A download that began gives no event at all, and neither does a server that
+ * is still reading those 300 folders. So a silent part counts as started, a
+ * refusal that comes later corrects the numbers in a new note, and the frame
+ * of a silent part stays in the page: taking it out would cancel a request
+ * that has no answer yet.
  */
-function runPartsInFrames(urls: string[], onError?: (message: string) => void): Promise<void> {
-  return Promise.all(urls.map((url, index) => new Promise<boolean>((resolve) => {
-    const start = () => {
-      const frame = document.createElement('iframe');
-      frame.hidden = true;
-      let settled = false;
-      let settleTimer = 0;
-      const finish = (started: boolean) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(settleTimer);
-        // Removing the frame does not cancel a download the browser has
-        // already taken over; it only tidies the DOM.
-        frame.remove();
-        resolve(started);
-      };
-      frame.addEventListener('load', () => finish(false));
-      frame.addEventListener('error', () => finish(false));
-      settleTimer = window.setTimeout(() => finish(true), PART_SETTLE_MS);
-      document.body.appendChild(frame);
-      frame.src = url;
+function runPartsInFrames(urls: string[], onError?: ArchiveDownloadOptions['onError']): void {
+  // One note per download: two that run side by side each keep their own.
+  const note = { duration: Infinity, key: `archive-${++downloads}` };
+  let failed = 0;
+  let reported = 0;
+  let quiet = 0;
+
+  const reportWhenQuiet = () => {
+    window.clearTimeout(quiet);
+    quiet = window.setTimeout(() => {
+      if (failed === reported) return;
+      reported = failed;
+      onError?.(
+        t('common.error.urlslengthfailedOfUrlscountDownloadsStartedFailedCouldNotBePrepared', { failed, urlsCount: urls.length }),
+        note,
+      );
+    }, PART_SETTLE_MS);
+  };
+
+  const start = (url: string) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    let refused = false;
+    const refuse = () => {
+      if (refused) return;
+      refused = true;
+      frame.remove();
+      failed += 1;
+      reportWhenQuiet();
     };
-    // The first part goes now, inside the click that asked for it; the rest
-    // are spaced out behind it.
-    if (index === 0) start();
-    else window.setTimeout(start, index * PART_STAGGER_MS);
-  }))).then((started) => {
-    const failed = started.filter((ok) => !ok).length;
-    if (failed === 0) return;
-    onError?.(
-      t('common.error.urlslengthfailedOfUrlscountDownloadsStartedFailedCouldNotBePrepared', {
-        urlsLengthFailed: urls.length - failed, urlsCount: urls.length, failed,
-      }),
-    );
+    frame.addEventListener('load', refuse);
+    frame.addEventListener('error', refuse);
+    // The address goes in BEFORE the frame goes into the page. A frame without
+    // one is an empty document, which the browser reports as loaded while it is
+    // still inserting it: every part looked refused before it was asked for.
+    frame.src = url;
+    document.body.appendChild(frame);
+    reportWhenQuiet();
+  };
+
+  // The first part goes now, inside the click that asked for it; the rest are
+  // spaced out behind it.
+  urls.forEach((url, index) => {
+    if (index === 0) start(url);
+    else window.setTimeout(() => start(url), index * PART_STAGGER_MS);
   });
 }
 

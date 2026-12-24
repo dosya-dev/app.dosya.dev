@@ -188,15 +188,17 @@ function AlbumDetail({ albumId, wsId }: { albumId: string; wsId: string }) {
     }],
   });
 
-  // Only a 404/403 means the album is gone or not ours; anything else (offline, a 500) gets Try again.
-  if (detail.isError && !(detail.error instanceof ApiError && (detail.error.status === 404 || detail.error.status === 403))) {
+  // Only a 404/403 means the album is gone or not ours; anything else (offline, a 500) gets Try again,
+  // and only when there is no album to show: a failed refresh must not close a dialog somebody is filling in.
+  const gone = detail.error instanceof ApiError && (detail.error.status === 404 || detail.error.status === 403);
+  if (detail.isError && !gone && !detail.data) {
     return (
       <div className="px-4 pt-6 sm:px-6 lg:px-10">
         <ErrorState icon={Images} cards="photos" description={apiErrorMessage(detail.error)} onRetry={() => { void detail.refetch(); }} />
       </div>
     );
   }
-  if (detail.isError) {
+  if (gone) {
     return (
       <div className="px-4 pt-6 sm:px-6 lg:px-10">
         <EmptyState icon={Images} cards="photos" title={t('album.empty.albumNotFound')} description={t('share-analytics.error.itMayHaveBeenDeletedOrYouMayNotHavePermission')} primary={{ label: t('album.label.albums'), to: '/album' }} />

@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetAnalyticsForTests,
   analyticsActive,
   analyticsConsented,
   initAnalytics,
+  installActivityListeners,
+  recordApiActivity,
+  trackEvent,
   trackPageView,
+  trackUpload,
   getAnalyticsIds,
   trackCheckoutComplete,
   trackSignUp,
@@ -20,6 +24,9 @@ function pushed(): Pushed {
 function events(name: string) {
   return pushed().filter((a) => a[0] === 'event' && a[1] === name).map((a) => a[2] as Record<string, unknown>);
 }
+
+/** Every event names its page, without a query. */
+const HERE = { page_location: `${window.location.origin}/`, page_path: '/' };
 
 function clearCookie() {
   document.cookie = 'dosya_analytics_consent=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
@@ -75,6 +82,72 @@ describe('consent gate', () => {
   });
 });
 
+describe('where it happened', () => {
+  const at = (address: string) => window.history.replaceState(null, '', address);
+  /** The addresses the tag would use for this command: its own, or the last ones set for the page. */
+  const sentFrom = (index: number) => {
+    const all = pushed();
+    let page: Record<string, unknown> = {};
+    for (const a of all.slice(0, index)) if (a[0] === 'set') page = { ...page, ...(a[1] as object) };
+    return { ...page, ...(a2(all[index])) };
+  };
+  const a2 = (a: IArguments) => a[2] as Record<string, unknown>;
+  const here = window.location.origin;
+  afterEach(() => { at('/'); vi.restoreAllMocks(); });
+
+  it('is the path without the search words, for every event', () => {
+    at('/search?q=passport+scan#results');
+    initAnalytics(ID, 'dosya_analytics_consent=1');
+    installActivityListeners();
+    trackEvent('share_create');
+    recordApiActivity('POST', '/api/folders');
+    trackUpload(5);
+    trackSignUp();
+    trackCheckoutComplete({ currency: 'usd', amountCents: 1, trial: false });
+    const link = document.createElement('a');
+    link.href = '/api/files/file_1/download';
+    link.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    const names = pushed().flatMap((a, i) => (a[0] === 'event' ? [[a[1], sentFrom(i).page_location, a2(a).page_location]] : []));
+    expect(names).toEqual(
+      ['share_create', 'folder_create', 'file_upload', 'sign_up', 'checkout_complete', 'file_download']
+        .map((n) => [n, `${here}/search`, `${here}/search`]),
+    );
+    expect(JSON.stringify(pushed().map((a) => [...a]))).not.toContain('passport');
+  });
+
+  it('is set before the tag starts, so what it sends on its own has no search words either', () => {
+    at('/family/join/tok_secret?q=passport');
+    initAnalytics(ID, 'dosya_analytics_consent=1');
+    const config = pushed().findIndex((a) => a[0] === 'config');
+    expect(sentFrom(config).page_location).toBe(`${here}/family/join/:id`);
+    expect(a2(pushed()[config])).not.toHaveProperty('page_location');
+    at('/folder/fld_123?q=passport');
+    trackPageView('/folder/fld_123');
+    const view = pushed().findIndex((a) => a[1] === 'page_view');
+    expect(pushed().slice(0, view).filter((a) => a[0] === 'set').at(-1)![1]).toMatchObject({ page_location: `${here}/folder/:id` });
+  });
+
+  it('says where the visit came from without its query', () => {
+    const from = vi.spyOn(document, 'referrer', 'get');
+    for (const [referrer, sent] of [
+      [`${here}/shared/lnk_1?q=passport`, `${here}/shared/:id`],
+      ['https://www.example.com/a/b?q=passport#x', 'https://www.example.com/a/b'],
+      ['', ''],
+      ['android-app://com.example.mail/', ''],
+      ['not an address?q=passport', ''],
+    ]) {
+      __resetAnalyticsForTests();
+      from.mockReturnValue(referrer);
+      initAnalytics(ID, 'dosya_analytics_consent=1');
+      expect(sentFrom(pushed().findIndex((a) => a[0] === 'config')).page_referrer ?? '', referrer).toBe(sent);
+      expect(JSON.stringify(pushed().map((a) => [...a]))).not.toContain('passport');
+    }
+  });
+});
+
 describe('events', () => {
   it('are dropped while analytics is inactive', () => {
     trackPageView('/files');
@@ -95,7 +168,7 @@ describe('events', () => {
   it('sign_up names its method', () => {
     initAnalytics(ID, 'dosya_analytics_consent=1');
     trackSignUp();
-    expect(events('sign_up')[0]).toEqual({ method: 'password' });
+    expect(events('sign_up')[0]).toEqual({ method: 'password', ...HERE });
   });
 
   it('checkout_complete carries plan, interval, currency, value and the trial flag, nothing else', () => {
@@ -103,8 +176,8 @@ describe('events', () => {
     trackCheckoutComplete({ planId: 'pro', interval: 'year', currency: 'eur', amountCents: 3999, trial: false });
     trackCheckoutComplete({ planId: 'starter', currency: 'usd', amountCents: 0, trial: true });
     expect(events('checkout_complete')).toEqual([
-      { plan_id: 'pro', interval: 'year', currency: 'EUR', value: 39.99, trial: false },
-      { plan_id: 'starter', interval: 'unknown', currency: 'USD', value: 0, trial: true },
+      { plan_id: 'pro', interval: 'year', currency: 'EUR', value: 39.99, trial: false, ...HERE },
+      { plan_id: 'starter', interval: 'unknown', currency: 'USD', value: 0, trial: true, ...HERE },
     ]);
   });
 

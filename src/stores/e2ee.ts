@@ -6,7 +6,6 @@ import {
   unlock as engineUnlock,
   createWorkspace as engineCreateWorkspace,
   openWorkspace as engineOpenWorkspace,
-  listFolder as engineListFolder,
   readWorkspaceName as engineReadWorkspaceName,
   renameWorkspace as engineRenameWorkspace,
   uploadFile as engineUploadFile,
@@ -37,6 +36,7 @@ import enMessages from '@/i18n/messages/en.json';
 import { openReport } from '@/stores/report-problem';
 import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
+import { nameless, onVaultSignOut, VAULT_LIST_KEY } from '@/lib/vault-sign-out';
 import { wipePersonasDevice } from '@/lib/personas-device/wipe';
 import { stopPersonas } from '@/lib/personas-device/teardown';
 import { isAlbumSystemEntry, isIndexableImage } from '@/lib/vault-album/format.generated';
@@ -44,7 +44,15 @@ import { StaleWriteError, type VaultFileOps, type VaultFolderEntry } from '@/lib
 import { albumVaultEnabledFor } from '@/hooks/use-album-vault-enabled';
 
 export type E2eeStatus = 'locked' | 'unlocking' | 'unlocked';
-export type EncryptedEntry = { id: string; name: string; kind: 'file' | 'folder' };
+/**
+ * `folderId` is the folder an entry is really in. At the top of a Space that
+ * can be another one than the one listed: this app keeps its files there in
+ * `""`, the phone in `"root"`, and the list shows both. What is done with an
+ * entry has to name its own folder.
+ */
+export type EncryptedEntry = { id: string; name: string; kind: 'file' | 'folder'; folderId?: string };
+/** The two folders that together are the top of a Space, this app's own first. */
+const TOP_FOLDERS = ['', 'root'];
 /**
  * `globalWorkspaceId` (P2e) is the active global storage workspace this Space
  * was scoped to at creation (or `null` for a legacy/unscoped Space) and
@@ -150,7 +158,14 @@ export interface E2eeEngine {
    * download - is covered by this one filter.
    */
   listFolder(folderId: string): Promise<EncryptedEntry[]>;
-  uploadFile(folderId: string, name: string, bytes: Uint8Array): Promise<{ fileId: string }>;
+  /**
+   * `spaceId` is the Space the file goes to: one opened since the Vault was
+   * unlocked, but not necessarily the open one any more. An upload names the
+   * Space it started in for every file, whatever is opened meanwhile, and
+   * null when none was open: then it goes nowhere. Left out, it is the open
+   * Space. Locking the Vault ends it at its next step.
+   */
+  uploadFile(folderId: string, name: string, bytes: Uint8Array, spaceId?: string | null): Promise<{ fileId: string }>;
   downloadFile(folderId: string, entryId: string): Promise<Uint8Array>;
   /** The currently-open workspace's members (email + ed25519 signing pubkey for display/revoke). */
   listMembers(): Promise<WorkspaceMember[]>;
@@ -252,7 +267,15 @@ export function defaultEngine(): E2eeEngine {
   const { api, transport } = buildE2eeClient();
   let session: Session | null = null;
   let ws: Workspace | null = null;
-  /** Bumped by every upload through the main engine; album head snapshots older than it are not reused. */
+  /**
+   * The Spaces opened since the Vault was unlocked, ONE handle each. The
+   * screen and every upload into a Space share it: a removed member's old key
+   * is replaced there, and the newest head this browser wrote is known there.
+   */
+  const spaces = new Map<string, Workspace>();
+  /** Counts the Spaces asked for, so a slow one never closes the one opened after it. */
+  let opens = 0;
+  /** Bumped by every upload through the main engine and every Space opened; album head snapshots older than it are not reused. */
   let uploadEpoch = 0;
   const highWater = createHighWaterPersistence(highWaterStore);
 
@@ -265,6 +288,59 @@ export function defaultEngine(): E2eeEngine {
   function fileDeps(): FileDeps {
     if (!session || !ws) throw new Error('e2ee: no active workspace');
     return { api, transport, session, ws };
+  }
+
+  /** Opening a Space again renews its handle in place, so an upload into it goes on with what was just read. */
+  function keep(id: string, fresh: Workspace): Workspace {
+    const held = spaces.get(id);
+    if (!held) {
+      spaces.set(id, fresh);
+      return fresh;
+    }
+    // Read before this browser's own last write, which may have been the
+    // removal of a member: the handle already knows better.
+    if ((fresh.lastSeen?.version ?? 0) < (held.lastSeen?.version ?? 0)) return held;
+    return Object.assign(held, fresh);
+  }
+
+  /**
+   * `FileDeps` for one change of `space`. It can take long, also because the
+   * library lets the changes of one Space wait for each other, so at each
+   * step it takes this asks whether the Vault was locked meanwhile: that ends
+   * it. Which key is written with is the library's to see to.
+   */
+  function writeDeps(space: Workspace): FileDeps {
+    const s = session;
+    if (!s) throw new Error('e2ee: locked');
+    const live = () => {
+      if (session !== s) throw new Error('e2ee: locked');
+    };
+    return {
+      session: s,
+      ws: space,
+      transport: {
+        ...transport,
+        async putChunk(url, bytes) {
+          live();
+          await transport.putChunk(url, bytes);
+        },
+      },
+      api: {
+        ...api,
+        async chunkUploadUrl(...args) {
+          live();
+          return api.chunkUploadUrl(...args);
+        },
+        async getHead(id) {
+          live();
+          return api.getHead(id);
+        },
+        async commit(body) {
+          live();
+          return api.commit(body);
+        },
+      },
+    };
   }
 
   return {
@@ -303,11 +379,13 @@ export function defaultEngine(): E2eeEngine {
       // user out of a Vault that still exists and made them unlock again.
       session = null;
       ws = null;
+      spaces.clear();
     },
 
     lock() {
       session = null;
       ws = null;
+      spaces.clear();
     },
 
     personasIdentity() {
@@ -318,10 +396,16 @@ export function defaultEngine(): E2eeEngine {
 
     async createWorkspace(id, name) {
       if (!session) throw new Error('e2ee: locked');
-      ws = await engineCreateWorkspace(api, session, id, {
+      const s = session;
+      const turn = ++opens;
+      const made = await engineCreateWorkspace(api, s, id, {
         ...(name === undefined ? {} : { name }),
-        onAdvance: highWater.onAdvance(session, id),
+        onAdvance: highWater.onAdvance(s, id),
       });
+      // Locked meanwhile: the Space exists, but its key is not kept.
+      if (session !== s) return;
+      spaces.set(id, made);
+      if (turn === opens) ws = made;
     },
 
     async readWorkspaceName() {
@@ -341,7 +425,8 @@ export function defaultEngine(): E2eeEngine {
 
     async renameWorkspace(name) {
       if (!session || !ws) throw new Error('e2ee: no active workspace');
-      await engineRenameWorkspace(api, session, ws, name);
+      const d = writeDeps(ws);
+      await engineRenameWorkspace(d.api, d.session, d.ws, name);
     },
 
     async setWorkspaceScope(workspaceId, globalWorkspaceId) {
@@ -350,6 +435,8 @@ export function defaultEngine(): E2eeEngine {
 
     async openWorkspace(id, selfFounded) {
       if (!session) throw new Error('e2ee: locked');
+      const s = session;
+      const turn = ++opens;
       // e2ee-core (P2b-log Task 2 fix): `selfFounded` must come from OUR OWN
       // persisted state, never from anything the server returns while
       // opening - see workspace.ts's `openWorkspace` doc comment for why a
@@ -358,20 +445,32 @@ export function defaultEngine(): E2eeEngine {
       // created, false for one merely discovered/shared (TOFU).
       // The persisted high-water mark is what makes rollback detection
       // survive this fresh handle - see `Workspace.floor` in workspace.ts.
-      ws = await engineOpenWorkspace(api, session, id, { selfFounded, ...(await markOpts(session, id)) });
+      const fresh = await engineOpenWorkspace(api, s, id, { selfFounded, ...(await markOpts(s, id)) });
+      // Locked meanwhile: its key is not kept.
+      if (session !== s) throw new Error('e2ee: locked');
+      const space = keep(id, fresh);
+      uploadEpoch += 1;
+      if (turn === opens) ws = space;
     },
 
     async listFolder(folderId) {
       if (!session || !ws) throw new Error('e2ee: no active workspace');
-      const state = await engineListFolder(api, session, ws, folderId);
-      return [...state.values()]
-        .filter((e) => !isAlbumSystemEntry(folderId, e.id))
-        .map((e) => ({ id: e.id, name: e.name, kind: e.kind }));
+      // One verified head for both folders of the top.
+      const head = await engineOpenHeadSnapshot(api, session, ws);
+      const entries: EncryptedEntry[] = [];
+      for (const home of TOP_FOLDERS.includes(folderId) ? TOP_FOLDERS : [folderId]) {
+        for (const e of (await head.folder(home)).values()) {
+          if (!isAlbumSystemEntry(home, e.id)) entries.push({ id: e.id, name: e.name, kind: e.kind, folderId: home });
+        }
+      }
+      return entries;
     },
 
-    async uploadFile(folderId, name, bytes) {
+    async uploadFile(folderId, name, bytes, spaceId) {
+      const space = spaceId === undefined ? ws : spaceId && spaces.get(spaceId);
+      if (!session || !space) throw new Error('e2ee: no active workspace');
       try {
-        const { fileId } = await engineUploadFile(fileDeps(), folderId, name, bytes);
+        const { fileId } = await engineUploadFile(writeDeps(space), folderId, name, bytes);
         return { fileId };
       } finally {
         uploadEpoch += 1;
@@ -409,9 +508,9 @@ export function defaultEngine(): E2eeEngine {
     albumOps(me) {
       if (!session || !ws) throw new Error('e2ee: no active workspace');
       const spaceId = ws.workspaceId;
-      // The CURRENT handle, but only while it is still this Space: reopening
-      // the same Space hands out a fresh handle (fine), while opening another
-      // Space or locking makes every call reject (a backfill stops there).
+      // The Space's handle, but only while it is the open one: reopening the
+      // same Space is fine, while opening another Space or locking makes
+      // every call reject (a backfill stops there).
       const bound = (): { session: Session; ws: Workspace } => {
         if (!session || !ws || ws.workspaceId !== spaceId) throw new Error(ALBUM_SPACE_CLOSED);
         return { session, ws };
@@ -451,9 +550,9 @@ export function defaultEngine(): E2eeEngine {
         list,
         async ensureFolder(parentId, folderId, name) {
           if ((await list(parentId)).some((e) => e.id === folderId)) return;
-          const b = bound();
+          const d = writeDeps(bound().ws);
           try {
-            await engineCommitFolderOps(api, b.session, b.ws, parentId, [
+            await engineCommitFolderOps(d.api, d.session, d.ws, parentId, [
               { type: 'put', entry: { id: folderId, name, kind: 'folder', contentRef: '', meta: {}, writerId: 'self', timestamp: Date.now() } },
             ]);
           } finally {
@@ -462,7 +561,7 @@ export function defaultEngine(): E2eeEngine {
         },
         async upload(folderId, name, bytes) {
           try {
-            return (await engineUploadFile(deps(), folderId, name, bytes)).fileId;
+            return (await engineUploadFile(writeDeps(bound().ws), folderId, name, bytes)).fileId;
           } finally {
             wrote();
           }
@@ -479,7 +578,7 @@ export function defaultEngine(): E2eeEngine {
             throw new StaleWriteError();
           }
           try {
-            await engineUpdateFile(deps(), folderId, entryId, bytes);
+            await engineUpdateFile(writeDeps(bound().ws), folderId, entryId, bytes);
           } finally {
             wrote();
           }
@@ -489,7 +588,7 @@ export function defaultEngine(): E2eeEngine {
         },
         async remove(folderId, entryId) {
           try {
-            await engineDeleteEntry(deps(), folderId, entryId);
+            await engineDeleteEntry(writeDeps(bound().ws), folderId, entryId);
           } finally {
             wrote();
           }
@@ -520,11 +619,32 @@ interface E2eeState {
   engine: E2eeEngine;
   hasIdentity: boolean | null;
   workspaces: KnownWorkspace[];
+  /**
+   * The account `workspaces` lists the Spaces of. Somebody else signed in in
+   * this browser must not see what they are called (`bindOwner`). Losing an
+   * entry that way only ever loses `selfFounded` in the safe direction: a
+   * Space found again later opens as trust-on-first-use.
+   */
+  ownerUserId: string | null;
   activeWorkspaceId: string | null;
   entries: EncryptedEntry[];
+  /**
+   * Which folder `entries` came from (`listingKey`); '' until the open Space
+   * has listed one, null before any Space was opened. The page keeps its own
+   * path, and shows `entries` only in the folder they belong to.
+   */
+  entriesKey: string | null;
+  /** The last folder listing failed: the page offers Try again, also when it was left and opened again since. */
+  folderFailed: boolean;
   /** The currently-open workspace's members. In-memory only - cleared on lock, never persisted. */
   members: WorkspaceMember[];
   busy: boolean;
+  /**
+   * How many uploads are running into which folder (`listingKey`), also while
+   * another page, folder or Space is on screen. `busy` cannot tell: it is
+   * about what the page on screen waits for. In memory only.
+   */
+  sending: Record<string, number>;
   /** The recovery key, shown ONCE right after setup. Never persisted. */
   recoveryKeyOnce: string | null;
   /** Where `downloadEntry` hands decrypted bytes off to trigger a save. Swappable in tests (no DOM). */
@@ -542,6 +662,8 @@ interface E2eeState {
    */
   destroyIdentity(proof: DestroyProof, totpCode?: string): Promise<boolean>;
   lock(): void;
+  /** `userId` is signed in: the list of another account is dropped, with all else it left in memory. */
+  bindOwner(userId: string): void;
   createWorkspace(name: string): Promise<void>;
   openWorkspace(id: string): Promise<void>;
   /** Make this browser's label and the Space's own name agree. Best effort. */
@@ -575,7 +697,8 @@ interface E2eeState {
   /** Every Space shared WITH this account (`shared:true`), regardless of the active global workspace. */
   sharedSpaces(): KnownWorkspace[];
   refreshFolder(folderId?: string): Promise<void>;
-  uploadFiles(files: FileList | File[], folderId?: string): Promise<void>;
+  /** `spaceId`: the Space to upload into, when it is not simply the one open right now. */
+  uploadFiles(files: FileList | File[], folderId?: string, spaceId?: string | null): Promise<void>;
   downloadEntry(entryId: string, name: string, folderId?: string): Promise<void>;
   /** Refresh `members` from the currently-open workspace. */
   refreshMembers(): Promise<void>;
@@ -600,18 +723,55 @@ function isScopeRequired(e: unknown): boolean {
   return e instanceof Error && /\(412\)/.test(e.message);
 }
 
+/** A folder of a Space, as one string to compare (see `entriesKey`). */
+export function listingKey(spaceId: string | null, folderId: string): string {
+  return `${spaceId ?? ''}:${folderId}`;
+}
+
+/** Whether an upload into this Space is running, into whichever of its folders. */
+export function isSending(s: Pick<E2eeState, 'sending'>, spaceId: string | null): boolean {
+  return spaceId !== null && Object.keys(s.sending).some((key) => key.startsWith(listingKey(spaceId, '')));
+}
+
 /**
- * Hands a just-uploaded photo to the Vault album index (B3) when Album is on
- * for the open Space. Fire and forget: never awaited, and a failure there
- * never fails the upload. Loaded on demand so the album code stays out of the
- * Vault page's first load.
+ * The last question of each kind: which Space to open, which folder to list,
+ * the members. Only its answer counts. One that comes in after a newer
+ * question, or after a lock, belongs to a screen that is gone.
  */
-function indexUploadedPhoto(s: Pick<E2eeState, 'workspaces' | 'activeWorkspaceId'>, fileId: string | undefined, folderId: string, name: string, bytes: Uint8Array): void {
+const asked: {
+  space: object | null;
+  folder: { spaceId: string | null; folderId: string } | null;
+  members: object | null;
+} = { space: null, folder: null, members: null };
+
+/** How often the Vault was locked. An upload that began before a lock never goes on after it. */
+let locks = 0;
+
+/** From a sign-out until somebody signs in, no answer that still comes in brings a name back into the browser. */
+let signedOut = false;
+
+/** The state for a Space that just opened: nothing of the one before it stays on screen. */
+function opened(s: Pick<E2eeState, 'activeWorkspaceId'>, id: string): Partial<E2eeState> {
+  asked.folder = null;
+  asked.members = null;
+  return { activeWorkspaceId: id, members: [], busy: false, ...(s.activeWorkspaceId === id ? {} : { entries: [], entriesKey: '', folderFailed: false }) };
+}
+
+/**
+ * Hands a photo just uploaded into `spaceId` to the Vault album index (B3)
+ * when Album is on for that Space. Fire and forget: never awaited, and a
+ * failure there never fails the upload. Loaded on demand so the album code
+ * stays out of the Vault page's first load.
+ */
+function indexUploadedPhoto(spaceId: string | null, fileId: string | undefined, folderId: string, name: string, bytes: Uint8Array): void {
   if (!fileId || !isIndexableImage(name)) return;
-  const space = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
-  if (!albumVaultEnabledFor(space, useSession.getState().workspaces)) return;
+  // The album works on the open Space only. If that is another one by now,
+  // this Space's next backfill finds the photo.
+  const isOpen = () => useE2ee.getState().activeWorkspaceId === spaceId;
+  const space = useE2ee.getState().workspaces.find((w) => w.id === spaceId);
+  if (!isOpen() || !albumVaultEnabledFor(space, useSession.getState().workspaces)) return;
   void import('@/lib/vault-album/uploaded')
-    .then((m) => m.vaultAlbumUploaded({ fileId, folderId, name, bytes }))
+    .then((m) => (isOpen() ? m.vaultAlbumUploaded({ fileId, folderId, name, bytes }) : undefined))
     .catch(() => {
       // The photo is uploaded; the index catches up on the next backfill.
     });
@@ -680,10 +840,14 @@ export const useE2ee = create<E2eeState>()(
       engine: defaultEngine(),
       hasIdentity: null,
       workspaces: [],
+      ownerUserId: null,
       activeWorkspaceId: null,
       entries: [],
+      entriesKey: null,
+      folderFailed: false,
       members: [],
       busy: false,
+      sending: {},
       recoveryKeyOnce: null,
       saver: saveBytes,
 
@@ -772,12 +936,15 @@ export const useE2ee = create<E2eeState>()(
           // Everything the old identity described is gone with it: the
           // persisted Spaces list would otherwise point at grants that no
           // longer exist. hasIdentity=false routes the gate to Setup.
+          locks += 1;
           set({
             status: 'locked',
             hasIdentity: false,
             workspaces: [],
             activeWorkspaceId: null,
             entries: [],
+            entriesKey: null,
+            sending: {},
             members: [],
             recoveryKeyOnce: null,
             busy: false,
@@ -797,34 +964,59 @@ export const useE2ee = create<E2eeState>()(
 
       lock() {
         get().engine.lock();
-        set({ status: 'locked', entries: [], activeWorkspaceId: null, members: [], error: null, errorKey: null });
+        locks += 1;
+        asked.space = null;
+        asked.folder = null;
+        asked.members = null;
+        set({ status: 'locked', entries: [], entriesKey: null, folderFailed: false, activeWorkspaceId: null, members: [], busy: false, sending: {}, error: null, errorKey: null });
+      },
+
+      bindOwner(userId) {
+        signedOut = false;
+        const before = get().ownerUserId;
+        if (before === userId) return;
+        if (before === null) {
+          set({ ownerUserId: userId });
+          return;
+        }
+        get().lock();
+        set({ ownerUserId: userId, workspaces: [], recoveryKeyOnce: null, hasIdentity: null });
       },
 
       async createWorkspace(name) {
+        const ask = (asked.space = {});
         set({ busy: true, error: null, errorKey: null });
         const gw = useWorkspace.getState().activeId;
         const id = crypto.randomUUID();
         try {
           await get().engine.createWorkspace(id, name);
-          // P2e: record the workspace→global-workspace association right
-          // after creation - plaintext metadata, not crypto (see
-          // `setWorkspaceScope`'s doc comment). This is DISPLAY-ONLY: it
-          // never feeds `selfFounded` below.
-          await get().engine.setWorkspaceScope(id, gw);
+          // From here on it exists and is the Space the engine works on, so
+          // the screen says so at once, whatever becomes of the call below.
           set((s) => ({
             // SECURITY: this account created `id` - it is hard-anchored,
             // selfFounded:true, forever (persisted below via `partialize`).
             // A later `refreshMyWorkspaces()` must never downgrade this.
             workspaces: [...s.workspaces, { id, name, selfFounded: true, shared: false, globalWorkspaceId: gw, stub: false }],
-            activeWorkspaceId: id,
-            busy: false,
+            ...(asked.space === ask ? { ...opened(s, id), busy: true } : {}),
           }));
+          // P2e: record the workspace→global-workspace association right
+          // after creation - plaintext metadata, not crypto (see
+          // `setWorkspaceScope`'s doc comment). This is DISPLAY-ONLY: it
+          // never feeds `selfFounded` above.
+          await get().engine.setWorkspaceScope(id, gw);
+          if (asked.space === ask) set({ busy: false });
         } catch (e) {
-          set({ busy: false, ...failure(e, 'vault.error.couldNotCreateSpace') });
+          set((s) => ({
+            // Made, but in no storage workspace: the first upload attaches it.
+            workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, globalWorkspaceId: null } : w)),
+            ...(asked.space === ask ? { busy: false } : {}),
+            ...(asked.space ? failure(e, 'vault.error.couldNotCreateSpace') : {}),
+          }));
         }
       },
 
       async openWorkspace(id) {
+        const ask = (asked.space = {});
         set({ busy: true, error: null, errorKey: null });
         try {
           // SECURITY: `selfFounded` comes ONLY from our own persisted
@@ -835,10 +1027,11 @@ export const useE2ee = create<E2eeState>()(
           // refreshMyWorkspaces should still open as TOFU, not founder.
           const known = get().workspaces.find((w) => w.id === id);
           await get().engine.openWorkspace(id, known?.selfFounded ?? false);
-          set({ activeWorkspaceId: id, members: [], busy: false });
+          if (asked.space !== ask) return;
+          set((s) => opened(s, id));
           void get().reconcileWorkspaceName(id);
         } catch (e) {
-          set({ busy: false, ...failure(e, 'vault.error.couldNotOpenSpace') });
+          if (asked.space === ask) set({ busy: false, ...failure(e, 'vault.error.couldNotOpenSpace') });
         }
       },
 
@@ -898,6 +1091,9 @@ export const useE2ee = create<E2eeState>()(
         set({ busy: true, error: null, errorKey: null });
         try {
           if (get().activeWorkspaceId !== id) await get().openWorkspace(id);
+          // It did not open, and `error` says why. The Space that is open
+          // must not get its name.
+          if (get().activeWorkspaceId !== id) return;
           await get().engine.renameWorkspace(name);
           set((st) => ({
             workspaces: st.workspaces.map((w) => (w.id === id ? { ...w, name, stub: false } : w)),
@@ -955,50 +1151,96 @@ export const useE2ee = create<E2eeState>()(
       },
 
       async refreshFolder(folderId = '') {
-        set({ busy: true, error: null, errorKey: null });
+        const spaceId = get().activeWorkspaceId;
+        const ask = (asked.folder = { spaceId, folderId });
+        set({ busy: true, folderFailed: false, error: null, errorKey: null });
         try {
           const entries = await get().engine.listFolder(folderId);
-          set({ entries, busy: false });
+          if (asked.folder === ask) set({ entries, entriesKey: listingKey(spaceId, folderId), busy: false });
         } catch (e) {
-          set({ busy: false, ...failure(e, 'vault.error.couldNotLoadFolder') });
+          if (asked.folder === ask) set({ busy: false, folderFailed: true, ...failure(e, 'vault.error.couldNotLoadFolder') });
         }
       },
 
-      async uploadFiles(files, folderId = '') {
-        set({ busy: true, error: null, errorKey: null });
+      async uploadFiles(files, folderId = '', spaceId = get().activeWorkspaceId) {
+        // Where the files go is settled here, for all of them. While they are
+        // on their way the person may open another Space or folder, switch the
+        // storage workspace, or pick more files (which empties a FileList).
+        const list = Array.from(files);
+        const gw = useWorkspace.getState().activeId;
+        const lockedBefore = locks;
+        const onScreen = () =>
+          locks === lockedBefore && get().activeWorkspaceId === spaceId
+          && (asked.folder?.spaceId !== spaceId || asked.folder?.folderId === folderId);
+        const send = (name: string, bytes: Uint8Array) => {
+          // Also when the Vault is unlocked and the Space open again by now.
+          if (locks !== lockedBefore) throw new Error('e2ee: locked');
+          return get().engine.uploadFile(folderId, name, bytes, spaceId);
+        };
+        const key = listingKey(spaceId, folderId);
+        const count = (by: 1 | -1) => {
+          // A lock ends the uploads and their count. What is counted now began after it.
+          if (locks !== lockedBefore) return;
+          set((s) => {
+            const { [key]: running = 0, ...others } = s.sending;
+            return { sending: running + by > 0 ? { ...others, [key]: running + by } : others };
+          });
+        };
+        if (onScreen()) set({ busy: true, error: null, errorKey: null });
+        count(1);
+        let stored = 0;
+        const left: string[] = [];
+        let reason: unknown = null;
         try {
-          for (const file of Array.from(files)) {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            let uploaded: { fileId: string } | undefined;
+          for (const file of list) {
             try {
-              uploaded = await get().engine.uploadFile(folderId, file.name, bytes);
+              const bytes = new Uint8Array(await file.arrayBuffer());
+              let uploaded: { fileId: string } | undefined;
+              try {
+                uploaded = await send(file.name, bytes);
+              } catch (e) {
+                // A Space with no storage workspace cannot take bytes (the API
+                // answers 412 `e2ee_scope_required` from chunk-upload-url or
+                // commit). Pre-P2e Spaces and Spaces whose workspace was since
+                // deleted are in that state; attach this one to the global
+                // workspace the upload began in - where the Vault UI already
+                // lists it - and retry once. e2ee-client surfaces only the
+                // status code in its error text, so the status is what is
+                // matched.
+                if (!isScopeRequired(e) || !spaceId || !gw) throw e;
+                await get().engine.setWorkspaceScope(spaceId, gw);
+                set((s) => ({
+                  workspaces: s.workspaces.map((w) => (w.id === spaceId ? { ...w, globalWorkspaceId: gw } : w)),
+                }));
+                uploaded = await send(file.name, bytes);
+              }
+              stored++;
+              indexUploadedPhoto(spaceId, uploaded?.fileId, folderId, file.name, bytes);
             } catch (e) {
-              // A Space with no storage workspace cannot take bytes (the API
-              // answers 412 `e2ee_scope_required` from chunk-upload-url or
-              // commit). Pre-P2e Spaces and Spaces whose workspace was since
-              // deleted are in that state; attach this one to the active
-              // global workspace - where the Vault UI already lists it - and
-              // retry once. e2ee-client surfaces only the status code in its
-              // error text, so the status is what is matched.
-              const spaceId = get().activeWorkspaceId;
-              const gw = useWorkspace.getState().activeId;
-              if (!isScopeRequired(e) || !spaceId || !gw) throw e;
-              await get().engine.setWorkspaceScope(spaceId, gw);
-              set((s) => ({
-                workspaces: s.workspaces.map((w) => (w.id === spaceId ? { ...w, globalWorkspaceId: gw } : w)),
-              }));
-              uploaded = await get().engine.uploadFile(folderId, file.name, bytes);
+              // The lock ended them all. Otherwise the next file has its own chance.
+              if (locks !== lockedBefore) throw e;
+              left.push(file.name);
+              reason ??= e;
             }
-            indexUploadedPhoto(get(), uploaded?.fileId, folderId, file.name, bytes);
           }
-          await get().refreshFolder(folderId);
-          set({ busy: false });
-          toast.success(t('vault.feedback.uploaded'), files.length === 1 ? Array.from(files)[0].name : t('vault.feedback.filescountFiles', { fileCount: files.length }));
+          if (stored > 0 && onScreen()) await get().refreshFolder(folderId);
+          if (stored > 0) toast.success(t('vault.feedback.uploaded'), list.length === 1 ? list[0].name : t('vault.feedback.filescountFiles', { fileCount: stored }));
+          if (left.length > 0) throw reason;
         } catch (e) {
+          if (locks !== lockedBefore) {
+            // The lock ended it, whatever the file on its way failed with.
+            const text = t('vault.error.lockedBeforeEveryFileWasUploaded', { count: list.length - stored });
+            toast.error(t('common.error.uploadFailed'), text, { duration: 10_000 });
+            return;
+          }
           const failed = failure(e, 'vault.error.couldNotUploadFile');
           const msg = errorText(failed) ?? failed.error;
-          set({ busy: false, ...failed });
-          toast.error(t('common.error.uploadFailed'), msg, { action: { label: t('common.error.report'), onClick: () => openReport({ errorMessage: failed.error }) } });
+          // Another folder's screen is not the place for it: the toast tells.
+          if (onScreen()) set({ busy: false, ...failed });
+          const named = list.length === 1 ? msg : `${left.slice(0, 3).join(', ')}${left.length > 3 ? ', …' : ''}: ${msg}`;
+          toast.error(t('common.error.uploadFailed'), named, { action: { label: t('common.error.report'), onClick: () => openReport({ errorMessage: failed.error }) } });
+        } finally {
+          count(-1);
         }
       },
 
@@ -1017,12 +1259,13 @@ export const useE2ee = create<E2eeState>()(
       },
 
       async refreshMembers() {
+        const ask = (asked.members = {});
         set({ busy: true, error: null, errorKey: null });
         try {
           const members = await get().engine.listMembers();
-          set({ members, busy: false });
+          if (asked.members === ask) set({ members, busy: false });
         } catch (e) {
-          set({ busy: false, ...failure(e, 'vault.error.couldNotLoadMembers') });
+          if (asked.members === ask) set({ busy: false, ...failure(e, 'vault.error.couldNotLoadMembers') });
         }
       },
 
@@ -1073,7 +1316,7 @@ export const useE2ee = create<E2eeState>()(
       },
     }),
     {
-      name: 'dosya_e2ee',
+      name: VAULT_LIST_KEY,
       // The KEK/Session/private keys/recovery key live in memory ONLY -
       // never write them (or the engine instance itself) to localStorage.
       // Persist ONLY the non-secret workspace id+name+selfFounded+
@@ -1084,7 +1327,25 @@ export const useE2ee = create<E2eeState>()(
       // ids, no key material). `members` is likewise in-memory only (cleared
       // on lock/workspace switch) and deliberately excluded: this is an
       // ALLOWLIST, so it drops anything not named here regardless.
-      partialize: (state) => ({ workspaces: state.workspaces }),
+      // `ownerUserId` is the account the list belongs to - an id, not a secret.
+      partialize: (state) => ({
+        workspaces: signedOut ? state.workspaces.map(nameless) : state.workspaces,
+        ownerUserId: state.ownerUserId,
+      }),
     },
   ),
 );
+
+onVaultSignOut(() => {
+  signedOut = true;
+  useE2ee.getState().lock();
+  useE2ee.setState((s) => ({ workspaces: s.workspaces.map(nameless), recoveryKeyOnce: null, hasIdentity: null }));
+});
+
+// The page can stay loaded from one account to the next.
+const bindSignedIn = () => {
+  const userId = useSession.getState().user?.id;
+  if (userId) useE2ee.getState().bindOwner(userId);
+};
+bindSignedIn();
+useSession.subscribe(bindSignedIn);

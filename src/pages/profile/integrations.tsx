@@ -3,8 +3,8 @@ import { API_BASE } from '@/api/client';
 import { req } from '@/api/req';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plug, Plus, Loader2 } from 'lucide-react';
-import { toast } from '@/lib/toast';
+import { DisconnectAccountDialog } from '@/components/cloud-import/disconnect-account-dialog';
+import { Plug, Plus } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/helpers';
 import { PROVIDER_LABELS, PROVIDER_ICONS } from '@/lib/cloud-providers';
@@ -44,14 +44,7 @@ export default function IntegrationsPage() {
 
 export function IntegrationsSection({ accounts, providers, onChanged }: { accounts: DriveAccount[]; providers: CloudProvider[]; onChanged: () => void }) {
   const t = useT();
-  const [disconnecting, setDisconnecting] = useState<string | null>(null);
-
-  const disconnect = async (id: string) => {
-    setDisconnecting(id);
-    const res = await req(`/api/cloud/accounts/${id}`, { method: 'DELETE' });
-    if (res.ok) { toast.success(t('common.feedback.accountDisconnected'), t('common.feedback.theAccountHasBeenRemoved')); onChanged(); } else toast.error(t('common.error.disconnectFailed'), res.error ?? t('common.error.theAccountCouldNotBeDisconnected'));
-    setDisconnecting(null);
-  };
+  const [asking, setAsking] = useState<DriveAccount | null>(null);
 
   // /api/cloud/accounts already orders rows by provider ASC, so a stable list
   // of the distinct providers present is enough to build each group - no
@@ -115,8 +108,8 @@ export function IntegrationsSection({ accounts, providers, onChanged }: { accoun
                         <p className="text-[11px] text-muted-foreground">{t('common.label.connectedAcccreatedAt', { date: timeAgo(acc.created_at) })}</p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" className="text-xs text-destructive border-destructive/30" onClick={() => disconnect(acc.id)} disabled={disconnecting === acc.id}>
-                      {disconnecting === acc.id ? <Loader2 className="size-3 animate-spin" /> : t('common.action.disconnect')}
+                    <Button variant="outline" size="sm" className="text-xs text-destructive border-destructive/30" onClick={() => setAsking(acc)}>
+                      {t('common.action.disconnect')}
                     </Button>
                   </div>
                 ))}
@@ -125,6 +118,7 @@ export function IntegrationsSection({ accounts, providers, onChanged }: { accoun
           )}
         </CardContent>
       </Card>
+      <DisconnectAccountDialog account={asking} onClose={() => setAsking(null)} onDisconnected={onChanged} />
     </section>
   );
 }

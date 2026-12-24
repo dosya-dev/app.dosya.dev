@@ -12,9 +12,10 @@ import { useT } from '@/lib/i18n';
  * fades back to the still; leaving pauses and rewinds. The badge is a button
  * so keyboard and touch users can play it, and it is the only trigger under
  * prefers-reduced-motion. The still never waits on the video: a twin that
- * fails to load leaves the still exactly as it was.
+ * fails to load leaves the still exactly as it was. `query` is the still's: the
+ * video is a file of its own, and a lock on the photo is not on it.
  */
-export function LivePhotoStage({ file, twinId, version, zoom }: { file: FileItem; twinId: string; version?: number; zoom?: number }) {
+export function LivePhotoStage({ file, twinId, version, query, zoom }: { file: FileItem; twinId: string; version?: number; query?: string; zoom?: number }) {
   const t = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -61,6 +62,7 @@ export function LivePhotoStage({ file, twinId, version, zoom }: { file: FileItem
         fileId={file.id}
         fileName={file.name}
         version={version}
+        query={query}
         size={1600}
         className="max-w-full max-h-full object-contain rounded-md"
         alt={file.name}

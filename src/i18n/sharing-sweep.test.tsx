@@ -459,6 +459,11 @@ describe('cloud import in Turkish', () => {
     expect(r.leftover()).toEqual([]);
     disconnectMock.mockResolvedValue(undefined);
     await click(tr['common.action.disconnect']);
+    expect(document.body.textContent).toContain(tr['common.description.youAreDisconnectingAccount'].replace('{account}', 'me@x.com'));
+    expect(r.leftover()).toEqual([]);
+    const answer = [...document.querySelectorAll<HTMLElement>('[data-testid="disconnect-account-dialog"] button')].find((b) => b.textContent === tr['common.action.disconnect']);
+    await act(async () => { answer!.click(); });
+    await flush();
     expect(toasts[0].title).toBe(tr['common.feedback.accountDisconnected']);
   });
 

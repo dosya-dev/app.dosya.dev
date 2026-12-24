@@ -63,12 +63,12 @@ const file = (id: string, name: string) => ({
 
 type MoveHandler = (path: string, init?: RequestInit) => Promise<unknown>;
 
-async function render(url = '/files?folder=fld_cur', onMove: MoveHandler = () => Promise.resolve({ ok: true })) {
+async function render(url = '/files?folder=fld_cur', onMove: MoveHandler = () => Promise.resolve({ ok: true }), current = 'Current', live = false) {
   const listing = {
     ok: true,
     folders: [folder('fld_a', 'Projects'), folder('fld_b', 'Archive')],
-    files: [file('file_1', 'notes.txt'), file('file_2', 'todo.txt')],
-    breadcrumbs: url.includes('folder=fld_cur') ? [{ id: 'fld_cur', name: 'Current' }] : [],
+    files: [{ ...file('file_1', 'notes.txt'), ...(live ? { live_video_id: 'vid_1' } : {}) }, { ...file('file_2', 'todo.txt'), ...(live ? { live_video_id: 'vid_2' } : {}) }],
+    breadcrumbs: url.includes('folder=fld_cur') ? [{ id: 'fld_cur', name: current }] : [],
     pagination: { page: 1, per_page: 100, total_files: 2, total_pages: 1 },
   };
   apiMock.mockImplementation((path: unknown, init?: RequestInit) => {
@@ -228,6 +228,22 @@ describe('files page drag-to-move', () => {
     expect(folder.dt.dragImage?.textContent).toBe('Projects');
   });
 
+  it('a video stays with a photo that was refused, and one left behind is said', async () => {
+    await render(undefined, async (path) => {
+      if (path.includes('file_1') || path.includes('vid_2')) throw new ApiError(403, JSON.stringify({ error: 'This file is locked' }));
+      return { ok: true };
+    }, undefined, true);
+    await act(async () => { card('notes.txt').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); });
+    await act(async () => { card('todo.txt').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); });
+    const { dt } = dragOnto(card('todo.txt'), card('Archive'));
+    fire(card('Archive'), 'drop', dt);
+    await act(async () => { dialogButton('Move').click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(movePuts().map(([p]) => String(p).split('/')[3])).toEqual(['file_1', 'file_2', 'vid_2']);
+    expect(toastCalls.at(-1)?.kind).toBe('info');
+    expect(toastCalls.at(-1)?.body).toContain('1 Live Photo video could not be moved.');
+  });
+
   it('dragging a selected item carries the whole selection', async () => {
     await render();
     // Ctrl-click selects without opening.
@@ -249,6 +265,17 @@ describe('files page drag-to-move', () => {
     const osFiles = new FakeDataTransfer({ Files: '' });
     fire(card('notes.txt'), 'dragover', osFiles);
     expect(overlay()?.getAttribute('data-dragging')).toBe('true');
+  });
+
+  // jsdom has no layout, so this asserts the classes: the overlay centres its
+  // lines, and a centred line is as wide as the name in it.
+  it('cuts a folder name of 255 characters in the upload overlay', async () => {
+    const name = 'n'.repeat(255);
+    await render('/files?folder=fld_cur', undefined, name);
+    const line = [...document.querySelectorAll('.group\\/drop p')].find((p) => p.textContent?.includes(name))!;
+    expect(line.className).toContain('truncate');
+    expect(line.className).toContain('max-w-full');
+    expect(line.parentElement!.className).toContain('max-w-full');
   });
 
   it("a refused move shows the server's reason", async () => {

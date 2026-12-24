@@ -24,7 +24,7 @@ import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-do
 import {
   Bold, Code, Heading, Italic, Link2, List, ListOrdered, ListTodo, Quote, X,
 } from 'lucide-react';
-import { api, apiErrorMessage, ApiError, API_BASE } from '@/api/client';
+import { api, apiErrorBody, apiErrorMessage, ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -35,6 +35,7 @@ import { t as tNow, useT } from '@/lib/i18n';
 import { useDocumentTitle } from '@/lib/page-title';
 import { looksBinary } from '@/lib/text-detect';
 import { toast } from '@/lib/toast';
+import { isNameConflict } from '@/lib/name-conflict';
 import { folderHasName } from '@/lib/new-file';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { MdFormat } from '@/lib/md-format';
@@ -42,9 +43,10 @@ import {
   TEXT_EDIT_MAX_BYTES, changedSince, countWords, pickCopyName, textEditorHref, textEditorKind,
   type FileStamp, type TextEditorState,
 } from '@/lib/text-edit';
-import { clearDrafts, draftToOffer, saveDraft, type Draft, type DraftStorage } from '@/lib/text-drafts';
+import { createEditorDraft, draftStorage, draftToOffer, removeDraft, saveDraft, type StoredDraft } from '@/lib/text-drafts';
 import { CodeEditor, type EditorHandle } from '@/components/md-editor/code-editor';
 import { MarkdownPreview } from '@/components/md-editor/markdown-preview';
+import { useSession } from '@/stores/session';
 import type { MessageKey } from '@/i18n/keys';
 
 interface EditorFile {
@@ -65,6 +67,10 @@ type ViewMode = 'split' | 'edit' | 'preview';
 const NARROW_QUERY = '(max-width: 899px)';
 const PREVIEW_DEBOUNCE_MS = 150;
 const DRAFT_DEBOUNCE_MS = 400;
+/** The longest a file waits to hear who is signed in. */
+const WHO_WAIT_MS = 3_000;
+/** How often to ask again while text is typed that names nobody yet. */
+const WHO_AGAIN_MS = 30_000;
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌘' : 'Ctrl+';
@@ -83,12 +89,19 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-function draftStorage(): DraftStorage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+/**
+ * A draft is offered to the person who wrote it, and this page sits outside
+ * the dashboard: a tab opened straight on a file has not asked yet who is
+ * signed in. Never rejects. Without an answer the file opens all the same,
+ * and a draft that names somebody waits for the next time.
+ */
+async function askWhoIsSignedIn(): Promise<void> {
+  const { user, fetchMe } = useSession.getState();
+  if (user) return;
+  await Promise.race([
+    fetchMe().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, WHO_WAIT_MS)),
+  ]);
 }
 
 function filesHrefFor(folderId: string | null): string {
@@ -120,7 +133,13 @@ function searchPhrases(t: ReturnType<typeof useT>): Record<string, string> {
   };
 }
 
-/** One PUT of the whole text: a new version of `fileId`, or a new file in `folderId`. */
+/** A new file's name is in use after all, by a file the folder listing did not show. */
+class NameInUse extends Error {}
+
+/**
+ * One PUT of the whole text: a new version of `fileId`, or a new file in
+ * `folderId`, which never replaces a file of that name (NameInUse).
+ */
 async function uploadText(input: {
   workspaceId: string;
   name: string;
@@ -129,28 +148,22 @@ async function uploadText(input: {
   fileId?: string;
   folderId?: string | null;
 }): Promise<{ id: string | null; version: number | null }> {
-  const blob = new Blob([input.text], { type: input.mimeType });
-  const init = await api<{ ok: boolean; session_id?: string; error?: string }>('/api/upload/init', {
-    method: 'POST',
-    body: JSON.stringify({
-      workspace_id: input.workspaceId,
-      ...(input.fileId ? { file_id: input.fileId } : { folder_id: input.folderId ?? null }),
-      file_name: input.name,
-      file_size: blob.size,
-      mime_type: input.mimeType,
-    }),
-  });
-  if (!init.ok || !init.session_id) throw new Error(init.error ?? tNow('common.error.couldNotStartUpload'));
-  const put = await fetch(`${API_BASE}/api/upload/${init.session_id}`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': input.mimeType },
-    body: blob,
-  });
-  let data: { ok?: boolean; error?: string; file?: { id?: string; current_version?: number } } = {};
-  try { data = await put.json(); } catch { /* not JSON: judged by the status below */ }
-  if (!put.ok || !data.ok) throw new Error(data.error ?? tNow('common.error.failedToSave'));
-  return { id: data.file?.id ?? null, version: typeof data.file?.current_version === 'number' ? data.file.current_version : null };
+  const query = new URLSearchParams({ workspace_id: input.workspaceId, file_name: input.name });
+  if (input.fileId) query.set('file_id', input.fileId);
+  else {
+    query.set('expected_version', '0');
+    if (input.folderId) query.set('folder_id', input.folderId);
+  }
+  try {
+    const { file } = await api<{ file?: { id?: string; version?: number } }>(`/api/upload/file?${query}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': input.mimeType },
+      body: new Blob([input.text], { type: input.mimeType }),
+    });
+    return { id: file?.id ?? null, version: file?.version ?? null };
+  } catch (err) {
+    throw isNameConflict(apiErrorBody(err)) ? new NameInUse() : err;
+  }
 }
 
 // ── Route ────────────────────────────────────────────────
@@ -188,12 +201,14 @@ function TextEditorLoader({ fileId }: { fileId: string }) {
         if (!textEditorKind(file.name)) throw new Error(tNow('editor.error.thisFileCannotBeEditedHere'));
         if (file.lock_mode === 'full_lock') throw new Error(tNow('files.feedback.lockedWithAPassword'));
         if (file.size_bytes > TEXT_EDIT_MAX_BYTES) throw new Error(tNow('editor.error.filesOver2MBCanBeViewedButNotEdited'));
+        const asked = askWhoIsSignedIn();
         // no-cache: /raw may be cached, and editing a stale copy would save
         // it over the newer version. This revalidates (a 304 is cheap).
         const raw = await fetch(fileRawUrl({ fileId: file.id }), { credentials: 'include', cache: 'no-cache' });
         if (!raw.ok) throw new Error(tNow('common.error.failedToLoadFileContent'));
         const text = await raw.text();
         if (looksBinary(text.slice(0, 8192))) throw new Error(tNow('common.description.thisFileIsNotTextPreviewable'));
+        await asked;
         if (!cancelled) setLoad({ state: 'ready', file, text });
       } catch (err) {
         if (!cancelled) {
@@ -321,15 +336,14 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
   const savingRef = useRef(false);
   const [conflict, setConflict] = useState<{ detail: string | null } | null>(null);
 
-  const draftFile = useMemo(() => ({ workspaceId: file.workspace_id, fileId: file.id }), [file.workspace_id, file.id]);
-  const draftRef = useCallback(
-    () => ({ ...draftFile, version: stampRef.current.current_version ?? 0 }),
-    [draftFile],
-  );
-  const [offeredDraft, setOfferedDraft] = useState<Draft | null>(() => {
-    const s = draftStorage();
-    return s ? draftToOffer(s, { ...draftFile, version: file.current_version ?? 0 }, { text: initialText, updatedAtSec: file.updated_at }) : null;
-  });
+  const me = useSession((s) => s.user?.id ?? null);
+  const [draft] = useState(() => createEditorDraft(draftStorage(), { workspaceId: file.workspace_id, fileId: file.id }));
+  const [offeredDraft, setOfferedDraft] = useState<StoredDraft | null>(() => draftToOffer(
+    draftStorage(),
+    { workspaceId: file.workspace_id, fileId: file.id, version: file.current_version ?? 0 },
+    { text: initialText, updatedAtSec: file.updated_at },
+    me,
+  ));
 
   const [view, setView] = useState<ViewMode>('split');
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -347,19 +361,48 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
 
   // ── Drafts ───────────────────────────────────────────
 
+  // savedText too: what was typed while a save ran is a draft of the new version.
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty) {
+      draft.takenBack();
+      return;
+    }
     const id = window.setTimeout(() => {
-      const s = draftStorage();
-      if (s) saveDraft(s, draftRef(), text, Date.now());
+      draft.keep(stampRef.current.current_version ?? 0, text, Date.now(), me);
     }, DRAFT_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
-  }, [text, dirty, draftRef]);
+  }, [text, savedText, dirty, draft, me]);
 
-  const dropDrafts = useCallback(() => {
-    const s = draftStorage();
-    if (s) clearDrafts(s, draftFile);
-  }, [draftFile]);
+  // Text that names nobody would be offered to whoever opens the file next, so
+  // while it is not known who is signed in, that is asked again.
+  useEffect(() => {
+    if (!dirty || me) return;
+    const ask = () => { void askWhoIsSignedIn(); };
+    const id = window.setInterval(ask, WHO_AGAIN_MS);
+    window.addEventListener('focus', ask);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', ask);
+    };
+  }, [dirty, me]);
+
+  const restoreDraft = () => {
+    if (!offeredDraft) return;
+    draft.goOnWith(offeredDraft, Date.now());
+    // Written against another version than the file has now: the text is still
+    // based on that one, so saving it finds the conflict and asks.
+    if (offeredDraft.version !== (stampRef.current.current_version ?? 0)) {
+      stampRef.current = { current_version: offeredDraft.version, updated_at: 0 };
+    }
+    editorRef.current?.setText(offeredDraft.text);
+    setOfferedDraft(null);
+    editorRef.current?.focus();
+  };
+
+  const discardDraft = () => {
+    if (offeredDraft) removeDraft(draftStorage(), offeredDraft);
+    setOfferedDraft(null);
+  };
 
   // ── Leaving ──────────────────────────────────────────
 
@@ -419,8 +462,8 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
       stampRef.current = { current_version: out.version ?? undefined, updated_at: nowSec };
       setLastSaved({ version: out.version, atSec: nowSec });
       setSavedText(content);
-      dropDrafts();
-      setOfferedDraft(null);
+      // Only this text is saved. A draft still on offer waits for its answer.
+      draft.drop();
       toast.success(tNow('editor.status.savedAsANewVersion'));
     } catch (err) {
       toast.error(tNow('common.error.couldNotSaveThisFile'), apiErrorMessage(err, err instanceof Error ? err.message : undefined));
@@ -428,7 +471,7 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
       savingRef.current = false;
       setSaving(false);
     }
-  }, [file.id, file.name, file.workspace_id, mimeType, text, dropDrafts]);
+  }, [file.id, file.name, file.workspace_id, mimeType, text, draft]);
 
   const saveAsCopy = useCallback(async () => {
     setConflict(null);
@@ -438,18 +481,37 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
     setSaving(true);
     try {
       // The upload API turns a same-name upload into a new version of that
-      // file, so the copy's name is checked against the folder first.
-      const name = await pickCopyName(
-        file.name,
-        (candidate) => folderHasName({ workspaceId: file.workspace_id, folderId: file.folder_id, name: candidate }),
-        (base, n) => tNow('editor.label.copyName', { name: base, count: n }),
-      );
-      const out = await uploadText({ workspaceId: file.workspace_id, folderId: file.folder_id, name, mimeType, text: content });
+      // file, so the copy's name is checked against the folder first. When the
+      // upload still finds the name in use, the copy takes the next one.
+      const inUse = new Set<string>();
+      let name: string;
+      let out: Awaited<ReturnType<typeof uploadText>> | null = null;
+      do {
+        name = await pickCopyName(
+          file.name,
+          async (candidate) => inUse.has(candidate) || folderHasName({ workspaceId: file.workspace_id, folderId: file.folder_id, name: candidate }),
+          (base, n) => tNow('editor.label.copyName', { name: base, count: n }),
+        );
+        try {
+          out = await uploadText({ workspaceId: file.workspace_id, folderId: file.folder_id, name, mimeType, text: content });
+        } catch (err) {
+          if (!(err instanceof NameInUse)) throw err;
+          inUse.add(name);
+        }
+      } while (!out);
       // The edit now lives in the copy; this file's draft is done with.
-      dropDrafts();
+      draft.drop();
       setSavedText(content);
       toast.success(tNow('files.feedback.createdName', { name }));
       if (out.id) {
+        // Typed while the copy was on its way: the copy offers it when it opens.
+        const latest = editorRef.current?.getText() ?? content;
+        const storage = draftStorage();
+        if (latest !== content && storage) {
+          try {
+            saveDraft(storage, { workspaceId: file.workspace_id, fileId: out.id, version: out.version ?? 1 }, latest, Date.now(), me);
+          } catch { /* unavailable */ }
+        }
         bypassBlockRef.current = true;
         navigate(textEditorHref(out.id), { replace: true, state: location.state });
       }
@@ -459,7 +521,7 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
       savingRef.current = false;
       setSaving(false);
     }
-  }, [file.name, file.workspace_id, file.folder_id, mimeType, text, dropDrafts, navigate, location.state]);
+  }, [file.name, file.workspace_id, file.folder_id, mimeType, text, draft, me, navigate, location.state]);
 
   // ── Keys ─────────────────────────────────────────────
 
@@ -567,20 +629,20 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
   const savedInfo = lastSaved.version != null
     ? t('editor.status.versionSavedWhen', { version: lastSaved.version, when: formatRelative(lastSaved.atSec) })
     : null;
-  const crumb = 'shrink-0 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const crumb = 'rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   return (
     <>
       <div ref={rootRef} className="flex h-dvh flex-col bg-background" data-testid="text-editor-page">
         <header className="flex shrink-0 items-center gap-3 border-b px-4 py-2">
           <nav aria-label={t('editor.accessibility.location')} data-testid="editor-breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-            <button type="button" onClick={() => navigate('/files')} className={crumb}>
+            <button type="button" onClick={() => navigate('/files')} className={`${crumb} shrink-0`}>
               {t('common.label.files')}
             </button>
             {folderName && (
               <>
                 <span aria-hidden>/</span>
-                <button type="button" onClick={() => navigate(filesHrefFor(file.folder_id))} className={`${crumb} min-w-0 truncate`}>
+                <button type="button" onClick={() => navigate(filesHrefFor(file.folder_id))} className={`${crumb} min-w-0 max-w-1/2 truncate`} title={folderName}>
                   <bdi>{folderName}</bdi>
                 </button>
               </>
@@ -667,14 +729,22 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
         {offeredDraft && (
           <div role="status" className="flex shrink-0 items-center gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
             <span className="size-[7px] shrink-0 rounded-full bg-warning" aria-hidden />
-            <span className="min-w-0 flex-1">{t('editor.status.youHaveUnsavedChangesFromEarlier')}</span>
-            <Button
-              size="sm"
-              onClick={() => { editorRef.current?.setText(offeredDraft.text); setOfferedDraft(null); editorRef.current?.focus(); }}
-            >
+            <span className="min-w-0 flex-1">
+              {t('editor.status.youHaveUnsavedChangesFromEarlier')}
+              {/* The file has moved on since they were typed. Not live: the
+                  time counts up, and each step would read the banner out again. */}
+              {lastSaved.version != null && offeredDraft.version !== lastSaved.version && (
+                <span aria-live="off" className="text-muted-foreground">
+                  {' '}
+                  {t('editor.description.nameSavedVersionWhen', { hasName: 'no', name: '', version: lastSaved.version, when: formatRelative(lastSaved.atSec) })}
+                </span>
+              )}
+            </span>
+            {/* Not during a save: its end would make the new version the base of the restored text. */}
+            <Button size="sm" onClick={restoreDraft} disabled={saving}>
               {t('common.action.restore')}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => { dropDrafts(); setOfferedDraft(null); }}>
+            <Button variant="outline" size="sm" onClick={discardDraft}>
               {t('editor.action.discard')}
             </Button>
           </div>
@@ -743,7 +813,7 @@ function TextEditor({ file, initialText, folderName }: { file: EditorFile; initi
             <Button
               variant="destructive"
               onClick={() => {
-                dropDrafts();
+                draft.drop();
                 blocker.proceed?.();
               }}
             >

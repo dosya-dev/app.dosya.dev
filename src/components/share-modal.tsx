@@ -14,7 +14,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Mail, Link2, X, Loader2, Copy, ChevronDown, Files, Folder, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from '@/lib/toast';
-import { validateSharePassword, validateShareExpiryAt, validateShareBundle } from '@/lib/validation-policy.generated';
+import { LIMITS, validateEmail, validateSharePassword, validateShareExpiryAt, validateShareBundle } from '@/lib/validation-policy.generated';
+import { canMailTo, splitEmails, splitPasted, type SplitEmails } from '@/lib/share-recipients';
 import { translateExternal } from '@/lib/external-text';
 import { useWorkspace } from '@/stores/workspace';
 import { useSession } from '@/stores/session';
@@ -56,7 +57,10 @@ interface ShareModalProps {
 
 type Tab = 'email' | 'link';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** What can be refused before anything is sent, by the id its field has here. */
+type Field = 'recipients' | 'expiry-date' | 'password' | 'max-downloads' | 'title' | 'message';
+/** The ones that are on screen only while the advanced options are open. */
+const ADVANCED: ReadonlySet<Field> = new Set<Field>(['password', 'max-downloads', 'title', 'message']);
 
 /** The share page note's ceilings, mirrored from the API (share_title_too_long
  *  at 120, SHARE_MESSAGE_MAX at 500) so a long note is refused here first. */
@@ -184,11 +188,28 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
   const [maxDownloads, setMaxDownloads] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  // `field` is missing for what no single field can put right: a selection that
+  // is too large, and whatever the server answers.
+  const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const [resultUrl, setResultUrl] = useState('');
   const emailRef = useRef<HTMLInputElement>(null);
+  // What is being pasted or dropped on the recipients field. Once it is in
+  // there, nobody can tell it from what stood beside it.
+  const pasted = useRef('');
+  const maxDownloadsRef = useRef<HTMLInputElement>(null);
   const fid = useId();
   const expiryItems = EXPIRY_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }));
+
+  // The dialog can be closed while a request runs, and opened for another item.
+  // What answers then must not reach that one: it would show the link of the
+  // first item there, or close it half filled in. So each opening is an object
+  // of its own; null while the dialog is closed, undefined once it is gone.
+  const openFor = !open || !target ? null : target.kind === 'folder' ? target.folderId : target.fileIds.join();
+  const opening = useRef<object | null | undefined>(null);
+  useEffect(() => {
+    opening.current = openFor === null ? null : {};
+    return () => { opening.current = undefined; };
+  }, [openFor]);
 
   // What a link for this folder will NOT include. Fetched when the modal opens
   // so the sharer sees it before committing, rather than discovering a partial
@@ -251,9 +272,33 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     setMaxDownloads('');
     setShowAdvanced(false);
     setSubmitting(false);
-    setError('');
+    setError(null);
     setResultUrl('');
   }, []);
+
+  /** Says why nothing was sent, at the field it is about. */
+  const refuse = (field: Field, text: string) => {
+    if (ADVANCED.has(field)) setShowAdvanced(true);
+    setError({ field, text });
+  };
+
+  // Focus waits for the render that opens the options: a field that is not on
+  // screen does not take it.
+  useEffect(() => {
+    if (error?.field) document.getElementById(`${fid}-${error.field}`)?.focus();
+  }, [error, fid]);
+
+  /** What ties a refusal to its field. `hint` is what describes the field anyway. */
+  const fieldProps = (field: Field, hint?: string) => {
+    const refused = error?.field === field;
+    return {
+      id: `${fid}-${field}`,
+      'aria-invalid': refused || undefined,
+      'aria-describedby': [hint, refused && `${fid}-error`].filter(Boolean).join(' ') || undefined,
+      // Not onChange: text that is not a number reads as "", so taking it out changes no value.
+      onInput: refused ? () => setError(null) : undefined,
+    };
+  };
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {
@@ -262,48 +307,64 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     }
   };
 
-  const addEmail = (raw: string) => {
-    const e = raw.trim().toLowerCase();
-    if (!e || !EMAIL_REGEX.test(e) || emails.includes(e)) return;
-    setEmails((prev) => [...prev, e]);
+  /** Moves the addresses to the list and leaves the rest in the field. */
+  const takeEmails = ({ found, rest }: SplitEmails): string => {
+    setEmails((prev) => [...new Set([...prev, ...found])]);
+    setEmailInput(rest);
+    return rest;
   };
 
   const removeEmail = (idx: number) => {
     setEmails((prev) => prev.filter((_, i) => i !== idx));
+    if (error?.field === 'recipients') setError(null);
   };
+
+  /** Names what is no address. Of a pasted letter the beginning is enough. */
+  const notAnAddress = (bad: string) =>
+    t('sharing.error.badIsNotAValidEmailAddress', { bad: bad.replace(/^(.{79}).{2,}$/su, '$1\u2026') });
 
   const handleEmailKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ',' || e.key === ' ') {
       e.preventDefault();
-      addEmail(emailInput);
-      setEmailInput('');
+      const bad = takeEmails(splitEmails(emailInput));
+      if (bad) refuse('recipients', notAnAddress(bad));
+      else setError(null);
     } else if (e.key === 'Backspace' && !emailInput && emails.length) {
-      setEmails((prev) => prev.slice(0, -1));
+      removeEmail(emails.length - 1);
     }
   };
 
   const handleEmailBlur = () => {
-    if (emailInput.trim()) {
-      addEmail(emailInput);
-      setEmailInput('');
-    }
+    if (emailInput.trim()) takeEmails(splitEmails(emailInput));
   };
 
-  const handleEmailPaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const text = e.clipboardData.getData('text');
-    text.split(/[,;\s\n]+/).forEach(addEmail);
-    setEmailInput('');
+  // By now the browser has put a pasted or dropped text in its place: over a
+  // selection, or on to the end of a half typed address. A newer one says here
+  // too which text it was, and no add-on can keep that from us.
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { inputType, data } = e.nativeEvent as InputEvent;
+    const text = data || pasted.current;
+    pasted.current = '';
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') takeEmails(splitPasted(e.target.value, emailInput, text, validateEmail));
+    else setEmailInput(e.target.value);
   };
 
   const handleSubmit = async () => {
     if (!target) return;
-    setError('');
+    setError(null);
 
-    if (tab === 'email' && emails.length === 0) {
-      setError(t('common.error.addAtLeastOneEmailAddress'));
-      emailRef.current?.focus();
+    // What is still in the field counts as typed.
+    const typed = splitEmails(emailInput);
+    const recipients = [...new Set([...emails, ...typed.found])];
+    if (tab === 'email' && (typed.rest || recipients.length === 0)) {
+      refuse('recipients', typed.rest ? notAnAddress(typed.rest) : t('common.error.addAtLeastOneEmailAddress'));
       return;
+    }
+    if (tab === 'email') {
+      // The server refuses the whole request on the first bad address without
+      // saying which. Name it.
+      const bad = recipients.find((e) => !canMailTo(e, validateEmail));
+      if (bad) { refuse('recipients', notAnAddress(bad)); return; }
     }
 
     // 1..100 files behind one link. The validator existed in the policy from
@@ -311,7 +372,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     // sent, and refused.
     if (target.kind === 'bundle') {
       const bundleError = validateShareBundle(target.fileIds.length);
-      if (bundleError) { setError(translateExternal(bundleError, 'error')); return; }
+      if (bundleError) { setError({ text: translateExternal(bundleError, 'error') }); return; }
     }
 
     // The shared rule rather than a local copy of its length clause. This page
@@ -319,16 +380,24 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     // function now runs on desktop, mobile and the CLI, and it is the function
     // lib/share/create.ts applies on the server.
     const pw = password.trim();
+    // The rule reads "" as no password asked for. Spaces were typed by someone
+    // who believes they set one, and the link would open for anyone.
+    if (password && !pw) {
+      refuse('password', t('common.error.passwordMustBeAtLeastMinCharacters', { min: String(LIMITS.SHARE_PASSWORD_MIN) }));
+      return;
+    }
     const pwError = validateSharePassword(pw);
-    if (pwError) { setError(translateExternal(pwError, 'error')); return; }
+    if (pwError) { refuse('password', translateExternal(pwError, 'error')); return; }
 
     // Parsed here rather than trusted to the input's `type=number`: a browser
-    // lets "1e3" and "  " through, and the API refuses 0 outright.
+    // lets "1e3" and "  " through, and the API refuses 0 outright. Text that is
+    // not a number arrives as "", which would pass for no limit; only the
+    // field itself knows.
     let capField: number | null = null;
-    if (maxDownloads.trim()) {
+    if (maxDownloads.trim() || maxDownloadsRef.current?.validity.badInput) {
       const n = Number(maxDownloads);
       if (!Number.isInteger(n) || n < 1) {
-        setError(t('files.error.downloadLimitMustBeAWholeNumberOfAtLeast1'));
+        refuse('max-downloads', t('files.error.downloadLimitMustBeAWholeNumberOfAtLeast1'));
         return;
       }
       capField = n;
@@ -339,7 +408,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     if (expiry === 'custom') {
       expiresAt = localInputToUnix(customExpiry);
       if (!expiresAt) {
-        setError(t('files.error.pickAValidExpiryDate'));
+        refuse('expiry-date', t('files.error.pickAValidExpiryDate'));
         return;
       }
       // Covers "in the future" AND the 3650-day ceiling, which nothing on the
@@ -348,11 +417,11 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
       // on the server and is deliberately invisible here: there is no refusal to
       // pre-empt, only a value quietly lowered.
       const expiryError = validateShareExpiryAt(expiresAt, nowSeconds + 60);
-      if (expiryError) { setError(translateExternal(expiryError, 'error')); return; }
+      if (expiryError) { refuse('expiry-date', translateExternal(expiryError, 'error')); return; }
       // The Free cap is the one clamp the user can see coming, so a typed
       // date past it is stopped here rather than quietly cut to 7 days.
       if (isFreePlan && expiresAt > nowSeconds + FREE_MAX_EXPIRY_DAYS * 86400) {
-        setError(t('sharing.label.freePlanLinksLastUpTo7Days'));
+        refuse('expiry-date', t('sharing.label.freePlanLinksLastUpTo7Days'));
         return;
       }
     } else if (expiry !== 'never') {
@@ -374,11 +443,11 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     const noteTitle = title.trim();
     const noteMessage = message.trim();
     if (noteTitle.length > SHARE_TITLE_MAX) {
-      setError(t('shared.error.keepTheTitleUnderMaxCharacters', { max: SHARE_TITLE_MAX }));
+      refuse('title', t('shared.error.keepTheTitleUnderMaxCharacters', { max: SHARE_TITLE_MAX }));
       return;
     }
     if (noteMessage.length > SHARE_MESSAGE_MAX) {
-      setError(t('shared.error.keepTheMessageUnderMaxCharacters', { max: SHARE_MESSAGE_MAX }));
+      refuse('message', t('shared.error.keepTheMessageUnderMaxCharacters', { max: SHARE_MESSAGE_MAX }));
       return;
     }
     const noteFields: { title?: string; message?: string } = {};
@@ -386,6 +455,14 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
     if (noteMessage) noteFields.message = noteMessage;
 
     setSubmitting(true);
+    const mine = opening.current;
+    const isHere = () => opening.current === mine;
+    const isElsewhere = () => !isHere() && opening.current !== null;
+    const fail = (text: string) => {
+      if (!isHere()) { toast.error(name, text); return; }
+      setError({ text });
+      setSubmitting(false);
+    };
 
     try {
       if (tab === 'email') {
@@ -397,12 +474,12 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
           ? {
               file_ids: target.fileIds,
               notify: true,
-              recipient_emails: emails,
+              recipient_emails: recipients,
               message: noteMessage,
               access_mode: restrictToRecipients ? 'restricted' : 'public',
             }
           : {
-              emails,
+              emails: recipients,
               message: noteMessage,
               restrict_to_recipients: restrictToRecipients,
             };
@@ -425,20 +502,19 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
 
         if (res.ok) {
           const failedCount = res.failed?.length ?? 0;
-          const sentCount = emails.length - failedCount;
+          const sentCount = recipients.length - failedCount;
           toast.success(
             restrictToRecipients ? t('files.feedback.privateShareSent') : t('files.feedback.shareSent'),
             failedCount
               ? t('sharing.error.sentToSentOfEmailCountCouldNotReachFailed', {
-                  sent: String(sentCount), emailCount: String(emails.length), failed: res.failed!.join(', '),
+                  sent: String(sentCount), emailCount: String(recipients.length), failed: res.failed!.join(', '),
                 })
               : t('files.feedback.sharedWithSentcountPluralOneRecipientOtherRecipients', { sentCount }),
           );
-          reset();
-          onClose();
+          if (isHere()) reset();
+          if (!isElsewhere()) onClose();
         } else {
-          setError(res.error ?? t('sharing.error.couldNotSend'));
-          setSubmitting(false);
+          fail(res.error ?? t('sharing.error.couldNotSend'));
         }
       } else {
         const linkBody: Record<string, unknown> = isBundle ? { file_ids: target.fileIds } : {};
@@ -459,24 +535,22 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         });
 
         if (data.ok && data.link) {
-          setResultUrl(data.link.url);
+          if (isElsewhere()) { toast.info(t('files.feedback.linkCreated'), name); return; }
+          if (isHere()) { setResultUrl(data.link.url); setSubmitting(false); }
           try {
             await navigator.clipboard.writeText(data.link.url);
             toast.success(t('common.feedback.linkCopied'), t('files.feedback.shareLinkCopiedToClipboard'));
           } catch {
             toast.info(t('files.feedback.linkCreated'), t('files.feedback.shareLinkCreated'));
           }
-          setSubmitting(false);
         } else {
-          setError(data.error ?? t('sharing.error.somethingWentWrong'));
-          setSubmitting(false);
+          fail(data.error ?? t('sharing.error.somethingWentWrong'));
         }
       }
     } catch (err) {
       // Surface the API's real message (e.g. "This file is fully locked and
       // cannot be shared", 403) instead of a generic network error.
-      setError(apiErrorMessage(err));
-      setSubmitting(false);
+      fail(apiErrorMessage(err));
     }
   };
 
@@ -495,7 +569,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         </DialogHeader>
 
         {/* Tabs */}
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="-mx-4">
+        <Tabs value={tab} onValueChange={(v) => { setTab(v as Tab); setError(null); }} className="-mx-4">
           <TabsList variant="line" className="w-full gap-0 border-b p-0 group-data-horizontal/tabs:h-auto">
             <TabsTrigger value="email" className="flex-1 rounded-none py-2.5 text-xs group-data-horizontal/tabs:after:-bottom-px">
               <Mail className="size-3.5" /> {t('common.action.byEmail')}
@@ -528,7 +602,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
             <Label htmlFor={`${fid}-recipients`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('common.label.recipients')}</Label>
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- click-to-focus wrapper; the input inside is the real control */}
             <div
-              className="flex flex-wrap gap-1 min-h-9 border rounded-md px-2 py-1.5 cursor-text focus-within:ring-1 focus-within:ring-ring"
+              className="flex flex-wrap gap-1 min-h-9 border rounded-md px-2 py-1.5 cursor-text focus-within:ring-1 focus-within:ring-ring has-aria-invalid:border-destructive"
               onClick={() => emailRef.current?.focus()}
             >
               {emails.map((e, i) => (
@@ -541,14 +615,15 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
               ))}
               <input
                 ref={emailRef}
-                id={`${fid}-recipients`}
+                {...fieldProps('recipients')}
                 type="email"
                 dir="ltr"
                 value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
+                onPaste={(e) => { pasted.current = e.clipboardData.getData('text'); }}
+                onDrop={(e) => { pasted.current = e.dataTransfer.getData('text'); }}
+                onChange={handleEmailChange}
                 onKeyDown={handleEmailKeyDown}
                 onBlur={handleEmailBlur}
-                onPaste={handleEmailPaste}
                 placeholder={emails.length === 0 ? t('sharing.placeholder.nameExampleComPressEnter') : ''}
                 className="flex-1 min-w-24 bg-transparent outline-none text-xs"
                 autoComplete="off"
@@ -583,7 +658,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
         {!resultUrl && (
           <div>
             <Label id={`${fid}-expiry`} className="text-xs font-medium text-muted-foreground mb-1.5 block">{t('sharing.label.expiresIn')}</Label>
-            <Select value={expiry} onValueChange={(value) => { userPickedExpiryRef.current = true; setExpiry(value ?? 'never'); }} items={expiryItems}>
+            <Select value={expiry} onValueChange={(value) => { userPickedExpiryRef.current = true; setExpiry(value ?? 'never'); if (error?.field === 'expiry-date') setError(null); }} items={expiryItems}>
               <SelectTrigger aria-labelledby={`${fid}-expiry`} className="w-full h-9 border rounded-md px-2.5 text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
@@ -601,6 +676,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
             </Select>
             {expiry === 'custom' && (
               <Input
+                {...fieldProps('expiry-date')}
                 aria-labelledby={`${fid}-expiry`}
                 type="datetime-local"
                 value={customExpiry}
@@ -633,22 +709,29 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
               <ChevronDown className={`size-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
               {t('common.action.advancedOptions')}
             </button>
-            {showAdvanced && (
+            {/* Closed, the options are hidden and not taken away: text the browser
+                cannot read as a limit is known to that field alone. Each opening
+                of the dialog starts with new fields. */}
+            <div key={String(open)} hidden={!showAdvanced}>
               <div className="mt-2 space-y-3">
-                <div>
-                  <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">
-                    {t('common.label.passwordOptional')}
-                  </Label>
-                  <Input
-                    id={`${fid}-password`}
-                    type="password"
-                    value={password}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
-                    placeholder={t('common.placeholder.min8Characters')}
-                    className="h-8 text-xs"
-                    autoComplete="off"
-                  />
-                </div>
+                {/* The password field does go. Beside the recipients it looks like
+                    a sign-in form, which a password manager would fill in unseen. */}
+                {showAdvanced && (
+                  <div>
+                    <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">
+                      {t('common.label.passwordOptional')}
+                    </Label>
+                    <Input
+                      {...fieldProps('password')}
+                      type="password"
+                      value={password}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
+                      placeholder={t('common.placeholder.min8Characters')}
+                      className="h-8 text-xs"
+                      autoComplete="off"
+                    />
+                  </div>
+                )}
                 <label className="flex items-start gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -684,8 +767,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     {t('files.label.downloadLimitOptional')}
                   </Label>
                   <Input
-                    id={`${fid}-max-downloads`}
-                    aria-describedby={`${fid}-max-downloads-hint`}
+                    ref={maxDownloadsRef}
+                    {...fieldProps('max-downloads', `${fid}-max-downloads-hint`)}
                     type="number"
                     min={1}
                     value={maxDownloads}
@@ -707,8 +790,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     <span id={`${fid}-title-count`} className="font-normal tabular-nums" data-testid="share-title-count">{title.trim().length}/{SHARE_TITLE_MAX}</span>
                   </Label>
                   <Input
+                    {...fieldProps('title', `${fid}-title-count`)}
                     aria-labelledby={`${fid}-title-label`}
-                    aria-describedby={`${fid}-title-count`}
                     value={title}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)}
                     placeholder={t('sharing.placeholder.shareLinkTitle')}
@@ -723,8 +806,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                     <span id={`${fid}-message-count`} className="font-normal tabular-nums" data-testid="share-message-count">{message.trim().length}/{SHARE_MESSAGE_MAX}</span>
                   </Label>
                   <Textarea
+                    {...fieldProps('message', `${fid}-message-count ${fid}-message-hint`)}
                     aria-labelledby={`${fid}-message-label`}
-                    aria-describedby={`${fid}-message-count ${fid}-message-hint`}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder={t('sharing.placeholder.addAMessageForTheRecipient')}
@@ -737,7 +820,7 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
                   </p>
                 </div>
               </div>
-            )}
+            </div>
           </div>
         )}
 
@@ -759,8 +842,8 @@ export function ShareModal({ open, target, name, workspaceId: targetWorkspaceId,
 
         {/* Error */}
         {error && (
-          <div role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
-            {error}
+          <div id={`${fid}-error`} role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 wrap-anywhere">
+            {error.text}
           </div>
         )}
 

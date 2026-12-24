@@ -16,7 +16,7 @@
 // hand the API its Analytics ids and consent (api/attribution.ts). No user
 // id, no email, no file names.
 
-import { activityFromApi, downloadEventFromHref, sanitizeAppPath, sizeBand } from './analytics-events';
+import { activityFromApi, downloadEventFromHref, sanitizeAppPath, sizeBand, type ActivityEvent } from './analytics-events';
 
 export const ANALYTICS_CONSENT_COOKIE = 'dosya_analytics_consent';
 const MEASUREMENT_ID = /^G-[A-Z0-9]{6,14}$/;
@@ -54,6 +54,32 @@ function gtag(...args: unknown[]): void {
   w.dataLayer.push(arguments);
 }
 
+/**
+ * The page something happened on: the path, with ids replaced. Without it the
+ * tag sends the whole address, and with it what somebody searched for.
+ */
+function pageOf(pathname: string): { page_location: string; page_path: string } {
+  const path = sanitizeAppPath(pathname);
+  return { page_location: `${location.origin}${path}`, page_path: path };
+}
+
+/** Where the visit came from, cleaned the same way; nothing when there is nothing to say. */
+function referrerOf(referrer: string): { page_referrer?: string } {
+  try {
+    const { protocol, origin, pathname } = new URL(referrer);
+    // An app ("android-app://...") has no origin, and no query to take out.
+    if (!protocol.startsWith('http')) return {};
+    return { page_referrer: origin + (origin === location.origin ? sanitizeAppPath(pathname) : pathname) };
+  } catch {
+    return {};
+  }
+}
+
+/** Every event of ours goes out here, so each one names its page itself. */
+function send(name: string, params?: ActivityEvent['params'], pathname = location.pathname): void {
+  gtag('event', name, { ...pageOf(pathname), ...params });
+}
+
 /** True once the tag is on the page; the signal the track* helpers key on. */
 export function analyticsActive(): boolean {
   return loaded;
@@ -74,6 +100,9 @@ export function initAnalytics(
   w.gtag = gtag;
   gtag('consent', 'default', { ...consentSignals(true), wait_for_update: 0 });
   gtag('js', new Date());
+  // For what the tag sends on its own (time on the page, a scroll). `set` and
+  // not `config`: a value in `config` would win over every later `set`.
+  gtag('set', { ...pageOf(location.pathname), ...referrerOf(document.referrer) });
   gtag('config', id, {
     // The app sends its own page_view per route change (trackPageView), so
     // the tag's automatic one on load would double the first page.
@@ -96,25 +125,21 @@ export function initAnalytics(
 /** Path only, with ids replaced: a share token, a file id or a search term never leaves the app. */
 export function trackPageView(pathname: string): void {
   if (!loaded || !measurementId) return;
-  const path = sanitizeAppPath(pathname);
-  gtag('event', 'page_view', {
-    page_location: `${location.origin}${path}`,
-    page_path: path,
-    page_title: document.title,
-  });
+  gtag('set', pageOf(pathname));
+  send('page_view', { page_title: document.title }, pathname);
 }
 
 /** Any named activity. Params are categories and figures, never names or ids. */
 export function trackEvent(name: string, params?: Record<string, string | number | boolean>): void {
   if (!loaded) return;
-  gtag('event', name, params ?? {});
+  send(name, params);
 }
 
 /** Called by api() after a successful request; a no-op for reads. */
 export function recordApiActivity(method: string | undefined, path: string): void {
   if (!loaded) return;
   const activity = activityFromApi(method, path);
-  if (activity) gtag('event', activity.name, activity.params ?? {});
+  if (activity) send(activity.name, activity.params);
 }
 
 /** A finished upload, by size band only. */
@@ -136,13 +161,13 @@ export function installActivityListeners(): void {
     const anchor = (event.target as Element | null)?.closest?.('a[href]');
     if (!anchor) return;
     const activity = downloadEventFromHref((anchor as HTMLAnchorElement).href);
-    if (activity) gtag('event', activity.name, activity.params ?? {});
+    if (activity) send(activity.name, activity.params);
   }, { capture: true, passive: true });
 }
 
 export function trackSignUp(method: 'password' | 'google' | 'apple' | 'passkey' = 'password'): void {
   if (!loaded) return;
-  gtag('event', 'sign_up', { method });
+  send('sign_up', { method });
 }
 
 export interface CheckoutFacts {
@@ -162,7 +187,7 @@ export interface CheckoutFacts {
  */
 export function trackCheckoutComplete(facts: CheckoutFacts): void {
   if (!loaded) return;
-  gtag('event', 'checkout_complete', {
+  send('checkout_complete', {
     plan_id: facts.planId ?? 'plan',
     interval: facts.interval ?? 'unknown',
     currency: facts.currency.toUpperCase(),

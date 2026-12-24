@@ -1,33 +1,49 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { addImages } from '@/components/support/accept-images';
 import { AttachImages } from '@/components/support/attach-images';
 import { useSupportChat } from '@/stores/support-chat';
+import type { SendFailure } from '@/lib/support-chat/draft';
+import type { MessageKey } from '@/i18n/keys';
 import { useT } from '@/lib/i18n';
+import { toast } from '@/lib/toast';
 
 const MAX_IMAGES = 10;
 const TYPING_IDLE_MS = 3000;
 
-/** Textarea + Screenshot + Send; replaced by a plain line for free plans. */
+/** What the person reads when a message comes back: a title and, where we know more, the reason. */
+const FAILURE_TEXT: Record<SendFailure, [MessageKey, MessageKey?]> = {
+  too_large: ['common.error.imageTooLarge', 'common.error.eachImageMustBeUnder5Mb'],
+  not_image: ['common.error.notAnImage', 'common.error.onlyPngJpegWebpAndGifAreAllowed'],
+  offline: ['sharing.error.couldNotSend', 'common.error.canTReachTheServerCheckYourConnectionAnd'],
+  other: ['sharing.error.couldNotSend'],
+};
+
+/** Textarea + Screenshot + Send; replaced by a plain line for free plans. What is in it lives in the store: this comes and goes. */
 export function Composer() {
   const t = useT();
   const conn = useSupportChat((s) => s.conn);
   const notAvailable = useSupportChat((s) => s.notAvailable);
+  const { body: text, files } = useSupportChat((s) => s.box);
   const lastFailedDraft = useSupportChat((s) => s.lastFailedDraft);
   const send = useSupportChat((s) => s.send);
+  const setBox = useSupportChat((s) => s.setBox);
   const setTyping = useSupportChat((s) => s.setTyping);
-  const clearFailedDraft = useSupportChat((s) => s.clearFailedDraft);
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const takeFailedDraft = useSupportChat((s) => s.takeFailedDraft);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // A message that failed to send comes back as editable text.
+  // A message that failed to send comes back with its images, in front of what was typed since.
   useEffect(() => {
     if (lastFailedDraft == null) return;
-    setText(lastFailedDraft);
-    clearFailedDraft();
-  }, [lastFailedDraft, clearFailedDraft]);
+    // Taken, not read: a second run of this effect must not put the same message in twice.
+    const failed = takeFailedDraft();
+    if (failed?.why) {
+      const [title, reason] = FAILURE_TEXT[failed.why];
+      toast.error(t(title), reason && t(reason));
+    }
+  }, [lastFailedDraft, takeFailedDraft, t]);
 
   useEffect(() => () => { if (typingTimer.current) clearTimeout(typingTimer.current); }, []);
 
@@ -44,7 +60,7 @@ export function Composer() {
     if (typingTimer.current) { clearTimeout(typingTimer.current); typingTimer.current = null; setTyping(false); }
   };
   const onChange = (v: string) => {
-    setText(v);
+    setBox({ body: v });
     if (!typingTimer.current) setTyping(true);
     else clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(stopTyping, TYPING_IDLE_MS);
@@ -53,15 +69,15 @@ export function Composer() {
     const body = text.trim();
     if (disabled || (!body && files.length === 0)) return;
     stopTyping();
-    void send(body, files);
-    setText('');
-    setFiles([]);
+    // Images that came back stand next to the ones added since. What one message cannot take stays for the next.
+    void send(body, files.slice(0, MAX_IMAGES));
+    setBox({ body: '', files: files.slice(MAX_IMAGES) });
   };
   const onPaste = (e: React.ClipboardEvent) => {
     const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
     if (images.length === 0) return;
     e.preventDefault();
-    setFiles((cur) => [...cur, ...images].slice(0, MAX_IMAGES));
+    setBox({ files: addImages(files, images, MAX_IMAGES) });
   };
 
   return (
@@ -83,7 +99,7 @@ export function Composer() {
         }}
       />
       <div className="flex items-center justify-between gap-2">
-        <AttachImages files={files} onChange={setFiles} disabled={disabled} max={MAX_IMAGES} label={t('support-chat.action.screenshot')} />
+        <AttachImages files={files} onChange={(next) => setBox({ files: next })} disabled={disabled} max={MAX_IMAGES} label={t('support-chat.action.screenshot')} />
         <Button type="button" size="sm" disabled={disabled || (!text.trim() && files.length === 0)} onClick={submit}>
           <Send className="size-3.5 me-1.5 rtl:-scale-x-100" /> {t('support-chat.action.send')}
         </Button>

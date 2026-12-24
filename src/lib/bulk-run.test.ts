@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { runBulk, chunkSelection } from './bulk-run';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { runBulk, takeTurns, chunkSelection } from './bulk-run';
+import { patiently } from './request-limit';
+import { MinuteLimit, tooMany } from './request-limit.test-helper';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -112,6 +114,146 @@ describe('runBulk', () => {
       inFlight--;
     }, 0);
     expect(peak).toBe(1);
+  });
+});
+
+describe('runBulk at the limit of requests in a minute', () => {
+  beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 5, 12) }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** Deletes one item: some time on the way, then the server's limit, then it is gone. */
+  const remover = (limit: { take: () => void }, gone: number[], ms = 100) => async (n: number) => {
+    await new Promise((r) => setTimeout(r, ms));
+    limit.take();
+    gone.push(n);
+  };
+  const items = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  it.each([
+    ['on a fast line', 40, 0],
+    ['on a slow one', 470, 0],
+    ['when the minute before was a busy one', 40, 40],
+  ])('gets more items done than one minute takes, %s', async (_name, ms, before) => {
+    const limit = new MinuteLimit(300);
+    for (let i = 0; i < before; i++) limit.take();
+    if (before) await vi.advanceTimersByTimeAsync(80_000);
+    const gone: number[] = [];
+    const send = patiently();
+    const del = remover(limit, gone, ms);
+    const run = runBulk(items(330), (n) => send(() => del(n)));
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(await run).toMatchObject({ ok: 330, fail: 0 });
+    expect(gone.sort((a, b) => a - b)).toEqual(items(330));
+    // Six are on their way when the limit is reached. After that one asks for
+    // all of them, every five seconds until the minute is over.
+    expect(limit.refused).toBeLessThanOrEqual(18);
+  });
+
+  it('counts what a stop leaves over as skipped, whether it was refused or never sent', async () => {
+    const stop = new AbortController();
+    const send = patiently(stop.signal);
+    const limit = new MinuteLimit(5);
+    const gone: number[] = [];
+    let done = 0;
+    let result: unknown;
+    const del = remover(limit, gone);
+    void runBulk(items(20), (n) => send(() => del(n)), 3, { shouldStop: () => stop.signal.aborted, onItemDone: () => { done++; } })
+      .then((r) => { result = r; });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(gone).toHaveLength(5);
+    expect(result).toBeUndefined();
+
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result).toMatchObject({ ok: 5, fail: 0 });
+    expect((result as { results: unknown[] }).results.filter((r) => r !== null)).toHaveLength(5);
+    expect(done).toBe(5);
+    const asked = limit.refused;
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(limit.refused).toBe(asked);
+    expect(gone).toHaveLength(5);
+  });
+
+  it('still counts a refusal as failed when nobody stopped, and any other failure when somebody did', async () => {
+    const stop = new AbortController();
+    const opts = { shouldStop: () => stop.signal.aborted };
+    expect(await runBulk([1], async () => { throw tooMany(); }, 1, opts)).toMatchObject({ ok: 0, fail: 1 });
+    expect(await runBulk([1], async () => { stop.abort(); throw new Error('nope'); }, 1, opts)).toMatchObject({ ok: 0, fail: 1 });
+  });
+
+  it('ends after two minutes of a limit that lets nothing through', async () => {
+    const limit = new MinuteLimit(0);
+    const send = patiently();
+    const del = remover(limit, []);
+    let result: unknown;
+    void runBulk(items(200), (n) => send(() => del(n))).then((r) => { result = r; });
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(result).toBeUndefined();
+    // The first one took two minutes, each of the others as long as its request.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(result).toMatchObject({ ok: 0, fail: 200 });
+  });
+});
+
+describe('takeTurns', () => {
+  beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 0, 5, 12) }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('lets a fixed number go at a time, the others in the order they came', async () => {
+    const inTurn = takeTurns(2);
+    const started: number[] = [];
+    let busy = 0;
+    let most = 0;
+    const ends = Promise.all([0, 1, 2, 3, 4].map((n) => inTurn(async () => {
+      started.push(n);
+      most = Math.max(most, ++busy);
+      await new Promise((r) => setTimeout(r, 100));
+      busy--;
+      return n * 10;
+    })));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual([0, 1]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await ends).toEqual([0, 10, 20, 30, 40]);
+    expect(started).toEqual([0, 1, 2, 3, 4]);
+    expect(most).toBe(2);
+  });
+
+  it('gives the place of a failed one to the next', async () => {
+    const inTurn = takeTurns(1);
+    const failed = inTurn(async () => { throw new Error('nope'); });
+    const next = inTurn(async () => 'next');
+    await expect(failed).rejects.toThrow('nope');
+    await expect(next).resolves.toBe('next');
+    await expect(inTurn(async () => 'later')).resolves.toBe('later');
+  });
+
+  it('waits at the request limit, however many have turned up meanwhile', async () => {
+    const limit = new MinuteLimit(300);
+    const inTurn = takeTurns();
+    let done = 0;
+    for (let i = 0; i < 330; i++) {
+      void inTurn(async () => {
+        await new Promise((r) => setTimeout(r, 100));
+        limit.take();
+      }).then(() => { done++; });
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(done).toBe(330);
+    expect(limit.refused).toBeLessThanOrEqual(18);
+  });
+
+  it('starts afresh once nobody is waiting: a limit that did not end is not held against what comes later', async () => {
+    const inTurn = takeTurns();
+    const first = inTurn(async () => { throw tooMany(); }).catch(() => 'given up');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await first).toBe('given up');
+
+    let tries = 0;
+    const later = inTurn(async () => { if (++tries === 1) throw tooMany(); return 'done'; });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await later).toBe('done');
   });
 });
 

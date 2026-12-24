@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { missingPartNumbers, bytesForParts, PartBytes, runPool, buildQueueItems, sourceTimeHeaders, enqueue, enqueueRejected, retryAllFailed, canRetry } from './upload-runner';
 import { useUploads } from '@/stores/uploads';
 
+/** Too large for one request (upload-runner.transfer.test.ts), so init is asked first. */
+const largeFile = () => new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'a.bin');
+
 describe('sourceTimeHeaders', () => {
   it('converts File.lastModified (ms) to a unix-seconds header', () => {
     expect(sourceTimeHeaders(1_600_000_000_500)).toEqual({ 'X-Dosya-Source-Mtime': '1600000000' });
@@ -266,7 +269,7 @@ describe('retryAllFailed (runner)', () => {
     localStorage.clear();
     useUploads.setState({ items: [] });
     // In memory: the rejected row registered its File with the runner.
-    enqueueRejected([{ file: new File(['x'], 'a.exe'), reason: 'nope' }], { workspace_id: 'ws_1', folder_id: null });
+    enqueueRejected([{ file: largeFile(), reason: 'nope' }], { workspace_id: 'ws_1', folder_id: null });
     // Not in memory: an error row that survived a reload has no File.
     useUploads.getState().addItems([{
       id: 'ghost', session_id: null, fileName: 'g.txt', fileSize: 1, mimeType: 't', workspace_id: 'ws_1',
@@ -277,8 +280,8 @@ describe('retryAllFailed (runner)', () => {
     const byName = Object.fromEntries(useUploads.getState().items.map((i) => [i.fileName, i]));
     // Re-queued - and, since the scheduler wakes synchronously, possibly
     // already picked up. Either way it is no longer a failure.
-    expect(['queued', 'uploading']).toContain(byName['a.exe'].status);
-    expect(byName['a.exe'].error).toBeUndefined();
+    expect(['queued', 'uploading']).toContain(byName['a.bin'].status);
+    expect(byName['a.bin'].error).toBeUndefined();
     expect(byName['g.txt'].status).toBe('interrupted');
     // Fix round 1, MINOR (a): the parked row keeps the reason it failed.
     expect(byName['g.txt'].error).toBe('Upload failed');
@@ -309,23 +312,24 @@ describe('initSession', () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       bodies.push(String(init?.body ?? ''));
-      return { ok: false, status: 500, json: async () => ({ ok: false, error: 'stopped by the test' }) };
+      return new Response(JSON.stringify({ ok: false, error: 'stopped by the test' }), { status: 500 });
     }) as unknown as typeof fetch;
     try {
-      enqueue([new File(['x'], 'a.txt')], { workspace_id: 'ws_1', folder_id: 'fld_1' });
+      enqueue([largeFile()], { workspace_id: 'ws_1', folder_id: 'fld_1' });
       await vi.waitFor(() => expect(bodies).toHaveLength(1));
     } finally {
       globalThis.fetch = realFetch;
     }
     const body = JSON.parse(bodies[0]);
-    expect(body).toMatchObject({ workspace_id: 'ws_1', folder_id: 'fld_1', file_name: 'a.txt' });
+    expect(body).toMatchObject({ workspace_id: 'ws_1', folder_id: 'fld_1', file_name: 'a.bin' });
     expect(body).not.toHaveProperty('region');
   });
 });
 
 // auto_share_link: init says whether this workspace makes a share link for
 // each uploaded file; the row keeps the answer so the runner asks the share
-// door once the file lands (lib/auto-share.ts).
+// door once the file lands (lib/auto-share.ts). A file that goes in one request
+// hears it with its own answer: upload-runner.transfer.test.ts.
 describe('auto share hint', () => {
   async function initWith(answer: Record<string, unknown>) {
     localStorage.clear();
@@ -334,12 +338,12 @@ describe('auto share hint', () => {
     const RealXhr = globalThis.XMLHttpRequest;
     // The PUT never leaves: the test is about what init's answer did to the row.
     globalThis.XMLHttpRequest = class { upload = {}; open() {} setRequestHeader() {} send() {} abort() {} } as unknown as typeof XMLHttpRequest;
-    globalThis.fetch = (async () => ({
-      ok: true, status: 201,
-      json: async () => ({ ok: true, session_id: 'ses_1', upload_url: '/api/upload/ses_1', resumable: null, ...answer }),
-    })) as unknown as typeof fetch;
+    globalThis.fetch = (async () => new Response(
+      JSON.stringify({ ok: true, session_id: 'ses_1', upload_url: '/api/upload/ses_1', resumable: null, ...answer }),
+      { status: 201 },
+    )) as unknown as typeof fetch;
     try {
-      enqueue([new File(['x'], 'a.txt')], { workspace_id: 'ws_1', folder_id: null });
+      enqueue([largeFile()], { workspace_id: 'ws_1', folder_id: null });
       await vi.waitFor(() => expect(useUploads.getState().items[0]?.session_id).toBe('ses_1'));
       return useUploads.getState().items[0];
     } finally {

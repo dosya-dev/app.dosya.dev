@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
+import { signOutOfVault } from '@/lib/vault-sign-out';
 import type { SessionUser } from '@/stores/session';
 
 export type SessionProbe = 'pending' | 'in' | 'out';
@@ -32,7 +33,11 @@ export function useSessionAccount(enabled: boolean = true): SessionAccount {
     let cancelled = false;
     api<MeBody>('/api/me')
       .then((me) => { if (!cancelled) setAccount({ status: 'in', user: me?.user ?? null }); })
-      .catch(() => { if (!cancelled) setAccount({ status: 'out', user: null }); });
+      .catch((e: unknown) => {
+        // The session ran out since the last visit, and this page is the first to know.
+        if (e instanceof ApiError && e.status === 401) signOutOfVault();
+        if (!cancelled) setAccount({ status: 'out', user: null });
+      });
     return () => { cancelled = true; };
   }, [enabled]);
   return account;

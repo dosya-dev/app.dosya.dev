@@ -203,7 +203,7 @@ describe('archive viewer in Turkish', () => {
 
   it('listing, truncation notice and the empty preview', async () => {
     apiMock.mockResolvedValue(index);
-    const r = await show(<ArchiveViewer file={zip()} />);
+    const r = await show(<ArchiveViewer file={zip()} version={1} />);
     await click(document.querySelector('[data-testid="archive-dir-docs"]'));
     expect(r.container.textContent).toContain(tr['common.action.saveAllToDosya']);
     expect(r.leftover()).toEqual([]);
@@ -211,14 +211,14 @@ describe('archive viewer in Turkish', () => {
 
   it('error and loading states', async () => {
     apiMock.mockRejectedValue(new Error('offline'));
-    const r = await show(<ArchiveViewer file={zip()} />);
+    const r = await show(<ArchiveViewer file={zip()} version={1} />);
     expect(r.container.textContent).toContain(tr['common.error.thisArchiveCouldNotBeOpened']);
     expect(r.leftover()).toEqual([]);
   });
 
   it('selected entry preview', async () => {
     apiMock.mockResolvedValue({ ...index, truncated: false, entries: [{ i: 0, name: 'img.png', size: 10, csize: 10, method: 8, dir: false, encrypted: false, mtime: null }] });
-    const r = await show(<ArchiveViewer file={zip()} />);
+    const r = await show(<ArchiveViewer file={zip()} version={1} />);
     await click(document.querySelector('[data-testid="archive-entry-0"]'));
     expect(r.container.textContent).toContain(tr['common.action.saveToDosya']);
     expect(r.leftover()).toEqual([]);
@@ -229,8 +229,8 @@ describe('vCard and audio viewers in Turkish', () => {
   const card = 'BEGIN:VCARD\nVERSION:3.0\nFN:Zed Quill\nTEL;TYPE=CELL:+1 555 0100\nEMAIL:jane@example.com\nEND:VCARD\nBEGIN:VCARD\nVERSION:3.0\nFN:\nEND:VCARD\n';
 
   it('contact card, list and editor', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => card }));
-    const r = await show(<VCardView file={{ id: 'v1', name: 'c.vcf', mime_type: 'text/vcard' }} rawUrl="/c.vcf" workspaceId="ws_1" onSaved={() => {}} />);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(card)));
+    const r = await show(<VCardView file={{ id: 'v1', name: 'c.vcf', mime_type: 'text/vcard' }} workspaceId="ws_1" onSaved={() => {}} />);
     expect(r.container.textContent).toContain(tr['common.placeholder.searchContacts'] ? 'Zed Quill' : '');
     expect(r.leftover()).toEqual([]);
     const edit = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(tr['common.edit']));
@@ -241,7 +241,7 @@ describe('vCard and audio viewers in Turkish', () => {
 
   it('unreadable contact file', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
-    const r = await show(<VCardView file={{ id: 'v1', name: 'c.vcf', mime_type: 'text/vcard' }} rawUrl="/c.vcf" workspaceId="ws_1" onSaved={() => {}} />);
+    const r = await show(<VCardView file={{ id: 'v1', name: 'c.vcf', mime_type: 'text/vcard' }} workspaceId="ws_1" onSaved={() => {}} />);
     expect(r.container.textContent).toContain(tr['common.error.thisContactFileCouldnTBeRead']);
     expect(r.leftover()).toEqual([]);
   });

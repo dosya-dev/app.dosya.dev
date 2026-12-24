@@ -29,6 +29,7 @@ vi.mock('@/lib/toast', () => ({
 
 const { uploadTree } = await import('./upload-drop');
 const { clearUploadLimitsCache } = await import('./upload-limits');
+const { tooMany } = await import('./request-limit.test-helper');
 import type { DroppedTree } from './dropped-entries';
 
 const file = (name: string) => new File(['x'], name);
@@ -39,6 +40,7 @@ const tree = (entries: [string, string][], dirs: string[]): DroppedTree => ({
   dirs,
   hadDirectory: dirs.length > 0,
   skipped: 0,
+  unreadable: [],
 });
 
 /**
@@ -145,6 +147,28 @@ describe('uploadTree', () => {
     expect(err?.body).toContain('is too long');
   });
 
+  // A role can have a limit of requests in a minute that counts these. One
+  // folder it refused took everything beneath it out of the upload.
+  it('waits at the request limit instead of leaving a subtree out', async () => {
+    vi.useFakeTimers();
+    try {
+      const answer = apiMock.getMockImplementation()!;
+      let refused = 0;
+      apiMock.mockImplementation(async (path, init) => {
+        if (path === '/api/folders' && ++refused <= 2) throw tooMany(1);
+        return answer(path, init);
+      });
+      const run = uploadTree(tree([['Photos/2024', 'b.jpg']], ['Photos', 'Photos/2024']), input);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(await run).toMatchObject({ queued: 1, folders: 2, skipped: 0 });
+      expect(folderCalls().map((c) => c.name)).toEqual(['Photos', 'Photos', 'Photos', '2024']);
+      expect(toasts.filter((x) => x.kind === 'error')).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warns when the drop was capped instead of pretending it uploaded', async () => {
     const t = tree([['Photos', 'a.jpg']], ['Photos']);
     t.skipped = 40;
@@ -236,5 +260,30 @@ describe('uploadTree - pre-screen rejections become error rows', () => {
     expect(r.skipped).toBe(1);
     expect(enqueueRejected).toHaveBeenCalledTimes(1);
     expect(enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a drop left out', () => {
+  const titles = () => toasts.filter((x) => x.kind === 'error').map((x) => `${x.title}: ${x.body}`).join(' | ');
+  beforeEach(() => { apiMock.mockImplementation(async (path) => (path.endsWith('/upload-limits') ? { ok: true } : { ok: true, folder: { id: 'fld_1' } })); });
+
+  it('says so for loose files over the cap', async () => {
+    const res = await uploadTree({ ...tree([['', 'a.txt']], []), skipped: 500 }, input);
+    expect(titles()).toContain('500 files');
+    expect(res).toMatchObject({ queued: 1, skipped: 500 });
+  });
+
+  it('names what could not be read', async () => {
+    await uploadTree({ ...tree([['', 'a.txt']], []), unreadable: ['Trip/gone.txt', 'Private'] }, input);
+    expect(titles()).toContain('2 files');
+    expect(titles()).toContain('Trip/gone.txt, Private');
+  });
+
+  it('also when nothing could be read, and when only folders are left', async () => {
+    await uploadTree({ ...tree([], []), unreadable: ['gone.txt'] }, input);
+    expect(titles()).toContain('gone.txt');
+    toasts.length = 0;
+    await uploadTree({ ...tree([], ['Private']), unreadable: ['Private'] }, input);
+    expect(titles()).toContain('Private');
   });
 });

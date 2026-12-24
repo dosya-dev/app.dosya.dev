@@ -63,12 +63,18 @@ function zipFile(over: Partial<FileItem> = {}): FileItem {
   } as FileItem;
 }
 
-async function render(file: FileItem, version?: number) {
+/** The file viewer names the version it shows, the newest one like any other. */
+async function render(file: FileItem, version: number | null = file.current_version) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  await rerender(file, version);
+}
+
+/** The same viewer, now asked to show another version (the viewer's own version switcher). */
+async function rerender(file: FileItem, version: number | null = file.current_version) {
   await act(async () => {
-    root!.render(createElement(ArchiveViewer, { file, version }));
+    root!.render(createElement(ArchiveViewer, { file, version: version ?? undefined }));
     await flush();
   });
 }
@@ -145,8 +151,9 @@ function postAware(index: unknown, onPost: (path: string, body: Record<string, u
   });
   return posts;
 }
-// The shape POST /api/folders/batch really answers: `folders`, not `results`
-// (apps/api/src/pages/api/folders/batch.ts, its final `json({ ok, folders })`).
+// The part of what POST /api/folders/batch answers that the viewer reads:
+// `folders`, not `results` (apps/api/src/pages/api/folders/batch.ts, its final
+// `json({ ok, folders, skipped })`).
 const batchAnswer = (body: Record<string, unknown>) => ({
   ok: true,
   folders: (body.folders as { name: string; parent_id: string | null }[]).map((f) => ({
@@ -300,17 +307,31 @@ describe('ArchiveViewer', () => {
     expect(img.src).toContain('version=2');
   });
 
-  it('omits the version entirely when the viewer is showing the current one', async () => {
-    apiMock.mockResolvedValue(INDEX);
-    await render(zipFile());
-    expect(apiMock.mock.calls[0]![0]).toBe('/api/files/f1/archive');
+  it('asks which version is the newest before it lists anything, when it was not told', async () => {
+    // Without a number the server takes whatever is newest at each request, so
+    // the list and a later save could be about two different archives.
+    const posts = postAware(INDEX, () => ({ ok: true, file_id: 'file_9', name: 'README.md', size_bytes: 30 }));
+    const answer = apiMock.getMockImplementation()!;
+    apiMock.mockImplementation(async (path: string, init?: unknown) =>
+      (path.endsWith('/versions') ? { ok: true, current_version: 4, versions: [] } : answer(path, init)));
+    await render(zipFile(), null);
+    expect(apiMock.mock.calls.map(([path]) => path)).toEqual(['/api/files/f1/versions', '/api/files/f1/archive?version=4']);
+    await click('[data-testid="archive-entry-7"]');
+    await click('[data-testid="archive-save-entry"]');
+    await click('[data-testid="pick-dest"]');
+    expect(posts.map((p) => p.path)).toEqual(['/api/files/f1/archive/save?version=4']);
+  });
 
-    const dir = container!.querySelector('[data-testid="archive-dir-assets"]') as HTMLButtonElement;
-    await act(async () => { dir.click(); await flush(); });
-    const png = container!.querySelector('[data-testid="archive-entry-4"]') as HTMLButtonElement;
-    await act(async () => { png.click(); await flush(); });
-    const img = container!.querySelector('img[data-testid="archive-preview-image"]') as HTMLImageElement;
-    expect(img.src).not.toContain('version=');
+  it('lists nothing when it was not told the version and cannot find out', async () => {
+    apiMock.mockRejectedValueOnce(new Error('offline'));
+    await render(zipFile(), null);
+    expect(apiMock.mock.calls.map(([path]) => path)).toEqual(['/api/files/f1/versions']);
+    expect(container!.textContent).toContain('This archive could not be opened');
+    apiMock.mockImplementation(async (path: string) => (path.endsWith('/versions') ? { current_version: 4 } : INDEX));
+    const retry = [...container!.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!;
+    await act(async () => { retry.click(); await flush(40); });
+    expect(apiMock.mock.calls.at(-1)![0]).toBe('/api/files/f1/archive?version=4');
+    expect(container!.textContent).toContain('README.md');
   });
 
   it('reports a damaged archive using the message the API sent', async () => {
@@ -396,6 +417,17 @@ describe('ArchiveViewer', () => {
     expect([...container!.querySelectorAll('button')].some((b) => b.textContent?.includes('Try again'))).toBe(false);
   });
 
+  // 500 draws the card with Try again, 422 the one without: both offer the file.
+  it.each([500, 422])('offers the version on show for download when it cannot be opened (%i)', async (status) => {
+    const { ApiError } = await import('@/api/client');
+    apiMock.mockRejectedValue(new ApiError(status, JSON.stringify({ error: 'no' })));
+    await render(zipFile({ current_version: 3 }), 2);
+    const link = () => container!.querySelector('a[download]') as HTMLAnchorElement;
+    expect(link().getAttribute('href')).toMatch(/\/api\/files\/f1\/download\?version=2$/);
+    await rerender(zipFile({ current_version: 3 }));
+    expect(link().getAttribute('href')).toMatch(/\/api\/files\/f1\/download\?version=3$/);
+  });
+
   it('teaches the empty state when every entry name neutralises away', async () => {
     // The count is non-zero and the tree is still empty: names made only of
     // control or bidi characters are dropped by archive-tree.ts. Keying the
@@ -465,8 +497,65 @@ describe('ArchiveViewer', () => {
     await click('[data-testid="pick-dest"]');
     // The tree's CLEANED name travels as the override, so a spoofed entry name
     // (bidi controls) is persisted as the row the user actually clicked.
-    expect(posts).toEqual([{ path: '/api/files/f1/archive/save', body: { i: 7, folder_id: 'fld_dest', name: 'README.md' } }]);
+    expect(posts).toEqual([{ path: '/api/files/f1/archive/save?version=1', body: { i: 7, folder_id: 'fld_dest', name: 'README.md' } }]);
     expect(document.body.textContent).toContain('README (2).md');
+  });
+
+  it('saves the entry from the older version on show, not from the newest one', async () => {
+    // The index and the preview both name the version. A save that does not
+    // hands the server an entry number from one archive and lets it read that
+    // number out of another.
+    const posts = postAware(INDEX, () => ({ ok: true, file_id: 'file_9', name: 'README.md', size_bytes: 30 }));
+    await render(zipFile({ current_version: 3 }), 2);
+    await click('[data-testid="archive-entry-7"]');
+    await click('[data-testid="archive-save-entry"]');
+    await click('[data-testid="pick-dest"]');
+    expect(posts).toEqual([
+      { path: '/api/files/f1/archive/save?version=2', body: { i: 7, folder_id: 'fld_dest', name: 'README.md' } },
+    ]);
+  });
+
+  it('saves a folder, and the whole archive, from the older version on show', async () => {
+    const posts = postAware(INDEX, (path, body) =>
+      path === '/api/folders/batch' ? batchAnswer(body) : { ok: true, file_id: 'file_x', name: 'x', size_bytes: 1 });
+    await render(zipFile({ current_version: 3 }), 2);
+    await click('[data-testid="archive-save-dir-assets"]');
+    await click('[data-testid="pick-dest"]');
+    await click('[data-testid="archive-save-all"]');
+    await click('[data-testid="pick-dest"]');
+    const saves = posts.filter((p) => p.path.includes('/archive/save'));
+    expect(saves.map((p) => p.body.i)).toEqual([4, 4, 7]);
+    expect(saves.map((p) => p.path)).toEqual(Array(3).fill('/api/files/f1/archive/save?version=2'));
+  });
+
+  it('keeps the version an entry was picked in when another one is shown before a destination is chosen', async () => {
+    const posts = postAware(INDEX, () => ({ ok: true, file_id: 'file_9', name: 'README.md', size_bytes: 30 }));
+    const file = zipFile({ current_version: 3 });
+    await render(file, 2);
+    await click('[data-testid="archive-entry-7"]');
+    await click('[data-testid="archive-save-entry"]');
+    await rerender(file);
+    await click('[data-testid="pick-dest"]');
+    expect(posts.map((p) => p.path)).toEqual(['/api/files/f1/archive/save?version=2']);
+  });
+
+  it('finishes a folder save from the version it started in', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const posts = postAware(INDEX, async (path, body) => {
+      if (path === '/api/folders/batch') return batchAnswer(body);
+      await gate;
+      return { ok: true, file_id: 'file_x', name: 'x', size_bytes: 1 };
+    });
+    const file = zipFile({ current_version: 3 });
+    await render(file, 2);
+    await click('[data-testid="archive-save-all"]');
+    await click('[data-testid="pick-dest"]');
+    await rerender(file, 1);
+    await act(async () => { release(); await flush(80); });
+    const saves = posts.filter((p) => p.path.includes('/archive/save'));
+    expect(saves).toHaveLength(2);
+    expect(new Set(saves.map((p) => p.path))).toEqual(new Set(['/api/files/f1/archive/save?version=2']));
   });
 
   it('saves a folder: creates it, then its files, showing progress in the pane', async () => {
@@ -479,7 +568,7 @@ describe('ArchiveViewer', () => {
       path: '/api/folders/batch',
       body: { workspace_id: 'ws_1', folders: [{ name: 'assets', parent_id: 'fld_dest' }] },
     });
-    expect(posts[1]).toEqual({ path: '/api/files/f1/archive/save', body: { i: 4, folder_id: 'fld_assets', name: 'hero.png' } });
+    expect(posts[1]).toEqual({ path: '/api/files/f1/archive/save?version=1', body: { i: 4, folder_id: 'fld_assets', name: 'hero.png' } });
     expect(document.body.textContent).toContain('Saved 1 file');
   });
 
@@ -491,8 +580,20 @@ describe('ArchiveViewer', () => {
     await click('[data-testid="pick-dest"]');
     expect((posts[0]!.body.folders as { name: string }[])[0]!.name).toBe('bundle');
     // Two openable entries (the encrypted one is skipped), one folder beneath.
-    expect(posts.filter((p) => p.path.endsWith('/archive/save'))).toHaveLength(2);
+    expect(posts.filter((p) => p.path.endsWith('/archive/save?version=1'))).toHaveLength(2);
     expect(document.body.textContent).toContain('1 skipped');
+  });
+
+  it("reports a refused file of a folder in the server's own words", async () => {
+    const { ApiError } = await import('@/api/client');
+    postAware(INDEX, (path, body) => {
+      if (path === '/api/folders/batch') return batchAnswer(body);
+      throw new ApiError(507, JSON.stringify({ ok: false, error: 'Storage limit reached' }));
+    });
+    await render(zipFile());
+    await click('[data-testid="archive-save-dir-assets"]');
+    await click('[data-testid="pick-dest"]');
+    expect(document.body.textContent).toContain('hero.png: Storage limit reached');
   });
 
   it('disables every Save control while a folder save is running', async () => {

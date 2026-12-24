@@ -19,7 +19,7 @@ vi.mock('@/api/family', async (importOriginal) => ({
   leaveFamily: () => leaveFamily(),
 }));
 
-vi.mock('./family-places-dialog', () => ({ FamilyPlacesDialog: ({ open }: { open: boolean }) => open ? <div data-testid="places-dialog">dialog</div> : null }));
+vi.mock('./family-places-dialog', () => ({ FamilyPlacesDialog: ({ open, onUnsure }: { open: boolean; onUnsure?: () => Promise<void> }) => open ? <div data-testid="places-dialog"><button type="button" onClick={() => { void onUnsure?.(); }}>no answer</button></div> : null }));
 import type { BillingStatus } from '@/api/billing';
 const billing = { interval: 'month', plan: { id: 'pro' }, usage: { limit_bytes: 2 }, items: [{ kind: 'plan', ref_id: 'pro', quantity: 1 }] } as unknown as BillingStatus;
 
@@ -30,10 +30,10 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 let root: Root | null = null; let container: HTMLDivElement | null = null;
 afterEach(() => { if (root) act(() => root!.unmount()); container?.remove(); root = null; container = null; getFamily.mockReset(); inviteFamilyMember.mockReset(); leaveFamily.mockReset(); removeFamilyMember.mockReset(); revokeFamilyInvite.mockReset(); setFamilyReservation.mockReset(); vi.unstubAllGlobals(); });
 
-async function render(onChanged = vi.fn(), b: BillingStatus = billing) {
+async function render(onChanged = vi.fn(), b: BillingStatus = billing, onUnsure?: () => Promise<void>) {
   container = document.createElement('div'); document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root!.render(<MemoryRouter><FamilyCard onChanged={onChanged} billing={b} /></MemoryRouter>); });
+  await act(async () => { root!.render(<MemoryRouter><FamilyCard onChanged={onChanged} onUnsure={onUnsure} billing={b} /></MemoryRouter>); });
   await act(async () => { await Promise.resolve(); });
   return container!;
 }
@@ -81,6 +81,20 @@ describe('FamilyCard', () => {
     await act(async () => { (c.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     expect(inviteFamilyMember).toHaveBeenCalledWith('n@x.test');
     expect(getFamily).toHaveBeenCalledTimes(2);
+    expect(c.textContent).not.toContain('Could not reach');
+  });
+
+  it('says that the invitation mail did not leave', async () => {
+    getFamily.mockResolvedValue({ ok: true, role: 'none', limit: 5, eligible: true, ineligible_reason: null, pool, plan: { id: 'pro', name: 'Pro' }, payer: null, members: [] });
+    inviteFamilyMember.mockResolvedValue({ ok: true, email_sent: false, invite: { id: 'n', email: 'n@x.test', name: null, status: 'invited', joined_at: null, expires_at: 9 } });
+    const c = await render();
+    await act(async () => {
+      const input = c.querySelector('input[type="email"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'n@x.test');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { (c.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(c.textContent).toContain('Could not reach: n@x.test');
   });
 
   it('lapsed payer with members still sees the list and Remove, but no invite form', async () => {
@@ -228,6 +242,18 @@ describe('FamilyCard', () => {
     const custom = { ...billing, items: [{ kind: 'custom', ref_id: 'pkg_1', quantity: 1 }] } as unknown as BillingStatus;
     const c = await render(vi.fn(), custom);
     expect([...c.querySelectorAll('button')].some((b) => b.textContent?.includes('Purchase more family spots'))).toBe(false);
+  });
+
+  it('a change of the places that got no answer: the page asks first, then the card shows the number held', async () => {
+    const view = (extra: number) => ({ ok: true, role: 'payer', limit: 5 + extra, included: 5, extra_places: extra, can_buy_places: true, over_capacity: false, eligible: true, ineligible_reason: null, pool, plan: { id: 'pro', name: 'Pro' }, payer: null, members: [] });
+    getFamily.mockResolvedValue(view(0));
+    const onUnsure = vi.fn(async () => { getFamily.mockResolvedValue(view(2)); });
+    const c = await render(vi.fn(), billing, onUnsure);
+    const press = async (text: string) => { await act(async () => { [...c.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!.click(); }); for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); }); };
+    await press('Purchase more family spots');
+    await press('no answer');
+    expect(onUnsure).toHaveBeenCalledTimes(1);
+    expect(c.textContent).toContain('0 of 7 places used');
   });
 
   it('over capacity without the buy control: does not offer adding places', async () => {

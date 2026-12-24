@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { req } from '@/api/req';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
@@ -17,21 +18,40 @@ import { activeKeys, defaultRevokeKeys, type ApiKey } from '@/lib/api-keys';
 import { PasskeysSection } from './passkeys';
 import { SettingRow, type ProfileContext, type TfaStatus } from './shared';
 
-export default function PasswordPage({ user }: ProfileContext) {
-  const [tfa, setTfa] = useState<TfaStatus | null>(null);
+/** Then the dialog stops waiting for the two lists and leaves the choice to the server, as the phone does. */
+const LISTS_WAIT_MS = 8_000;
 
+export default function PasswordPage({ user }: ProfileContext) {
+  // Null until the server has answered. It is read on arrival and after every
+  // change, so without an answer the last known state may be wrong: the page
+  // then says that it could not be loaded, never "not enabled" or "enabled".
+  const [tfa, setTfa] = useState<TfaStatus | null>(null);
+  const [tfaError, setTfaError] = useState<string | null>(null);
+
+  const lastRead = useRef(0);
   const load2fa = useCallback(async () => {
-    const res = await req<{ ok: boolean } & TfaStatus>('/api/me/2fa/status');
-    if (res.ok) setTfa({ method: res.method, totp_enabled: res.totp_enabled, recovery_codes_remaining: res.recovery_codes_remaining });
+    const mine = ++lastRead.current;
+    const res = await req<{ ok: boolean; error?: string } & TfaStatus>('/api/me/2fa/status');
+    // An answer from before a change must not come back over the newer one.
+    if (mine !== lastRead.current) return;
+    setTfa(res.ok ? { method: res.method, totp_enabled: res.totp_enabled, recovery_codes_remaining: res.recovery_codes_remaining } : null);
+    setTfaError(res.ok ? null : res.error ?? '');
   }, []);
 
   useEffect(() => { void load2fa(); }, [load2fa]);
+
+  // The server confirmed a change, so what was shown is wrong from now on.
+  const tfaChanged = useCallback(() => {
+    setTfa(null);
+    setTfaError(null);
+    void load2fa();
+  }, [load2fa]);
 
   // Default to true while /api/me is loading: better to show an action that may
   // 401 than to hide a working one from someone who does have a password.
   return (
     <div className="space-y-6">
-      <PasswordSection tfa={tfa} onTfaChanged={load2fa} hasPassword={user?.has_password ?? true} />
+      <PasswordSection tfa={tfa} tfaError={tfaError} onTfaChanged={tfaChanged} onTfaUnsure={load2fa} hasPassword={user?.has_password ?? true} />
       <PasskeysSection />
     </div>
   );
@@ -39,7 +59,12 @@ export default function PasswordPage({ user }: ProfileContext) {
 
 // ── Password & 2FA ─────────────────────────────────────────
 
-export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaStatus | null; onTfaChanged: () => void; hasPassword: boolean }) {
+export function PasswordSection({ tfa, tfaError = null, onTfaChanged, onTfaUnsure, hasPassword }: {
+  tfa: TfaStatus | null; tfaError?: string | null; onTfaChanged: () => void;
+  /** A change failed, but the server may have made it before the answer got lost. */
+  onTfaUnsure?: () => void;
+  hasPassword: boolean;
+}) {
   const t = useT();
   const [passwordModal, setPasswordModal] = useState(false);
   const [current, setCurrent] = useState('');
@@ -55,29 +80,40 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
   const [emailModal, setEmailModal] = useState(false);
   const [emailPw, setEmailPw] = useState('');
 
-  // "Also sign out apps and API keys": PUT /api/me/password revokes every key
-  // unless told `revoke_api_keys: false` (bug bounty 2026-11, report 08), so
-  // the dialog asks. The list is read fresh each time the dialog opens, and
-  // the submit button waits for it so nobody submits before seeing the box.
-  // keyCount null = the read failed; the box shows only for >= 1 working key.
-  const [keyCount, setKeyCount] = useState<number | null>(null);
-  const [keysLoading, setKeysLoading] = useState(false);
+  // "Also sign out apps and API keys": PUT /api/me/password removes every key
+  // and disconnects every AI app unless told `revoke_api_keys: false`, so the
+  // dialog asks. Both lists are read fresh each time the dialog opens, and
+  // the submit button waits for them so nobody submits before seeing the box.
+  // Null = one of the reads failed or does not answer; the box shows only when something is active.
+  const [active, setActive] = useState<{ keys: number; apps: number } | null>(null);
+  const [activeLoading, setActiveLoading] = useState(false);
   const [revokeKeys, setRevokeKeys] = useState(false);
   useEffect(() => {
     if (!passwordModal) return;
     let cancelled = false;
-    setKeyCount(null);
-    setKeysLoading(true);
-    void req<{ ok: boolean; keys: ApiKey[] }>('/api/me/api-keys').then((res) => {
+    setActive(null);
+    setActiveLoading(true);
+    const timer = setTimeout(() => setActiveLoading(false), LISTS_WAIT_MS);
+    void Promise.all([
+      req<{ ok: boolean; keys: ApiKey[] }>('/api/me/api-keys'),
+      req<{ ok: boolean; connections: unknown[] }>('/api/me/ai-connections'),
+    ]).then(([keys, apps]) => {
       if (cancelled) return;
-      setKeysLoading(false);
-      if (!res?.ok) return;
+      setActiveLoading(false);
+      if (!keys?.ok || !apps?.ok) return;
       const now = Math.floor(Date.now() / 1000);
-      setKeyCount(activeKeys(res.keys ?? [], now).length);
-      setRevokeKeys(defaultRevokeKeys(res.keys ?? [], now));
+      const working = activeKeys(keys.keys ?? [], now).length;
+      const connected = (apps.connections ?? []).length;
+      setActive({ keys: working, apps: connected });
+      // Working keys decide how the box starts: a key says when it was last
+      // used, so a forgotten one can be told apart. An AI app next to them
+      // changes nothing. With AI apps alone it starts ticked: nobody can see
+      // when one was last used, and connecting it again is one step.
+      setRevokeKeys(working > 0 ? defaultRevokeKeys(keys.keys ?? [], now) : connected > 0);
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [passwordModal]);
+  const activeCount = active ? active.keys + active.apps : 0;
 
   // Contract 7 (2026-09-02 field report): an account created through OAuth has
   // no password to confirm, so the API accepts a missing current_password
@@ -87,13 +123,13 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
   const changePassword = async () => {
     if (newPw !== confirm) { toast.error(t('profile.error.passwordsDoNotMatch'), t('profile.error.theNewPasswordAndConfirmationAreDifferent')); return; }
     if (newPw.length < 8) { toast.error(t('profile.error.passwordTooShort'), t('profile.error.passwordMustBeAtLeast8Characters', { min: 8 })); return; }
-    if (keysLoading) return; // Enter in the confirm field skips the disabled button
+    if (activeLoading) return; // Enter in the confirm field skips the disabled button
     setSaving(true);
     // Always explicit, so this dialog never leans on the server default.
-    // Unknown key list (the read failed): the server's own default, revoke,
-    // and the success message says how many went. No working key: nothing to
+    // Unknown (a read failed): the server's own default, revoke, and the
+    // success message says how many keys went. Nothing active: nothing to
     // ask about, so keep (expired keys authenticate nothing anyway).
-    const revoke_api_keys = keyCount === null ? true : keyCount > 0 && revokeKeys;
+    const revoke_api_keys = active === null ? true : activeCount > 0 && revokeKeys;
     const body = hasPassword
       ? { current_password: current, new_password: newPw, revoke_api_keys }
       : { new_password: newPw, revoke_api_keys };
@@ -118,7 +154,7 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
     if (!emailPw) { toast.error(t('common.error.passwordRequired'), t('profile.error.enterYourCurrentPasswordToContinue')); return; }
     setEnablingEmail(true);
     const res = await req('/api/me/2fa/enable-email', { method: 'POST', body: JSON.stringify({ password: emailPw }) });
-    if (res.ok) { toast.success(t('profile.feedback.enabled'), t('profile.feedback.emailTwoFactorAuthenticationIsNowOn')); setEmailModal(false); setEmailPw(''); onTfaChanged(); } else toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.emailTwoFactorAuthenticationCouldNotBeEnabled'));
+    if (res.ok) { toast.success(t('profile.feedback.enabled'), t('profile.feedback.emailTwoFactorAuthenticationIsNowOn')); setEmailModal(false); setEmailPw(''); onTfaChanged(); } else { toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.emailTwoFactorAuthenticationCouldNotBeEnabled')); onTfaUnsure?.(); }
     setEnablingEmail(false);
   };
 
@@ -150,7 +186,10 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
             </SettingRow>
           )}
 
-          <SettingRow
+          {!tfa ? (tfaError !== null
+            ? <ErrorState inline icon={ShieldCheck} className="my-2" title={t('common.heading.twoFactorAuthentication')} description={tfaError} onRetry={onTfaChanged} />
+            : <Skeleton className="my-4 h-10 w-full" />
+          ) : <SettingRow
             label={t('common.heading.twoFactorAuthentication')}
             desc={
               method === 'email' ? t('profile.description.enabledViaEmailACodeIsSentOnEachLogin')
@@ -179,7 +218,7 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
                 </Button>
               </div>
             )}
-          </SettingRow>
+          </SettingRow>}
 
           {method && !hasPassword && (
             <SettingRow
@@ -211,19 +250,19 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
             <Input aria-label={t('profile.placeholder.newPassword')} autoComplete="new-password" type="password" placeholder={t('profile.placeholder.newPassword')} value={newPw} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPw(e.target.value)} className="h-9 text-sm" />
             <Input aria-label={t('profile.placeholder.confirmNewPassword')} autoComplete="new-password" type="password" placeholder={t('profile.placeholder.confirmNewPassword')} value={confirm} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} className="h-9 text-sm" onKeyDown={(e) => e.key === 'Enter' && changePassword()} />
             <p className="text-[11px] text-muted-foreground">{t('profile.description.atLeast8CharactersALongPassphraseIsStrongerThanA')}</p>
-            {keyCount !== null && keyCount > 0 && (
+            {activeCount > 0 && (
               <div className="rounded-lg border p-2.5">
                 <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
                   <Checkbox data-testid="revoke-api-keys" className="size-4" checked={revokeKeys} onCheckedChange={(v) => setRevokeKeys(v === true)} />
-                  {t('profile.label.alsoSignOutAppsAndApiKeysCountActive', { count: keyCount })}
+                  {t('profile.label.alsoSignOutAppsAndApiKeysCountActive', { count: activeCount })}
                 </label>
-                <p className="text-[11px] text-muted-foreground mt-1 ps-6">{t('profile.description.appsThatUseAKeyStopWorkingUntilYouAddANewKey')}</p>
+                {active!.keys > 0 && <p className="text-[11px] text-muted-foreground mt-1 ps-6">{t('profile.description.appsThatUseAKeyStopWorkingUntilYouAddANewKey')}</p>}
               </div>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPasswordModal(false)}>{t('common.cancel')}</Button>
-            <Button onClick={changePassword} disabled={saving || keysLoading}>
+            <Button onClick={changePassword} disabled={saving || activeLoading}>
               {saving ? <Loader2 className="size-4 animate-spin me-1.5" /> : null} {passwordVerb}
             </Button>
           </DialogFooter>
@@ -244,8 +283,8 @@ export function PasswordSection({ tfa, onTfaChanged, hasPassword }: { tfa: TfaSt
         </DialogContent>
       </Dialog>
 
-      <TotpSetupModal open={totpModal} onOpenChange={setTotpModal} onEnabled={onTfaChanged} />
-      <DisableTfaModal open={disableModal} onOpenChange={setDisableModal} onDisabled={onTfaChanged} />
+      <TotpSetupModal open={totpModal} onOpenChange={setTotpModal} onEnabled={onTfaChanged} onFailed={onTfaUnsure} />
+      <DisableTfaModal open={disableModal} onOpenChange={setDisableModal} onDisabled={onTfaChanged} onFailed={onTfaUnsure} />
       <RegenCodesModal open={regenModal} onOpenChange={setRegenModal} onDone={onTfaChanged} />
     </section>
   );
@@ -286,7 +325,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
-function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOpenChange: (v: boolean) => void; onEnabled: () => void }) {
+function TotpSetupModal({ open, onOpenChange, onEnabled, onFailed }: { open: boolean; onOpenChange: (v: boolean) => void; onEnabled: () => void; onFailed?: () => void }) {
   const t = useT();
   const [secret, setSecret] = useState('');
   const [uri, setUri] = useState('');
@@ -359,7 +398,7 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
       method: 'POST', body: JSON.stringify({ code, password: pw }),
     });
     if (res.ok && res.recovery_codes) { setCodes(res.recovery_codes); setPw(''); onEnabled(); }
-    else toast.error(t('common.error.verificationFailed'), res.error ?? t('profile.error.theCodeCouldNotBeVerified'));
+    else { toast.error(t('common.error.verificationFailed'), res.error ?? t('profile.error.theCodeCouldNotBeVerified')); onFailed?.(); }
     setVerifying(false);
   };
 
@@ -414,7 +453,7 @@ function TotpSetupModal({ open, onOpenChange, onEnabled }: { open: boolean; onOp
   );
 }
 
-function DisableTfaModal({ open, onOpenChange, onDisabled }: { open: boolean; onOpenChange: (v: boolean) => void; onDisabled: () => void }) {
+function DisableTfaModal({ open, onOpenChange, onDisabled, onFailed }: { open: boolean; onOpenChange: (v: boolean) => void; onDisabled: () => void; onFailed?: () => void }) {
   const t = useT();
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -425,7 +464,7 @@ function DisableTfaModal({ open, onOpenChange, onDisabled }: { open: boolean; on
     setBusy(true);
     const res = await req('/api/me/2fa/disable', { method: 'POST', body: JSON.stringify({ password: pw }) });
     if (res.ok) { toast.success(t('profile.feedback.disabled'), t('profile.feedback.twoFactorAuthenticationIsNowOff')); onOpenChange(false); onDisabled(); }
-    else toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.twoFactorAuthenticationCouldNotBeDisabled'));
+    else { toast.error(t('common.error.updateFailed'), res.error ?? t('profile.error.twoFactorAuthenticationCouldNotBeDisabled')); onFailed?.(); }
     setBusy(false);
   };
 

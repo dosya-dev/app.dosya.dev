@@ -15,7 +15,6 @@ vi.mock('@dosya-dev/e2ee-client', async (importOriginal) => {
     ...actual,
     unlock: async () => ({ kek: new Uint8Array(1), identity: { ed25519: { publicKey: new Uint8Array(32) } } }),
     openWorkspace: async (_a: unknown, _s: unknown, id: string) => ({ workspaceId: id }),
-    listFolder: (...a: [unknown, unknown, unknown, string]) => listFolderMock(...a),
     listFolderAt: async (a: unknown, s: unknown, w: unknown, folderId: string) => ({ state: await listFolderMock(a, s, w, folderId), headVersion: 1, spaceName: null }),
     updateFile: (...a: unknown[]) => (updateFile as (...x: unknown[]) => Promise<void>)(...a),
     openHeadSnapshot: (...a: [unknown, unknown, unknown]) => openHeadSnapshot(...a),
@@ -60,14 +59,14 @@ describe('listFolder hides the album system folder', () => {
     for (const root of ['', 'root']) {
       folders.set(root, new Map([
         ['album-sys', entry('album-sys', '.album')],
-        ['mine', entry('mine', '.album')],
-        ['f1', entry('f1', 'a.jpg', 'file', 'ab'.repeat(32))],
+        [`mine-${root}`, entry(`mine-${root}`, '.album')],
+        [`f-${root}`, entry(`f-${root}`, 'a.jpg', 'file', 'ab'.repeat(32))],
       ]));
     }
     const engine = await openEngine();
     for (const root of ['', 'root']) {
       const ids = (await engine.listFolder(root)).map((e) => e.id);
-      expect(ids).toEqual(['mine', 'f1']);
+      expect(ids).toEqual(['mine-', 'f-', 'mine-root', 'f-root']);
     }
   });
 
@@ -127,6 +126,15 @@ describe('albumOps', () => {
     expect(openHeadSnapshot).toHaveBeenCalledTimes(2);
     await ops.list('root', { fresh: true });
     expect(openHeadSnapshot).toHaveBeenCalledTimes(3);
+  });
+
+  it('so does opening the Space again', async () => {
+    const engine = await openEngine();
+    const ops = engine.albumOps!('u1');
+    await ops.list('root');
+    await engine.openWorkspace('sp1', true);
+    await ops.list('root');
+    expect(openHeadSnapshot).toHaveBeenCalledTimes(2);
   });
 
   it('a verified head is reused only for a short window', async () => {

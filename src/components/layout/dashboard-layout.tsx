@@ -28,6 +28,7 @@ import { MaintenanceScreen } from '@/components/maintenance-screen';
 import { clearClientSession, logoutAndRedirect } from '@/lib/logout';
 import { watchSessionExpiry } from '@/lib/session-expiry';
 import { startAccountLocaleSync } from '@/lib/account-locale-sync';
+import { resumeWebPush } from '@/lib/web-push';
 import type { MaintenanceInfo } from '@/lib/maintenance-signal';
 import { beginLoading } from '@/lib/loading-bar';
 import { Hairline } from '@/components/ui/hairline';
@@ -157,7 +158,7 @@ export function DashboardLayout() {
     }
   }, [location.pathname]);
 
-  // The boot gate asks about the session once. After that, a 401 from any
+  // The boot gate asks about the session only at the start. Later, a 401 from any
   // request or a logout in another tab re-asks, and a session that is gone
   // sends the tab to /login instead of leaving the page on a "Try again" error
   // no retry can fix. The page is remembered so signing back in returns here.
@@ -179,6 +180,13 @@ export function DashboardLayout() {
   useEffect(() => {
     if (!authed) return;
     return startAccountLocaleSync();
+  }, [authed]);
+
+  // Browser notifications stop with the sign-in they were turned on in, so a
+  // new sign-in takes them over (lib/web-push.ts).
+  useEffect(() => {
+    const userId = useSession.getState().user?.id;
+    if (authed && userId) void resumeWebPush(userId);
   }, [authed]);
 
   // The content area is a stable scroll container now (see below), so a

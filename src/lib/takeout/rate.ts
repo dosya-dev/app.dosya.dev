@@ -17,6 +17,9 @@ export class RateMeter {
   private samples: { t: number; bytes: number }[] = [];
 
   add(t: number, bytes: number) {
+    // Fewer than before: files that counted as done are to be uploaded after all.
+    const last = this.samples[this.samples.length - 1];
+    if (last && bytes < last.bytes) this.samples = [];
     this.samples.push({ t, bytes });
     // Keep one sample older than the window as the baseline for its start.
     while (this.samples.length > 2 && this.samples[1].t <= t - WINDOW_MS) this.samples.shift();

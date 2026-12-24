@@ -24,7 +24,7 @@ import { ApiError } from '@/api/client';
 import * as sounds from '@/lib/support-chat/sounds';
 import * as attention from '@/lib/support-chat/attention';
 import { __setClientFactory, useSupportChat } from './support-chat';
-import type { ClientEvent } from '@/lib/support-chat/client';
+import type { ClientEvent, ConnState } from '@/lib/support-chat/client';
 import type { ClientFrame, Conversation, LiveMessage, Persona, ServerFrame } from '@/lib/support-chat/types';
 
 class FakeClient {
@@ -36,8 +36,8 @@ class FakeClient {
   send(f: ClientFrame) { this.sent.push(f); }
   sendMessage(body: string, ids?: string[], id = 'msg_fixed') { this.messages.push({ id, body, ids }); return id; }
   discard(id: string) { this.discarded.push(id); }
-  frame(frame: ServerFrame) { this.onEvent({ type: 'frame', frame }); }
-  state(state: 'online') { this.onEvent({ type: 'state', state }); }
+  frame(frame: ServerFrame, status?: number) { this.onEvent(status === undefined ? { type: 'frame', frame } : { type: 'frame', frame, status }); }
+  state(state: ConnState) { this.onEvent({ type: 'state', state }); }
 }
 
 let fake: FakeClient;
@@ -48,6 +48,7 @@ const staffMsg = (id: string, persona: Persona | null = null): LiveMessage => ({
   persona_id: persona?.id ?? null, body: 'hello', meta: null, attachments: [], created_at: 10, persona,
 });
 const conv = (id: string, over: Partial<Conversation> = {}): Conversation => ({ id, status: 'answered', persona: null, ended_by: null, ended_at: null, rating: null, started_at: 1, ...over });
+const png = (name: string) => new File(['x'], name, { type: 'image/png' });
 const ready = (over: Partial<Extract<ServerFrame, { type: 'ready' }>> = {}): ServerFrame => ({
   v: 1, type: 'ready', chat_id: 'c1', staff_online: true, persona_online: false, conversation: conv('c1'), messages: [], unread: 0, ...over,
 });
@@ -162,26 +163,104 @@ describe('support chat store', () => {
     expect(useSupportChat.getState().messages.find((m) => m.id === row.id)?.previews).toEqual(row.previews);
   });
 
-  it('a failed upload removes the row and returns the text', async () => {
-    vi.mocked(rest.uploadChatImages).mockRejectedValue(new ApiError(500, 'boom'));
+  it.each([
+    ['an image over the limit', new ApiError(413, '{"ok":false,"error":"Each image must be under 5 MB"}'), 'too_large'],
+    ['a file that is no image', new ApiError(400, '{"ok":false,"error":"Only PNG, JPEG, WebP, and GIF images are allowed"}'), 'not_image'],
+    ['no connection', new TypeError('Failed to fetch'), 'offline'],
+    ['anything else', new ApiError(500, 'boom'), 'other'],
+  ])('a failed upload removes the row and gives back the text, the images and the reason: %s', async (_name, error, why) => {
+    vi.mocked(rest.uploadChatImages).mockRejectedValue(error);
+    const files = [png('a.png'), png('b.png')];
     useSupportChat.getState().openPanel();
-    await useSupportChat.getState().send('pic', [new File(['x'], 'a.png')]);
+    await useSupportChat.getState().send('pic', files);
     const st = useSupportChat.getState();
     expect(st.messages).toHaveLength(0);
     expect(st.pending).toEqual({});
-    expect(st.lastFailedDraft).toBe('pic');
+    expect(st.lastFailedDraft).toMatchObject({ body: 'pic', files, why });
     expect(fake.messages).toHaveLength(0);
   });
 
-  it('an upload that finishes after the thread was reset sends nothing', async () => {
+  it('a plan without live chat gives the message back without a reason of its own: the plan line says it', async () => {
+    vi.mocked(rest.uploadChatImages).mockRejectedValue(new ApiError(404, '{"ok":false,"error":"Not found"}'));
+    const files = [png('a.png')];
+    useSupportChat.getState().openPanel();
+    await useSupportChat.getState().send('pic', files);
+    expect(useSupportChat.getState()).toMatchObject({ notAvailable: true, lastFailedDraft: { body: 'pic', files, why: null } });
+  });
+
+  it.each(['finishes', 'fails'])('closing the panel during an upload gives the message back once, however the upload ends: %s', async (end) => {
+    let finish!: (a: Awaited<ReturnType<typeof rest.uploadChatImages>>) => void;
+    let fail!: (e: unknown) => void;
+    vi.mocked(rest.uploadChatImages).mockReturnValue(new Promise((r, x) => { finish = r; fail = x; }));
+    const files = [png('a.png')];
+    useSupportChat.getState().openPanel();
+    const done = useSupportChat.getState().send('pic', files);
+    useSupportChat.getState().closePanel();
+    const given = { body: 'pic', files, why: 'other' };
+    expect(useSupportChat.getState()).toMatchObject({ messages: [], lastFailedDraft: given });
+    if (end === 'finishes') finish([{ id: 'att1', file_name: 'a.png', content_type: 'image/png', size_bytes: 1 }]);
+    else fail(new TypeError('Failed to fetch'));
+    await done;
+    expect(fake.messages).toHaveLength(0);
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject(given);
+  });
+
+  it('another conversation becoming the active one during an upload gives the message back', async () => {
     let finish!: (a: Awaited<ReturnType<typeof rest.uploadChatImages>>) => void;
     vi.mocked(rest.uploadChatImages).mockReturnValue(new Promise((r) => { finish = r; }));
+    const files = [png('a.png')];
     useSupportChat.getState().openPanel();
-    const done = useSupportChat.getState().send('pic', [new File(['x'], 'a.png')]);
-    useSupportChat.getState().closePanel();
+    fake.frame(ready());
+    const done = useSupportChat.getState().send('pic', files);
+    fake.frame({ v: 1, type: 'conversation', conversation: conv('c2') });
     finish([{ id: 'att1', file_name: 'a.png', content_type: 'image/png', size_bytes: 1 }]);
     await done;
     expect(fake.messages).toHaveLength(0);
+    expect(useSupportChat.getState()).toMatchObject({ messages: [], pending: {}, lastFailedDraft: { body: 'pic', files, why: 'other' } });
+  });
+
+  it('signing out during an upload leaves nothing behind for the next person', async () => {
+    let fail!: (e: unknown) => void;
+    vi.mocked(rest.uploadChatImages).mockReturnValue(new Promise((_, x) => { fail = x; }));
+    useSupportChat.getState().openPanel();
+    const done = useSupportChat.getState().send('private', [png('a.png')]);
+    useSupportChat.getState().__reset();
+    fail(new ApiError(401, 'Unauthorized'));
+    await done;
+    expect(useSupportChat.getState().lastFailedDraft).toBeNull();
+  });
+
+  it('closing the panel gives back a message that waits for the connection, not one that has left', async () => {
+    useSupportChat.getState().openPanel();
+    fake.state('online');
+    await useSupportChat.getState().send('has left', []);
+    useSupportChat.getState().closePanel();
+    expect(useSupportChat.getState().lastFailedDraft).toBeNull();
+    useSupportChat.getState().openPanel();
+    fake.state('reconnecting');
+    await useSupportChat.getState().send('still waiting', []);
+    useSupportChat.getState().closePanel();
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'still waiting', files: [], why: 'other' });
+    expect(useSupportChat.getState().messages.map((m) => m.body)).toEqual(['has left']);
+  });
+
+  it('a message sent just before the panel closed is kept when the room has it and given back when it never arrived', async () => {
+    vi.mocked(rest.uploadChatImages).mockResolvedValue([{ id: 'att1', file_name: 'a.png', content_type: 'image/png', size_bytes: 1 }]);
+    useSupportChat.getState().openPanel();
+    fake.state('online');
+    fake.frame(ready());
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('arrived', []);
+    await useSupportChat.getState().send('lost on the way', files);
+    const [arrived] = fake.messages.map((m) => m.id);
+    useSupportChat.getState().closePanel();
+    useSupportChat.getState().openPanel();
+    fake.state('online');
+    // Sent on the new connection before the room has listed anything: still on its way, not lost.
+    await useSupportChat.getState().send('new', []);
+    fake.frame(ready({ messages: [{ ...staffMsg(arrived), author_type: 'user', body: 'arrived' }] }));
+    expect(useSupportChat.getState().messages.map((m) => m.body)).toEqual(['arrived', 'new']);
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'lost on the way', files, why: 'other' });
   });
 
   it('an ack timeout returns the text via lastFailedDraft and drops only that pending message', async () => {
@@ -192,7 +271,7 @@ describe('support chat store', () => {
     fake.frame({ v: 1, type: 'ack', id: a, message: { ...staffMsg(a), author_type: 'user' } });
     vi.advanceTimersByTime(15_000);
     const st = useSupportChat.getState();
-    expect(st.lastFailedDraft).toBe('two');
+    expect(st.lastFailedDraft).toMatchObject({ body: 'two', files: [], why: 'offline', parts: [{ id: b }] });
     expect(st.pending[b]).toBeUndefined();
     expect(st.pending[a]).toBe('sent');
     expect(fake.discarded).toEqual([b]);
@@ -202,9 +281,42 @@ describe('support chat store', () => {
     useSupportChat.getState().openPanel();
     await useSupportChat.getState().send('x', []);
     fake.frame({ v: 1, type: 'error', code: 'rate_limited', message: 'slow' });
-    expect(useSupportChat.getState().lastFailedDraft).toBe('x');
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'x', files: [], why: 'other' });
     fake.frame({ v: 1, type: 'error', code: 'not_available', message: 'plan' });
     expect(useSupportChat.getState().notAvailable).toBe(true);
+  });
+
+  it('a message refused after its upload comes back with its images; an accepted one keeps none', async () => {
+    vi.mocked(rest.uploadChatImages).mockResolvedValue([{ id: 'att1', file_name: 'a.png', content_type: 'image/png', size_bytes: 1 }]);
+    useSupportChat.getState().openPanel();
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('accepted', files);
+    const id = fake.messages[0].id;
+    fake.frame({ v: 1, type: 'ack', id, message: { ...staffMsg(id), author_type: 'user' } });
+    expect(useSupportChat.getState().messages.find((m) => m.id === id)?.files).toBeUndefined();
+    await useSupportChat.getState().send('refused', files);
+    fake.frame({ v: 1, type: 'error', code: 'bad_frame', message: 'no' });
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'refused', files, why: 'other' });
+    expect(useSupportChat.getState().messages.map((m) => m.id)).toEqual([id]);
+  });
+
+  it('a message that fails while the live connection is down says so', async () => {
+    useSupportChat.getState().openPanel();
+    fake.state('polling');
+    await useSupportChat.getState().send('x', []);
+    fake.frame({ v: 1, type: 'error', code: 'bad_frame', message: 'send_failed' }, 0);
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'x', files: [], why: 'offline' });
+  });
+
+  it('two messages that fail while no box is there to take them both come back, in order', async () => {
+    useSupportChat.getState().openPanel();
+    vi.mocked(rest.uploadChatImages).mockRejectedValue(new ApiError(413, 'big'));
+    const [a, b] = [png('a.png'), png('b.png')];
+    await useSupportChat.getState().send('one', [a]);
+    await useSupportChat.getState().send('two', [b]);
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'one\ntwo', files: [a, b], why: 'too_large' });
+    expect(useSupportChat.getState().takeFailedDraft()).toMatchObject({ body: 'one\ntwo', files: [a, b], why: 'too_large' });
+    expect(useSupportChat.getState().takeFailedDraft()).toBeNull();
   });
 
   it('refreshSummary updates staffOnline, unread and notAvailable; a 404 means not available', async () => {
@@ -361,6 +473,8 @@ describe('support chat store: conversations, sounds and attention', () => {
     expect(fake.messages).toEqual([]);
     await useSupportChat.getState().send('twice', []);
     expect(fake.sent.filter((f) => f.type === 'start')).toHaveLength(1);
+    // Only one message can wait for the conversation; the next one goes back to the box.
+    expect(useSupportChat.getState().takeFailedDraft()).toMatchObject({ body: 'twice', files: [], why: 'other' });
     fake.frame({ v: 1, type: 'conversation', conversation: conv('c2', { status: 'waiting' }) });
     expect(useSupportChat.getState().queued).toBeNull();
     expect(fake.messages.map((m) => m.body)).toEqual(['new question']);
@@ -369,10 +483,52 @@ describe('support chat store: conversations, sounds and attention', () => {
   it('a refused start hands the queued message back to the composer', async () => {
     useSupportChat.getState().openPanel();
     fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
-    await useSupportChat.getState().send('new question', []);
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('new question', files);
     fake.frame({ v: 1, type: 'error', code: 'too_many_conversations', message: 'x' });
-    expect(useSupportChat.getState()).toMatchObject({ queued: null, lastFailedDraft: 'new question', lastError: 'too_many_conversations' });
+    // No reason of its own: the screen shows the daily limit.
+    expect(useSupportChat.getState()).toMatchObject({ queued: null, lastFailedDraft: { body: 'new question', files, why: null }, lastError: 'too_many_conversations' });
     expect(fake.messages).toEqual([]);
+  });
+
+  it('a new conversation that could not be opened gives back the first message that waits for it', async () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
+    fake.state('polling');
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('new question', files);
+    fake.frame({ v: 1, type: 'error', code: 'bad_frame', message: 'bad_frame' }, 0);
+    expect(useSupportChat.getState()).toMatchObject({ queued: null, lastFailedDraft: { body: 'new question', files, why: 'offline' } });
+  });
+
+  it('a message that has left when another conversation becomes active stays until the room answers', async () => {
+    vi.mocked(rest.uploadChatImages).mockResolvedValue([{ id: 'att1', file_name: 'a.png', content_type: 'image/png', size_bytes: 1 }]);
+    useSupportChat.getState().openPanel();
+    fake.state('online');
+    fake.frame(ready({ messages: [staffMsg('m1')] }));
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('kept', []);
+    await useSupportChat.getState().send('refused', files);
+    const [kept, refused] = fake.messages.map((m) => m.id);
+    fake.frame({ v: 1, type: 'conversation', conversation: conv('c2') });
+    expect(useSupportChat.getState().messages.map((m) => m.id)).toEqual([kept, refused]);
+    expect(useSupportChat.getState().pending).toEqual({ [kept]: 'sending', [refused]: 'sending' });
+    // Its image went up for the old conversation, so the room refuses it: back it goes.
+    fake.frame({ v: 1, type: 'error', code: 'bad_frame', message: 'an image of this message is not available' });
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'refused', files, why: 'other' });
+    fake.frame({ v: 1, type: 'ack', id: kept, message: { ...staffMsg(kept), author_type: 'user' } });
+    vi.advanceTimersByTime(20_000);
+    expect(useSupportChat.getState().messages.map((m) => m.id)).toEqual([kept]);
+    expect(useSupportChat.getState().lastFailedDraft?.body).toBe('refused');
+  });
+
+  it('closing the panel gives back the first message that still waits for its conversation', async () => {
+    useSupportChat.getState().openPanel();
+    fake.frame(ready({ conversation: conv('c1', { status: 'ended', ended_at: 5 }) }));
+    const files = [png('a.png')];
+    await useSupportChat.getState().send('new question', files);
+    useSupportChat.getState().closePanel();
+    expect(useSupportChat.getState()).toMatchObject({ queued: null, lastFailedDraft: { body: 'new question', files, why: 'other' } });
   });
 
   it('a ready for a different conversation replaces the thread instead of merging', () => {
@@ -450,16 +606,33 @@ describe('support chat store: conversations, sounds and attention', () => {
     await useSupportChat.getState().send('late', []);
     fake.frame({ v: 1, type: 'error', code: 'conversation_ended', message: 'ended' });
     expect(rest.fetchChatSummary).toHaveBeenCalled();
-    expect(useSupportChat.getState().lastFailedDraft).toBe('late');
-    await vi.waitFor(() => expect(useSupportChat.getState().conversation?.status).toBe('ended'));
-    useSupportChat.setState({ lastFailedDraft: null });
+    // The ended screen takes the box away, so the message waits until that screen is there.
+    expect(useSupportChat.getState().lastFailedDraft).toBeNull();
+    await vi.waitFor(() => expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'late', files: [], why: 'other' }));
+    expect(useSupportChat.getState()).toMatchObject({ conversation: { status: 'ended' }, justEnded: true });
+    useSupportChat.getState().takeFailedDraft();
     await useSupportChat.getState().send('next', []);
     fake.frame({ v: 1, type: 'error', code: 'too_many_conversations', message: 'x' });
     expect(useSupportChat.getState().lastError).toBe('too_many_conversations');
     // After an end the send opened a new conversation first; its refusal hands the text back.
-    expect(useSupportChat.getState().lastFailedDraft).toBe('next');
+    expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'next', files: [], why: null });
     useSupportChat.getState().clearError();
     expect(useSupportChat.getState().lastError).toBeNull();
+  });
+
+  it('every message on its way to a conversation that has ended comes back at once, in order', async () => {
+    vi.mocked(rest.fetchChatSummary).mockResolvedValue({ available: true, chat: null, conversation: conv('c1', { status: 'ended' }), persona_online: false, staff_online: true, unread: 0 });
+    useSupportChat.getState().openPanel();
+    fake.state('online');
+    fake.frame(ready());
+    await useSupportChat.getState().send('first', []);
+    await useSupportChat.getState().send('second', []);
+    fake.frame({ v: 1, type: 'error', code: 'conversation_ended', message: 'ended' });
+    fake.frame({ v: 1, type: 'error', code: 'conversation_ended', message: 'ended' });
+    await vi.waitFor(() => expect(useSupportChat.getState().lastFailedDraft).toMatchObject({ body: 'first\nsecond', files: [], why: 'other' }));
+    expect(useSupportChat.getState().messages).toEqual([]);
+    vi.advanceTimersByTime(20_000);
+    expect(useSupportChat.getState().lastFailedDraft?.body).toBe('first\nsecond');
   });
 
   it('refreshSummary carries conversation and persona_online', async () => {

@@ -106,7 +106,8 @@ function statusCell(site: WpSite, backups: SiteBackups, now: number): { text: st
   if (site.status === 'clone_suspected') return { text: t('integrations-wordpress.label.copyDetectedCheckTheSite'), tone: 'amber' };
   if (backups === null) return { text: t('common.label.unknown'), tone: 'grey' };
   if (backups.length === 0) return { text: t('integrations-wordpress.label.noBackupYet'), tone: 'grey' };
-  if (backups[0].state === 'failed') return { text: t('integrations-wordpress.error.lastBackupFailed'), tone: 'amber' };
+  // The newest that has ended: one that is being uploaded does not make up for it yet.
+  if (backups.find((b) => b.state !== 'running')?.state === 'failed') return { text: t('integrations-wordpress.error.lastBackupFailed'), tone: 'amber' };
   const lock = Math.max(0, ...backups.map((b) => b.locked_until ?? 0));
   if (lock > now) return { text: t('integrations-wordpress.label.protectedUntilLock', { lock: formatExactDateTime(lock) }), tone: 'green' };
   return { text: t('common.label.connected'), tone: 'green' };
@@ -215,7 +216,9 @@ function SitesCard({ onLoaded }: { onLoaded: (hasSites: boolean) => void }) {
         const results = await Promise.all(list.map(async (s): Promise<[string, SiteBackups]> => {
           try {
             const r = await api<{ backups: WpBackup[] }>(`/api/wp/sites/${encodeURIComponent(s.id)}/backups`);
-            return [s.id, r.backups];
+            // An expired one has a file in the trash or gone for good: it cannot be restored, so
+            // neither its date nor its lock says anything about the site.
+            return [s.id, r.backups.filter((b) => b.state !== 'expired')];
           } catch {
             return [s.id, null];
           }

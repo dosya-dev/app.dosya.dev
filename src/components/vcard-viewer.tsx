@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { foldForMatch } from '@/lib/fold';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Phone, Mail, MapPin, Globe, Cake, StickyNote, Building2, Pencil, Plus, Trash2, Save, X, Search,
 } from 'lucide-react';
 import { CopyCheck } from '@/components/ui/copy-check';
-import { api, API_BASE, apiErrorMessage } from '@/api/client';
+import { api, API_BASE, apiErrorCode, apiErrorMessage } from '@/api/client';
 import { toast } from '@/lib/toast';
+import { fileRawUrl } from '@/lib/file-url';
 import { colorFor, initials } from '@/lib/helpers';
+import { decodeTextBytes } from '@/lib/text-detect';
 import { parseVCards, serializeVCards, applyEdits, type ParsedVCard, type VPhone, type VEmail } from '@/lib/vcard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,46 +16,84 @@ import { t, useT } from '@/lib/i18n';
 
 interface Props {
   file: { id: string; name: string; mime_type: string };
-  rawUrl: string;
   workspaceId: string;
+  /** The older version on show; absent while it is the current one. */
+  version?: number;
+  /** The number of the current version, as far as the viewer knows it. */
+  currentVersion?: number | null;
+  /** Asks the viewer to look at the file and its versions again. */
   onSaved: () => void;
 }
 
 const PHONE_TYPES = ['mobile', 'home', 'work', 'main', 'fax', 'other'];
 const EMAIL_TYPES = ['home', 'work', 'other'];
 
-export function VCardView({ file, rawUrl, workspaceId, onSaved }: Props) {
+// We write UTF-8. A file in another encoding is shown as well as we can read it,
+// but saving it would damage every name in it, so it cannot be edited.
+function readContacts(buf: ArrayBuffer): { cards: ParsedVCard[]; editable: boolean } {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf);
+  } catch {
+    return { cards: parseVCards(decodeTextBytes(buf)), editable: false };
+  }
+  return { cards: parseVCards(text), editable: true };
+}
+
+export function VCardView({ file, workspaceId, version, currentVersion = null, onSaved }: Props) {
   const tr = useT();
   const [cards, setCards] = useState<ParsedVCard[] | null>(null);
+  const [editable, setEditable] = useState(false);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [selected, setSelected] = useState(0);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(false);
+  // The version `cards` was read from or last saved as, 0 when not known. A save
+  // names it, and is refused when somebody else has made a newer one since.
+  const held = useRef<{ fileId: string; version: number } | null>(null);
+  // A save was refused that way: closing the editor brings in the newer version.
+  const outdated = useRef(false);
+  const [readAgain, setReadAgain] = useState(0);
+  // The editor that is open, 0 for none. Each one that opens gets its own number,
+  // so the end of a save closes the editor it came from and no later one.
+  const openEditor = useRef(0);
+  const editors = useRef(0);
 
   useEffect(() => {
+    // Our own save is on show already.
+    if (version === undefined && held.current?.fileId === file.id && (currentVersion ?? 0) <= held.current.version) return;
+    // A newer version than the one being edited: what was typed stays, and
+    // closing the editor brings the newer one in.
+    if (version === undefined && held.current?.fileId === file.id && openEditor.current) { outdated.current = true; return; }
+    held.current = null;
+    outdated.current = false;
+    openEditor.current = 0;
     setState('loading'); setEditing(false); setSelected(0);
     let cancelled = false;
-    fetch(rawUrl, { credentials: 'include' })
-      .then((r) => (r.ok ? r.text() : Promise.reject()))
-      .then((text) => {
+    // no-cache: /raw may be cached, and an edit must start from the current contents.
+    fetch(fileRawUrl({ fileId: file.id, version }), { credentials: 'include', cache: 'no-cache' })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((buf) => {
         if (cancelled) return;
-        const parsed = parseVCards(text);
-        setCards(parsed);
-        setState(parsed.length ? 'ok' : 'error');
+        const read = readContacts(buf);
+        if (version === undefined) held.current = { fileId: file.id, version: currentVersion ?? 0 };
+        setCards(read.cards);
+        setEditable(read.editable);
+        setState(read.cards.length ? 'ok' : 'error');
       })
       .catch(() => { if (!cancelled) setState('error'); });
     return () => { cancelled = true; };
-  }, [rawUrl]);
+  }, [file.id, version, currentVersion, readAgain]);
 
   const filtered = useMemo(() => {
     if (!cards) return [];
-    const q = query.trim().toLowerCase();
+    const q = foldForMatch(query.trim());
     if (!q) return cards.map((c, i) => ({ c, i }));
     return cards.map((c, i) => ({ c, i })).filter(({ c }) =>
-      c.fullName.toLowerCase().includes(q) ||
-      c.emails.some((e) => e.value.toLowerCase().includes(q)) ||
-      c.phones.some((p) => p.value.toLowerCase().includes(q)) ||
-      (c.org ?? '').toLowerCase().includes(q));
+      foldForMatch(c.fullName).includes(q) ||
+      c.emails.some((e) => foldForMatch(e.value).includes(q)) ||
+      c.phones.some((p) => foldForMatch(p.value).includes(q)) ||
+      foldForMatch(c.org ?? '').includes(q));
   }, [cards, query]);
 
   if (state === 'loading') {
@@ -71,34 +112,60 @@ export function VCardView({ file, rawUrl, workspaceId, onSaved }: Props) {
   const card = cards[selected];
   const multi = cards.length > 1;
 
-  const handleSaved = (edited: ParsedVCard) => {
-    setCards((prev) => (prev ? prev.map((c, i) => (i === selected ? edited : c)) : prev));
+  const edit = () => {
+    openEditor.current = ++editors.current;
+    setEditing(true);
+  };
+
+  const closeEditor = () => {
+    openEditor.current = 0;
     setEditing(false);
+    if (!outdated.current) return;
+    setReadAgain((n) => n + 1);
+    onSaved();
+  };
+
+  // What was typed stays in the editor, to be copied or typed again.
+  const refuseOutdated = () => {
+    outdated.current = true;
+    toast.error(t('common.error.saveFailed'), t('editor.description.thisFileChangedSinceYouOpenedIt'));
   };
 
   const save = async (edits: { fullName: string; phones: VPhone[]; emails: VEmail[] }) => {
+    const editor = openEditor.current;
     const edited = applyEdits(card, edits);
     const nextCards = cards.map((c, i) => (i === selected ? edited : c));
     const text = serializeVCards(nextCards);
     const blob = new Blob([text], { type: 'text/vcard' });
-    const init = await api<{ ok: boolean; session_id?: string; error?: string }>('/api/upload/init', {
-      method: 'POST',
-      body: JSON.stringify({
-        workspace_id: workspaceId,
-        file_id: file.id,
-        file_name: file.name,
-        file_size: blob.size,
-        mime_type: 'text/vcard',
-      }),
-    });
+    let init: { ok: boolean; session_id?: string; error?: string };
+    try {
+      init = await api('/api/upload/init', {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          file_id: file.id,
+          file_name: file.name,
+          file_size: blob.size,
+          mime_type: 'text/vcard',
+          expected_version: held.current?.version || undefined,
+        }),
+      });
+    } catch (err) {
+      if (apiErrorCode(err) !== 'version_conflict') throw err;
+      refuseOutdated();
+      return;
+    }
     if (!init.ok || !init.session_id) { toast.error(t('common.error.saveFailed'), init.error ?? t('common.error.couldNotStartUpload')); return; }
     const put = await fetch(`${API_BASE}/api/upload/${init.session_id}`, {
       method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'text/vcard' }, body: blob,
     });
-    const putData = await put.json() as { ok: boolean; error?: string };
+    const putData = await put.json() as { ok: boolean; error?: string; file?: { version?: number } };
+    if (putData.error === 'version_conflict') { refuseOutdated(); return; }
     if (!put.ok || !putData.ok) { toast.error(t('common.error.saveFailed'), putData.error ?? t('common.error.failedToSave')); return; }
     toast.success(t('common.feedback.saved'), t('common.feedback.contactSavedAsNewVersion'));
-    handleSaved(edited);
+    held.current = { fileId: file.id, version: putData.file?.version ?? 0 };
+    setCards(nextCards);
+    if (openEditor.current === editor) closeEditor();
     onSaved();
   };
 
@@ -116,7 +183,7 @@ export function VCardView({ file, rawUrl, workspaceId, onSaved }: Props) {
             {filtered.map(({ c, i }) => (
               <button
                 key={i}
-                onClick={() => { setSelected(i); setEditing(false); }}
+                onClick={() => { setSelected(i); closeEditor(); }}
                 className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start transition-colors ${i === selected ? 'bg-muted' : 'hover:bg-muted/50'}`}
               >
                 <Avatar card={c} px={28} />
@@ -131,8 +198,8 @@ export function VCardView({ file, rawUrl, workspaceId, onSaved }: Props) {
       <div className="flex-1 min-w-0 overflow-y-auto">
         <div className="max-w-md mx-auto">
           {editing
-            ? <ContactEditor key={selected} card={card} onCancel={() => setEditing(false)} onSave={save} />
-            : <ContactCard card={card} onEdit={() => setEditing(true)} />}
+            ? <ContactEditor key={selected} card={card} onCancel={closeEditor} onSave={save} />
+            : <ContactCard card={card} onEdit={editable && version === undefined ? edit : undefined} />}
         </div>
       </div>
     </div>
@@ -154,14 +221,17 @@ function Avatar({ card, px }: { card: ParsedVCard; px: number }) {
 }
 
 // ── Read-only card ─────────────────────────────────────────
-function ContactCard({ card, onEdit }: { card: ParsedVCard; onEdit: () => void }) {
+// No `onEdit`: an older version, or a file we could not write back unharmed.
+function ContactCard({ card, onEdit }: { card: ParsedVCard; onEdit?: () => void }) {
   const tr = useT();
   return (
     <div className="border rounded-2xl bg-background overflow-hidden">
       <div className="flex flex-col items-center text-center gap-2 p-6 pb-5 bg-muted/30 relative">
-        <button onClick={onEdit} className="absolute top-3 inset-e-3 h-8 px-2.5 rounded-md border bg-background flex items-center gap-1.5 text-xs font-medium hover:bg-muted">
-          <Pencil className="size-3 text-muted-foreground" /> {tr('common.edit')}
-        </button>
+        {onEdit && (
+          <button onClick={onEdit} className="absolute top-3 inset-e-3 h-8 px-2.5 rounded-md border bg-background flex items-center gap-1.5 text-xs font-medium hover:bg-muted">
+            <Pencil className="size-3 text-muted-foreground" /> {tr('common.edit')}
+          </button>
+        )}
         <Avatar card={card} px={80} />
         <div>
           <h2 className="text-lg font-semibold">{card.fullName || tr('common.heading.noName')}</h2>
@@ -240,11 +310,7 @@ function ContactEditor({ card, onCancel, onSave }: {
   const submit = async () => {
     setSaving(true);
     try {
-      await onSave({
-        fullName: fullName.trim(),
-        phones: phones.filter((p) => p.value.trim()),
-        emails: emails.filter((e) => e.value.trim()),
-      });
+      await onSave({ fullName, phones, emails });
     } catch (err) {
       toast.error(tr('common.error.saveFailed'), apiErrorMessage(err));
     } finally {

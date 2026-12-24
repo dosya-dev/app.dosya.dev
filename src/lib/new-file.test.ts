@@ -7,19 +7,20 @@ vi.mock('@/api/client', async (importOriginal) => {
 });
 
 const { createBlankFile, folderHasName } = await import('./new-file');
+const { ApiError } = await import('@/api/client');
 
-const fetchMock = vi.fn();
-afterEach(() => { apiMock.mockReset(); fetchMock.mockReset(); vi.unstubAllGlobals(); });
+afterEach(() => { apiMock.mockReset(); });
 
-function serve(listing: { files?: { name: string }[]; folders?: { name: string }[] }) {
+function serve(listing: { files?: { name: string }[]; folders?: { name: string }[] }, upload = () => Promise.resolve<unknown>({ ok: true, file: { id: 'file_new', name: 'Plan.md' } })) {
   apiMock.mockImplementation((path: string) => {
     if (path.startsWith('/api/files?')) return Promise.resolve({ ok: true, ...listing });
-    if (path === '/api/upload/init') return Promise.resolve({ ok: true, session_id: 'upl_1' });
+    if (path.startsWith('/api/upload/file?')) return upload();
     return Promise.reject(new Error(`unexpected ${path}`));
   });
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true, file: { id: 'file_new', name: 'Plan.md' } }), { status: 201 }));
 }
+const uploads = () => apiMock.mock.calls
+  .filter(([p]) => p.startsWith('/api/upload/'))
+  .map(([p, init]) => ({ query: Object.fromEntries(new URL(p, 'https://x').searchParams), init: init as RequestInit }));
 
 describe('folderHasName', () => {
   it('asks the folder with the listing params and matches exactly, ignoring case', async () => {
@@ -50,39 +51,58 @@ describe('createBlankFile', () => {
     serve({ files: [{ name: 'Plan.md' }] });
     const res = await createBlankFile({ workspaceId: 'ws_1', folderId: 'fld_1', name: 'Plan.md', kind: 'md' });
     expect(res).toEqual({ ok: false, conflict: true });
-    expect(apiMock.mock.calls.some(([p]) => p === '/api/upload/init')).toBe(false);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(uploads()).toEqual([]);
   });
 
-  it('inits without file_id in the folder, PUTs the blank bytes, and returns the new id', async () => {
+  it('PUTs the blank bytes into the folder in one request, without file_id, and returns the new id', async () => {
     serve({});
-    const res = await createBlankFile({ workspaceId: 'ws_1', folderId: 'fld_1', name: 'Plan.md', kind: 'md' });
+    const res = await createBlankFile({ workspaceId: 'ws_1', folderId: 'fld_1', name: 'Plan & more.md', kind: 'md' });
     expect(res).toEqual({ ok: true, fileId: 'file_new', name: 'Plan.md' });
-    const init = apiMock.mock.calls.find(([p]) => p === '/api/upload/init')!;
-    const body = JSON.parse(init[1].body);
-    expect(body).toEqual({ workspace_id: 'ws_1', folder_id: 'fld_1', file_name: 'Plan.md', file_size: 0, mime_type: 'text/markdown' });
-    expect(body).not.toHaveProperty('file_id');
-    const [url, put] = fetchMock.mock.calls[0];
-    expect(String(url)).toMatch(/\/api\/upload\/upl_1$/);
-    expect(put.method).toBe('PUT');
-    expect((put.body as Blob).size).toBe(0);
+    // Version 0: only as a new file, so nothing of that name can be replaced.
+    expect(uploads()).toEqual([{
+      query: { workspace_id: 'ws_1', folder_id: 'fld_1', file_name: 'Plan & more.md', expected_version: '0' },
+      init: { method: 'PUT', headers: { 'Content-Type': 'text/markdown' }, body: expect.any(Blob) },
+    }]);
+    expect((uploads()[0].init.body as Blob).size).toBe(0);
   });
 
-  it('a Word document uploads the 1735-byte blank docx', async () => {
+  it('a Word document uploads the 1735-byte blank docx, at the root without a folder_id', async () => {
     serve({});
     await createBlankFile({ workspaceId: 'ws_1', folderId: null, name: 'Letter.docx', kind: 'docx' });
-    const body = JSON.parse(apiMock.mock.calls.find(([p]) => p === '/api/upload/init')![1].body);
-    expect(body.file_size).toBe(1735);
-    expect(body.folder_id).toBeNull();
-    expect(body.mime_type).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    expect((fetchMock.mock.calls[0][1].body as Blob).size).toBe(1735);
+    const [{ query, init }] = uploads();
+    expect(query).toEqual({ workspace_id: 'ws_1', file_name: 'Letter.docx', expected_version: '0' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    expect((init.body as Blob).size).toBe(1735);
   });
 
-  it("a refused PUT comes back with the server's message", async () => {
-    serve({});
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Storage limit reached' }), { status: 413 }));
+  // The folder has the file, but the listing did not say so: it was made a
+  // moment ago, or this person may not see it. Asked for a new file, the server
+  // refuses; not asked, it stores the empty file as the next version of that one.
+  it.each([
+    ['made a moment ago', { ok: false, error: 'version_conflict', current_version: 3 }],
+    ['this person may not see', { ok: false, error: 'A file with this name already exists in this folder', code: 'name_conflict' }],
+  ])('a file the listing missed, %s, is reported as taken', async (_which, answer) => {
+    serve({}, () => Promise.reject(new ApiError(409, JSON.stringify(answer))));
+    const res = await createBlankFile({ workspaceId: 'ws_1', folderId: 'fld_1', name: 'Plan.md', kind: 'md' });
+    expect(res).toEqual({ ok: false, conflict: true });
+    expect(uploads().map((u) => u.query.expected_version)).toEqual(['0']);
+  });
+
+  it('any other 409 is not taken for a name', async () => {
+    const refusal = new ApiError(409, JSON.stringify({ ok: false, error: 'Too many uploads at once' }));
+    serve({}, () => Promise.reject(refusal));
+    await expect(createBlankFile({ workspaceId: 'ws_1', folderId: null, name: 'a.txt', kind: 'txt' })).rejects.toBe(refusal);
+  });
+
+  it('a refusal reaches the caller as the API error it is', async () => {
+    const refused = new ApiError(413, JSON.stringify({ ok: false, error: 'Storage limit reached' }));
+    serve({}, () => Promise.reject(refused));
+    await expect(createBlankFile({ workspaceId: 'ws_1', folderId: null, name: 'a.txt', kind: 'txt' })).rejects.toBe(refused);
+  });
+
+  it('an answer without a file is an error, not a new file', async () => {
+    serve({}, () => Promise.resolve({ ok: true }));
     const res = await createBlankFile({ workspaceId: 'ws_1', folderId: null, name: 'a.txt', kind: 'txt' });
     expect(res.ok).toBe(false);
-    expect(res.ok === false && !res.conflict && res.error).toContain('Storage limit reached');
   });
 });

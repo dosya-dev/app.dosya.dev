@@ -121,6 +121,10 @@ export function useCloudBrowser(accountId: string | null) {
 
   useEffect(() => { loadRef.current = load; }, [load]);
 
+  // Another account or folder starts empty: its load can take a while or fail,
+  // and until then the rows of the last one would stand under the new heading.
+  useEffect(() => { setEntries([]); setCursor(null); }, [accountId, folderId]);
+
   useEffect(() => { void load(false); }, [load, reloadNonce]);
 
   // Cancel any pending 429 retry on unmount so it can't fire (and call

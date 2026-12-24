@@ -806,7 +806,7 @@ describe('English text assembled from catalog fragments is unchanged', () => {
     await showEn(CHOOSER({ trialEligible: true, initial: { interval: 'year', planId: 'starter', addonQty: { 'storage-1tb': 1 } } }));
     await flush();
     expect(paras()).toContain('Add storage on top');
-    expect(paras()).toContain("1 TB add-on isn't sold on annual billing and won't be included.");
+    expect(paras()).toContain("Not available with annual billing at the moment, and won't be included: 1 TB add-on.");
     const trialEnds = longEn(Math.floor((Date.now() + 7 * DAY * 1000) / 1000));
     expect(paras()).toContain(`Free for 7 days, then $39.99 a year. Cancel any time before ${trialEnds} and you won't be charged.`);
     validateCoupon.mockResolvedValue(CODE({ code: 'YEARONLY', intervals: ['year'] }));

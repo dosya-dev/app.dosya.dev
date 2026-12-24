@@ -24,6 +24,13 @@ describe('scoreItem', () => {
     expect(scoreItem('drag', item({ kind: 'help', title: 'Upload', summary: 'drag and drop' }))).toBe(10);
     expect(scoreItem('zzz', billing)).toBe(0);
   });
+  it('finds a later word, or a part of the title, in every script', () => {
+    expect(scoreItem('безопасности', item({ title: 'Настройки безопасности' }))).toBe(60);
+    expect(scoreItem('الأمان', item({ title: 'إعدادات الأمان' }))).toBeGreaterThan(0);
+    expect(scoreItem('设置', item({ title: '安全设置' }))).toBe(30);
+    expect(scoreItem('設定', item({ title: 'セキュリティ設定' }))).toBeGreaterThan(0);
+    expect(scoreItem('ссылки links', item({ title: 'Shared links' }))).toBe(0);
+  });
   it('requires every word of a multi-word query and averages them', () => {
     const pw = item({ title: 'Password & 2FA', keywords: ['two-factor', 'authenticator'] });
     expect(scoreItem('two factor', pw)).toBe(50);

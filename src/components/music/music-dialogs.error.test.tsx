@@ -88,6 +88,8 @@ describe('ShareDialog', () => {
     await mount(<ShareDialog list={list} open onOpenChange={() => {}} />);
     expect(errorState()).toBeTruthy();
     expect(document.body.querySelector<HTMLButtonElement>('[data-testid="share-done"]')!.disabled).toBe(true);
+    // Nobody can be switched on or saved over a list that is not known.
+    expect(document.body.querySelector<HTMLButtonElement>('[data-testid="share-everyone-switch"]')!.disabled).toBe(true);
     failing = {};
     await retry();
     expect(errorState()).toBeNull();

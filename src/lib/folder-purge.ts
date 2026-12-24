@@ -1,5 +1,6 @@
 import { t } from '@/lib/i18n';
 import { formatNumber } from '@/lib/format-locale';
+import { isRequestLimit } from '@/lib/request-limit';
 /**
  * Permanently deleting a trashed folder, one bounded pass at a time.
  *
@@ -94,6 +95,8 @@ export async function purgeTrashedFolder(
     try {
       body = await purgeOnce();
     } catch (err) {
+      // Stopped while this pass waited at the request limit: it never ran.
+      if (opts.shouldStop?.() && isRequestLimit(err)) continue;
       if (typeof err === 'object' && err !== null) {
         progressByError.set(err, { filesAffected, remaining, calls });
       }

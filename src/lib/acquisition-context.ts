@@ -8,6 +8,7 @@ export const LANDINGS = [
   "music_delivery",
   "comparison",
   "developer",
+  "obsidian",
   "other",
   "unknown",
 ] as const;
@@ -15,12 +16,13 @@ export const SOURCES = [
   "search_referrer",
   "social_referrer",
   "ai_referrer",
+  "obsidian_listing",
   "other_external",
   "internal",
   "direct_or_unknown",
 ] as const;
 export interface AcquisitionContext {
-  v: 1 | 2;
+  v: 1 | 2 | 3;
   landing_group: (typeof LANDINGS)[number];
   source_group: (typeof SOURCES)[number];
   captured_at: number;
@@ -37,8 +39,11 @@ export function parseContext(
   if (
     Object.keys(c).sort().join(",") !==
       "captured_at,landing_group,source_group,v" ||
-    (c.v !== 1 && c.v !== 2) ||
+    (c.v !== 1 && c.v !== 2 && c.v !== 3) ||
     (c.v === 1 && c.source_group === "ai_referrer") ||
+    (c.v !== 3 &&
+      (c.source_group === "obsidian_listing" ||
+        c.landing_group === "obsidian")) ||
     !LANDINGS.includes(c.landing_group as never) ||
     !SOURCES.includes(c.source_group as never) ||
     !Number.isSafeInteger(c.captured_at)
@@ -68,6 +73,7 @@ function landing(path: string): AcquisitionContext["landing_group"] {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/") return "home";
   if (p === "/pricing") return "pricing";
+  if (p === "/integrations/obsidian") return "obsidian";
   if (
     p === "/solutions/creators" ||
     p === "/resources/share-links" ||
@@ -131,6 +137,20 @@ const AI_UTM_SOURCES = [
   "copilot.microsoft.com",
   "gemini.google.com",
 ];
+function isObsidianReferrer(referrer: string): boolean {
+  try {
+    const ref = new URL(referrer);
+    if (ref.protocol !== "https:" || ref.username || ref.password) return false;
+    if (ref.origin === "https://obsidian.md") return true;
+    return (
+      ref.origin === "https://github.com" &&
+      (ref.pathname === "/dosya-dev/obsidian-dosya" ||
+        ref.pathname.startsWith("/dosya-dev/obsidian-dosya/"))
+    );
+  } catch {
+    return false;
+  }
+}
 function source(
   url: URL,
   referrer: string,
@@ -153,6 +173,11 @@ function source(
   // other_external, so AI sign-ups counted as zero. Only the exact value an
   // assistant writes counts; utm_medium, ref= and look-alike hosts do not.
   const tag = (url.searchParams.get("utm_source") ?? "").toLowerCase();
+  // Obsidian plugin directory, the plugin's GitHub repo, and links inside the
+  // plugin (utm_source=obsidian-plugin). Exact origin / exact tag only, and
+  // before the generic utm_ rule below, which would call it other_external.
+  if (tag === "obsidian-plugin" || isObsidianReferrer(referrer))
+    return "obsidian_listing";
   if (AI_UTM_SOURCES.includes(tag)) return "ai_referrer";
   if (
     [...url.searchParams.keys()].some(
@@ -214,7 +239,7 @@ export function capturePublicContext(
     if (previous) return previous;
     const url = new URL(href);
     const c: AcquisitionContext = {
-      v: 2,
+      v: 3,
       landing_group: landing(url.pathname),
       source_group: source(url, referrer),
       captured_at: now(),

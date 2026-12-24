@@ -4,7 +4,6 @@ import {
   Bookmark as BookmarkIcon, ChevronLeft, ChevronRight, List, Loader2,
   Minus, Palette, Plus, Search, Trash2, X,
 } from 'lucide-react';
-import { API_BASE } from '@/api/client';
 import { t, useT } from '@/lib/i18n';
 import {
   addBookmark, hasBookmarkAt, loadReadingState, removeBookmark, updateReadingState,
@@ -43,9 +42,12 @@ type Panel = "none" | "toc" | "bookmarks" | "search" | "themes";
  */
 export function BookViewer({
   file,
+  rawUrl,
   onClose,
 }: {
   file: { id: string; name: string };
+  /** The address of the version on show. */
+  rawUrl: string;
   onClose?: () => void;
 }) {
   const tr = useT();
@@ -122,7 +124,7 @@ export function BookViewer({
       const win = page();
       if (!win || cancelled) return;
       try {
-        const res = await fetch(`${API_BASE}/api/files/${file.id}/raw`, { credentials: "include" });
+        const res = await fetch(rawUrl, { credentials: "include" });
         if (!res.ok) throw new Error(t("common.error.couldNotDownloadTheBookStatus", { status: res.status }));
         const buf = new Uint8Array(await res.arrayBuffer());
         if (cancelled) return;
@@ -154,7 +156,7 @@ export function BookViewer({
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name, page]);
+  }, [file.id, file.name, rawUrl, page]);
 
   /**
    * Debounced, because `relocated` fires on every page turn and a book being

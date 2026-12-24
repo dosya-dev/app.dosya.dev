@@ -74,9 +74,12 @@ export interface LiveDeleteTarget {
  * permanent target could only be a leftover from the row that opened the
  * dialog - and acting on it would purge a second file for good without ever
  * having named it. The irreversible path takes exactly what was selected.
+ *
+ * `trash_only=1` for the same reason: a plain DELETE erases a twin that is
+ * already in the trash.
  */
 export function twinDeleteEndpoint(target: LiveDeleteTarget): string | null {
   if (target.type !== 'file' || !target.twin || target.withTwin === false) return null;
   if (target.permanent) return null;
-  return `/api/files/${target.twin.id}`;
+  return `/api/files/${target.twin.id}?trash_only=1`;
 }

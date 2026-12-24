@@ -25,7 +25,7 @@ export interface PhotoMeta {
 const EDITED = /-(edited|bearbeitet|modifié|editado|modificato|bewerkt|redigerad|redigeret|redigert|muokattu|edytowane|upravené|upraveno|szerkesztett|editat|düzenlendi|編集済み|편집됨|已修改|已編輯)$/i;
 
 const ext = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i) : ''; };
-const stem = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(0, i) : name; };
+export const stem = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(0, i) : name; };
 
 /** IMG_1(2).jpg -> { name: 'IMG_1.jpg', dup: '(2)' }; edits stripped too. */
 export function originalOf(mediaName: string): { name: string; dup: string } {

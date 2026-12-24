@@ -337,7 +337,7 @@ describe('Album Photos right-click menu', () => {
     expect(dialog.textContent).toContain('a.jpg');
     const confirm = [...dialog.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Delete');
     await click(confirm!);
-    expect(callsTo('/api/files/a', 'DELETE')).toHaveLength(1);
+    expect(callsTo('/api/files/a?trash_only=1', 'DELETE')).toHaveLength(1);
     expect(q('[data-testid="photo-a"]')).toBeNull();
     expect(q('[data-testid="photo-b"]')).not.toBeNull();
   });

@@ -9,17 +9,21 @@ import { notifyMaintenance } from '@/lib/maintenance-signal';
 import { notifyUnauthorized } from '@/lib/session-expiry';
 import { recordApiActivity } from '@/lib/analytics';
 import { isBackgroundRequest, noteActivity } from '@/lib/idle-activity';
+import { retryAfterOf } from '@/lib/request-limit';
 import { t } from '@/lib/i18n';
 
 export class ApiError extends Error {
   status: number;
   body: string;
+  /** The Retry-After header, in seconds. Null when the answer named no such time. */
+  retryAfter: number | null;
 
-  constructor(status: number, body: string) {
+  constructor(status: number, body: string, retryAfter: number | null = null) {
     super(t('common.label.apiStatusBody', { status, body }));
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -150,7 +154,7 @@ export async function api<T>(
     // page on an error state no retry can fix; session-expiry.ts confirms it
     // and sends the tab to /login.
     if (res.status === 401) notifyUnauthorized(path);
-    throw new ApiError(res.status, text || res.statusText);
+    throw new ApiError(res.status, text || res.statusText, retryAfterOf(res));
   }
 
   // A succeeded write is an activity worth counting (lib/analytics-events.ts

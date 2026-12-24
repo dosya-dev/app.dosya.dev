@@ -11,6 +11,8 @@ export interface UploadItem {
   session_id: string | null;
   fileName: string;
   fileSize: number;
+  /** `File.lastModified`: tells an edited file from the one first picked. Absent on rows saved before it existed. */
+  fileModified?: number;
   mimeType: string;
   workspace_id: string;
   folder_id: string | null;
@@ -29,13 +31,19 @@ export interface UploadItem {
    */
   relativePath?: string;
   /**
-   * Upload init said the workspace makes a share link for each uploaded file
+   * Names a one-request upload (a UUID) on every try, so that repeating one
+   * whose answer got lost cannot store the file twice. Here as long as a try
+   * may have got through unheard; see uploadInOne in upload-runner.ts.
+   */
+  idempotency_key?: string;
+  /**
+   * The server said the workspace makes a share link for each uploaded file
    * (workspace_settings.auto_share_link) and this uploader may make one. The
    * runner asks the share door for the link once the file lands; see
    * lib/auto-share.ts. Absent on rows saved before it existed.
    */
   auto_share?: boolean;
-  /** The expiry, in days, init said the automatic link should get. */
+  /** The expiry, in days, the server said the automatic link should get. */
   auto_share_days?: number;
   status: UploadStatus;
   progress: number;        // 0..100

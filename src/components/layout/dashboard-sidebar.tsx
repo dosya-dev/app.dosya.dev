@@ -148,17 +148,31 @@ export function DashboardSidebar() {
   // image.
   const [iconVersion, setIconVersion] = useState(0);
 
-  // Refetch the list into the session store. Only a mount with nothing
-  // loaded yet (the boot's list failed, or this is rendered without the boot
-  // gate) fetches on its own; otherwise the boot's answer is used as-is.
-  const loadWorkspaces = useCallback(async () => {
+  // Refetch the list into the session store.
+  const loadWorkspaces = useCallback(async (background = false) => {
     try {
-      await fetchWorkspaces();
+      await fetchWorkspaces(background);
     } catch { /* keep whatever the store holds */ }
   }, [fetchWorkspaces]);
 
+  // Only with nothing loaded yet (the boot's list failed, or this is rendered
+  // without the boot gate) does this fetch on its own; otherwise the boot's
+  // answer is used as-is. What kept the list away from the boot is often still
+  // there a moment later (the request limit, a server error, no network), so
+  // it asks until it has one: at once, then less and less often.
   useEffect(() => {
-    if (!workspacesLoaded) void loadWorkspaces();
+    if (workspacesLoaded) return;
+    let stopped = false;
+    let timer: number | undefined;
+    let pause = 5_000;
+    const ask = async (background: boolean) => {
+      await loadWorkspaces(background);
+      if (stopped) return;
+      timer = window.setTimeout(() => void ask(true), pause);
+      pause = Math.min(pause * 2, 60_000);
+    };
+    void ask(false);
+    return () => { stopped = true; clearTimeout(timer); };
   }, [workspacesLoaded, loadWorkspaces]);
 
   // Heal a missing selection to the first workspace, as the boot gate does.

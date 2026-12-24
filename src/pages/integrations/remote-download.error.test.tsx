@@ -54,6 +54,26 @@ describe('remote download: a failed jobs load', () => {
   });
 });
 
+describe('remote download: a job somebody else started', () => {
+  it('is listed, and has no button that only its starter can use', async () => {
+    const job = (id: string, mine: boolean, status = 'error') => ({
+      id, url: 'https://files.test/a.zip', filename: `${id}.zip`, status, bytes_total: 1, bytes_done: 0,
+      folder_id: null, error_code: status === 'error' ? 'network' : null, file_id: null, created_at: 1, mine,
+    });
+    apiMock.mockImplementation(async (path: string) => path.startsWith('/api/remote-downloads?')
+      ? { ok: true, jobs: [job('own', true), job('theirs', false), job('running', false, 'downloading')] } : { ok: true });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root!.render(<MemoryRouter><RemoteDownloadPage /></MemoryRouter>); });
+    await flush();
+    const buttons = (id: string) => [...container!.querySelectorAll('tr')].find((r) => r.textContent?.includes(`${id}.zip`))!.querySelectorAll('button').length;
+    expect([buttons('own'), buttons('theirs'), buttons('running')]).toEqual([2, 0, 0]);
+    // One of their own failed: nothing for "Retry all" to do.
+    expect(container.textContent).not.toContain('Retry all');
+  });
+});
+
 describe('remote download: the daily allowance strip', () => {
   async function mount(limit: unknown) {
     apiMock.mockImplementation(async (path: string) => {

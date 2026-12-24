@@ -1,5 +1,6 @@
-import { api } from '@/api/client';
+import { api, apiErrorBody } from '@/api/client';
 import { currentLocale } from '@/lib/i18n';
+import { isNameConflict } from '@/lib/name-conflict';
 
 // Hand-off from the web app to the Microsoft 365 host page at office.dosya.dev.
 //
@@ -178,6 +179,24 @@ export interface NewInOfficeInput {
   nameTaken: (name: string) => Promise<boolean>;
 }
 
+/** Creates the empty file. Null when the name is in use after all, by a file the listing did not show. */
+async function createEmpty(input: NewInOfficeInput, name: string): Promise<string | null> {
+  const q = new URLSearchParams({ workspace_id: input.workspaceId, file_name: name, expected_version: '0' });
+  if (input.folderId) q.set('folder_id', input.folderId);
+  try {
+    const created = await api<{ ok: boolean; file?: { id: string } }>(`/api/upload/file?${q}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Blob([]),
+    });
+    if (!created.file?.id) throw new Error('No file');
+    return created.file.id;
+  } catch (e) {
+    if (isNameConflict(apiErrorBody(e))) return null;
+    throw e;
+  }
+}
+
 /**
  * "New in Microsoft Word for the web" (or Excel, PowerPoint): opens the app
  * in a new tab straight from the click, as the CSPP UI guidelines require
@@ -191,22 +210,15 @@ export async function newInOffice(input: NewInOfficeInput, opts: { win?: Window 
   const win = opts.win ?? window.open('', target);
   try {
     const { stem, ext } = OFFICE_NEW_FILE[input.app];
-    let name = '';
-    for (let n = 1; n <= 50; n++) {
+    let id: string | null = null;
+    for (let n = 1; n <= 50 && !id; n++) {
       const candidate = n === 1 ? `${stem}.${ext}` : `${stem} (${n}).${ext}`;
-      if (!(await input.nameTaken(candidate))) { name = candidate; break; }
+      if (!(await input.nameTaken(candidate))) id = await createEmpty(input, candidate);
     }
-    if (!name) name = `${stem} ${Date.now()}.${ext}`;
-    const q = new URLSearchParams({ workspace_id: input.workspaceId, file_name: name });
-    if (input.folderId) q.set('folder_id', input.folderId);
-    const created = await api<{ ok: boolean; file?: { id: string } }>(`/api/upload/file?${q}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: new Blob([]),
-    });
-    if (!created.file?.id) throw new Error('No file');
-    await launchInto(created.file.id, win && !opts.win ? target : null);
-    return created.file.id;
+    id ??= await createEmpty(input, `${stem} ${Date.now()}.${ext}`);
+    if (!id) throw new Error('No file');
+    await launchInto(id, win && !opts.win ? target : null);
+    return id;
   } catch (e) {
     if (win && !opts.win) win.close();
     throw e;

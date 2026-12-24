@@ -2,13 +2,14 @@ import { formatDateWith } from '@/lib/format-locale';
 import { useState, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, CreditCard, X } from "lucide-react";
 import {
     getCatalog, startCheckout, updateSubscription, previewSubscription, validateCoupon,
     type Catalog, type CartPayload, type CouponInfo, type Currency,
 } from "@/api/billing";
 import { apiErrorBody, apiErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/ui/error-state";
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
@@ -17,12 +18,12 @@ import {
     computeCart, formatBytes, addonAvailableAt, yearlySavingPct, storedCurrency, rememberCurrency, type CartState,
 } from "@/lib/billing/cart-math";
 import { rememberPlanChange, rememberStorageBeforePurchase } from "@/lib/checkout-return";
+import { isRefusal } from "@/lib/is-refusal";
 import { PlanSelector } from "./plan-selector";
 import { AddonGroups } from "./addon-groups";
 import { IncludedFeatures } from "./included-features";
 import { CartReceipt } from "./cart-receipt";
 import { useT, currentLocale } from "@/lib/i18n";
-import { tidyText } from "@/lib/billing/catalog-select";
 import { cn } from "@/lib/utils";
 
 /** The interval adjective of the removed-code message: the lower-cased Monthly / Yearly label. */
@@ -35,7 +36,7 @@ function intervalWord(interval: "month" | "year", t: ReturnType<typeof useT>): s
  * used, but rendered as a Card directly on the billing page instead of a dialog.
  * Mounted only while open, so it initializes fresh from `initial` each time.
  */
-export function PlanChooser({ hasSubscription, trialEligible = false, initial, initialCode, usedBytes, limitBytes, currentPlanId, mode = "plan", onUpdated, onClose, onEditReservations }: {
+export function PlanChooser({ hasSubscription, trialEligible = false, initial, initialCode, usedBytes, limitBytes, currentPlanId, mode = "plan", onUpdated, onClose, onUnsure, onEditReservations }: {
     hasSubscription: boolean;
     /** The account has never had a subscription: the first one starts with a 7-day free trial. */
     trialEligible?: boolean;
@@ -51,16 +52,22 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
     mode?: "plan" | "addons";
     onUpdated: () => void;
     onClose: () => void;
+    /** The change got no answer and may be stored: resolves once `initial` is what the account has now. */
+    onUnsure?: () => Promise<void>;
     /** The plan is too small for the family's storage reservations: take the payer to the Family card. */
     onEditReservations?: () => void;
 }) {
     const t = useT();
     const [catalog, setCatalog] = useState<Catalog | null>(null);
+    /** The name of every add-on seen in a price list, for one that the present list lacks. */
+    const [addonNames, setAddonNames] = useState<Record<string, string>>({});
     const [state, setState] = useState<CartState>({ ...initial, currency: "usd", coupon: null });
     const [codeInput, setCodeInput] = useState("");
     const [couponError, setCouponError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    /** Why the plans could not be loaded; there is nothing to choose from until they are. */
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [confirmedDowngrade, setConfirmedDowngrade] = useState(false);
     // The API refused a plan smaller than the family's reservations (409 family_reservations_exceed_plan).
     // The figures stay after closing so the dialog does not go blank while it animates out.
@@ -75,12 +82,14 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
         return getCatalog(currency).then((c) => {
             if (catalogSeq.current !== seq) return null;
             setCatalog(c);
+            setAddonNames((all) => ({ ...all, ...Object.fromEntries(c.addons.map((a) => [a.id, a.name])) }));
             setState((s) => ({ ...s, currency: c.currency ?? "usd" }));
             return c;
         });
     };
+    const loadPlans = () => loadCatalog(hasSubscription ? undefined : storedCurrency()).catch((e) => setLoadError(apiErrorMessage(e)));
     useEffect(() => {
-        loadCatalog(hasSubscription ? undefined : storedCurrency()).catch(() => setError(t("billing.error.failedToLoadPlans")));
+        void loadPlans();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -103,38 +112,53 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
         ? catalog.addons.filter((a) => (state.addonQty[a.id] ?? 0) > 0 && !addonAvailableAt(a, state.interval))
         : [];
 
+    // Selected, but without a price in this currency: not in its list, so out of the cart as well.
+    const unpricedAddons = catalog
+        ? Object.keys(addonNames).filter((id) => (state.addonQty[id] ?? 0) > 0 && !catalog.addons.some((a) => a.id === id)).map((id) => addonNames[id])
+        : [];
+
     const offersTrial = trialEligible && !hasSubscription;
     const trialEndsOn = formatDateWith(new Date(Date.now() + 7 * 86400 * 1000), { month: "long", day: "numeric", year: "numeric" }, 'en-US');
 
     // A fresh pick has to be confirmed again.
     useEffect(() => { setConfirmedDowngrade(false); }, [state.planId]);
 
-    // Switching the billing period drops a code that is limited to the other
-    // one, and says so, instead of letting checkout refuse it later.
-    const setInterval = (interval: "month" | "year") => {
-        const c = state.coupon;
-        if (c?.intervals && !c.intervals.includes(interval)) {
-            setCouponError(t("billing.error.codeCcodeRemovedItIsForIntervalBillingOnly", { cCode: c.code, intervalsCount: c.intervals.length, cInterval: intervalWord(c.intervals[0], t) }));
-            setState((s) => ({ ...s, interval, coupon: null }));
-            return;
+    const setInterval = (interval: "month" | "year") => setState((s) => ({ ...s, interval }));
+    // "Add storage" hides the plan cards and says the plan does not change, so
+    // the plan and the billing period go back to what the account has today.
+    // The rest of the cart is still on screen and stays. So does a change that
+    // is running: nothing else can be sent until it is answered. What the account
+    // has can turn out to be something else by then (onUnsure).
+    const [shown, setShown] = useState({ mode, planId: initial.planId, interval: initial.interval });
+    if (mode !== shown.mode || initial.planId !== shown.planId || initial.interval !== shown.interval) {
+        setShown({ mode, planId: initial.planId, interval: initial.interval });
+        if (mode === "addons") {
+            setState((s) => ({ ...s, planId: initial.planId, interval: initial.interval }));
+            if (mode !== shown.mode) setError(null);
         }
-        setState((s) => ({ ...s, interval }));
-    };
-    // Switching the currency reprices the cart from that currency's catalog. An
-    // amount code in the other currency can't discount it, so it goes, with the
-    // reason, the same way the interval switch drops a code.
+    }
+    // A code limited to the other billing period goes, with the reason, instead
+    // of letting checkout refuse it later: after a switch of the period, and
+    // when the answer about the code comes after that switch.
+    const misfit = state.coupon?.intervals && !state.coupon.intervals.includes(state.interval) ? state.coupon : null;
+    if (misfit?.intervals) {
+        setCouponError(t("billing.error.codeCcodeRemovedItIsForIntervalBillingOnly", { cCode: misfit.code, intervalsCount: misfit.intervals.length, cInterval: intervalWord(misfit.intervals[0], t) }));
+        setState((s) => ({ ...s, coupon: null }));
+    }
+    // The same for an amount code in the other currency: it can't discount this cart.
+    const couponCurrency = (state.coupon?.currency ?? "usd").toLowerCase();
+    if (!misfit && state.coupon?.type === "amount" && couponCurrency !== state.currency) {
+        setCouponError(t(couponCurrency === "eur" ? "billing.error.thatCodeIsInEurosSoItWasRemoved" : "billing.error.thatCodeIsInUsDollarsSoItWasRemoved"));
+        setState((s) => ({ ...s, coupon: null }));
+    }
+    // Switching the currency reprices the cart from that currency's catalog.
     const setCurrency = (currency: Currency) => {
         if (currency === state.currency) return;
         rememberCurrency(currency);
-        const c = state.coupon;
         loadCatalog(currency).then((cat) => {
             if (!cat) return;
-            const next = cat.currency ?? "usd";
-            const drop = c?.type === "amount" && (c.currency ?? "usd").toLowerCase() !== next;
-            if (drop) setCouponError(t((c.currency ?? "usd").toLowerCase() === "eur" ? "billing.error.thatCodeIsInEurosSoItWasRemoved" : "billing.error.thatCodeIsInUsDollarsSoItWasRemoved"));
             setState((s) => ({
                 ...s,
-                coupon: drop ? null : s.coupon,
                 planId: cat.plans.some((p) => p.id === s.planId) ? s.planId : (cat.plans.find((p) => p.price_monthly > 0)?.id ?? s.planId),
             }));
         }).catch(() => setError(t("billing.error.failedToLoadPlans")));
@@ -230,11 +254,15 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
             } else {
                 setError(apiErrorMessage(e));
             }
+            // Nothing else is sent before we know what the account has now.
+            if (hasSubscription && !isRefusal(e)) await onUnsure?.();
             setSubmitting(false);
         }
     };
 
-    const familyPlaceMonthly = catalog?.addons.find((a) => a.kind === "family_places")?.price_monthly ?? null;
+    // An account can keep places that are not sold by the month any more; that price is 0 then, not free.
+    const familyPlace = catalog?.addons.find((a) => a.kind === "family_places");
+    const familyPlaceMonthly = familyPlace?.has_monthly ? familyPlace.price_monthly : null;
     const subtitle = mode === "addons"
         ? t("billing.description.stacksOnTopOfYourPlannamePlanYourPlanDoesNotChange", { planName: currentPlan?.name ?? t("billing.label.current") })
         : hasSubscription ? t("billing.description.pickASizeThenHowToPayAddOnsStackOnTop")
@@ -245,9 +273,13 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
             {droppedAddons.length > 0 && (
                 <div className="mt-3 flex items-start gap-1.5 text-xs text-warning">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                    {/* The sentence is the catalog's three fragments: names, "isn't sold on", the interval word, "billing and won't be included." */}
-                    {/* TODO(catalog): four fragments joined by code; tidyText closes the space some languages leave before ; or , and the interval word is the lower-cased label. */}
-                    {tidyText([droppedAddons.map((a) => a.name).join(", "), t("billing.label.isnTSoldOn"), (state.interval === "year" ? t("billing.action.annual") : t("billing.action.monthly")).toLocaleLowerCase(currentLocale()), t("billing.description.billingAndWonTBeIncluded")].join(" "))}
+                    {t("billing.description.notAvailableWithPeriodBillingWontBeIncludedNames", { period: state.interval, names: droppedAddons.map((a) => a.name).join(", ") })}
+                </div>
+            )}
+            {unpricedAddons.length > 0 && (
+                <div className="mt-3 flex items-start gap-1.5 text-xs text-warning">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                    {t("billing.description.notAvailableInCurrencyWontBeIncludedNames", { currency: state.currency, names: unpricedAddons.join(", ") })}
                 </div>
             )}
             {!planAvailableAtInterval && (
@@ -267,13 +299,15 @@ export function PlanChooser({ hasSubscription, trialEligible = false, initial, i
                     <h2 className="text-sm font-semibold">{mode === "addons" ? t("billing.heading.addStorage") : hasSubscription ? t("billing.heading.changeYourPlan") : t("billing.heading.chooseYourPlan")}</h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
                 </div>
-                <button type="button" onClick={onClose} className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted" aria-label={t("common.close")}>
+                {/* Closed during a change, a second one could start and be undone by the first. */}
+                <button type="button" onClick={onClose} disabled={submitting && hasSubscription} className="flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50" aria-label={t("common.close")}>
                     <X className="size-4 text-muted-foreground" />
                 </button>
             </div>
 
-            {!catalog ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">{t("billing.label.loadingPlans")}</p>
+            {!catalog ? (loadError !== null
+                ? <ErrorState compact icon={CreditCard} title={t("billing.error.failedToLoadPlans")} description={loadError} onRetry={() => { setLoadError(null); void loadPlans(); }} />
+                : <p className="py-10 text-center text-sm text-muted-foreground">{t("billing.label.loadingPlans")}</p>
             ) : (
                 <div className="grid md:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0 space-y-6 p-5">

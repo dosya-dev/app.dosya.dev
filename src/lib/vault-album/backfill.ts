@@ -33,6 +33,7 @@ export function indexEntryFor(f: TreeFile, r: ThumbResult, thumb: string | null)
     fileId: f.fileId,
     folderId: f.folderId,
     ref: f.ref,
+    at: f.timestamp,
     taken_at: r.meta.takenAt ?? Math.floor(f.timestamp / 1000),
     w: r.meta.width ?? 0,
     h: r.meta.height ?? 0,

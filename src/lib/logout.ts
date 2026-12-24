@@ -3,10 +3,14 @@ import { useUploads } from '@/stores/uploads';
 import { clearShareDefaultsCache } from './share-defaults';
 import { clearAllRecents } from './search/recent';
 import { broadcastLogout } from './session-expiry';
+import { clearPersistedThumbs } from './heic-persist';
 import { teardownPersonas } from './personas-device/teardown';
 import { wipePersonasDevice } from './personas-device/wipe';
+import { clearAllDrafts, draftStorage } from './text-drafts';
 import { useSession } from '@/stores/session';
 import { clearPendingSignOut, markPendingSignOut, requestServerSignOut } from './pending-sign-out';
+import { dropWebPush } from './web-push';
+import { signOutOfVault } from './vault-sign-out';
 
 // The last signed-in user this tab saw, so a session that expired (user already
 // cleared by the 401) still has its personas key removed.
@@ -38,10 +42,18 @@ useSession.subscribe((s) => {
  * event would have arrived as the destination with nothing to catch it.
  */
 export async function logoutAndRedirectTo(to: string): Promise<void> {
+  // The text editor's unsaved text. Here and not in clearClientSession: a
+  // session that expired has asked nobody, so it stays for whoever wrote it
+  // (stores/session.ts removes it when somebody else signs in).
+  clearAllDrafts(draftStorage());
   const wiped = clearClientSession();
+  // Not part of clearClientSession: after a session that only ran out the same
+  // person signs in again, and their notifications go on.
+  const pushDropped = dropWebPush();
   if ((await requestServerSignOut()) || (await requestServerSignOut())) clearPendingSignOut();
   else markPendingSignOut();
   await wiped;
+  await pushDropped;
   // After the server call, so the other tabs' /api/me check sees the cookie gone.
   broadcastLogout();
   window.location.href = to;
@@ -60,13 +72,15 @@ export function clearClientSession(): Promise<void> {
   // answer, or of no workspace at all.
   clearShareDefaultsCache();
   clearAllRecents();
+  signOutOfVault();
   // On-device Personas: read loops, the reader worker and the photo listing
   // cache stop first, then the user's cached personas key and sealed snapshots
-  // are removed from this browser's IndexedDB. The caller waits on the returned
-  // promise (it never rejects) before leaving the page.
+  // are removed from this browser's IndexedDB, and the small pictures kept of
+  // decoded HEIC photos from its Cache API. The caller waits on the returned
+  // promise (it never rejects, and never for long) before leaving the page.
   const userId = useSession.getState().user?.id ?? lastUserId;
   teardownPersonas();
-  return wipePersonasDevice(userId);
+  return Promise.all([wipePersonasDevice(userId), clearPersistedThumbs()]).then(() => {});
 }
 
 /** Logout, landing on the login page. The default for every signed-in surface. */

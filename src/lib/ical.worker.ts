@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { expandCalendar, parseIcal } from './ical.generated';
+import { calendarWindow, expandDates, parseIcal } from './ical.generated';
 
 /**
  * Reads a .ics off the main thread. A Google Takeout calendar can be tens of
@@ -11,8 +11,7 @@ import { expandCalendar, parseIcal } from './ical.generated';
 self.onmessage = (e: MessageEvent<{ text: string; now: number }>) => {
   try {
     const cal = parseIcal(e.data.text);
-    const occ = expandCalendar(cal, e.data.now);
-    self.postMessage({ ok: true, cal, occ });
+    self.postMessage({ ok: true, cal, ...expandDates(cal, calendarWindow(cal, e.data.now)) });
   } catch {
     self.postMessage({ ok: false });
   }

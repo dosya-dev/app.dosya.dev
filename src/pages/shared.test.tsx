@@ -121,6 +121,21 @@ describe('SharedPage', () => {
     expect(container!.textContent).not.toContain('No shared links');
   });
 
+  it('lists the links of every page, not only the newest hundred', async () => {
+    await render();
+    apiMock.mockReset();
+    apiMock.mockImplementation(async (path: string) =>
+      String(path).includes('/with-me') ? { ok: true, links: [], email_verified: true }
+        : String(path).includes('cursor=17.link_file') ? { ok: true, links: [folderRow], next_cursor: null }
+        : { ok: true, links: [fileRow], next_cursor: '17.link_file' });
+    act(() => root!.unmount());
+    root = createRoot(container!);
+    await act(async () => { root!.render(<MemoryRouter><SharedPage /></MemoryRouter>); });
+    await vi.waitFor(async () => { await act(async () => {}); expect(container!.textContent).toContain('Vacation Photos'); });
+    expect(container!.textContent).toContain('report.pdf');
+    expect(apiMock.mock.calls.filter(([p]) => String(p).startsWith('/api/shares?'))).toHaveLength(2);
+  });
+
   it('renders a folder share row using display_name, not the null file_name', async () => {
     await render();
     expect(container!.textContent).toContain('Vacation Photos');

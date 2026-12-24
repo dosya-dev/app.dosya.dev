@@ -16,6 +16,7 @@ import {
   isSentryEnabled,
   reportRouteError,
   resolveDsn,
+  scrubBreadcrumb,
   scrubEvent,
   IGNORED_ERRORS,
   setSentryUser,
@@ -69,6 +70,41 @@ describe('scrubEvent', () => {
     const input: { user?: { id?: string }; message: string } = { message: 'x' };
     expect(scrubEvent(input)).toEqual({ message: 'x' });
   });
+
+  it('keeps the path of an address and drops its query and fragment', () => {
+    const input: { user?: { id?: string }; request: { url: string } } = {
+      request: { url: 'https://app.dosya.dev/search?q=passport%20scan#key=abc' },
+    };
+    expect(scrubEvent(input).request).toEqual({ url: 'https://app.dosya.dev/search' });
+  });
+});
+
+describe('scrubBreadcrumb', () => {
+  const request = (url: string) => ({ category: 'xhr', type: 'http', data: { method: 'PUT', url, status_code: 201 } });
+
+  it("cuts a file's name out of the address of a request and keeps the rest", () => {
+    const query = new URLSearchParams({ workspace_id: 'ws_1', file_name: 'Payslip Jane & Joe=#1.pdf', folder_id: 'fld_1' });
+    const crumb = request(`https://api.dosya.dev/api/upload/file?${query}`);
+    expect(scrubBreadcrumb(crumb)).toEqual(
+      request('https://api.dosya.dev/api/upload/file?workspace_id=ws_1&file_name=[Filtered]&folder_id=fld_1'),
+    );
+    // The SDK still works with the object it handed over.
+    expect(crumb.data.url).toContain('Payslip');
+  });
+
+  it('cuts it out wherever it stands', () => {
+    expect(scrubBreadcrumb(request('/api/upload/file?file_name=a.txt')).data?.url).toBe('/api/upload/file?file_name=[Filtered]');
+    expect(scrubBreadcrumb(request('/api/x?file_name=a.txt#top')).data?.url).toBe('/api/x?file_name=[Filtered]#top');
+  });
+
+  it.each([
+    request('https://api.dosya.dev/api/upload/init'),
+    request('https://api.dosya.dev/api/files?workspace_id=ws_1&page=2'),
+    { category: 'navigation', data: { from: '/files', to: '/uploads' } },
+    { category: 'ui.click', message: 'button.save' },
+  ])('leaves %j alone', (crumb) => {
+    expect(scrubBreadcrumb(crumb)).toEqual(crumb);
+  });
 });
 
 describe('shouldReportRouteError', () => {
@@ -118,8 +154,12 @@ describe('init and user wiring', () => {
     expect(options.dsn).toBe(DEFAULT_SENTRY_DSN);
     expect(options.enabled).toBe(true);
     expect(options.environment).toBe('production');
-    expect(options.dataCollection).toEqual({ userInfo: false, httpBodies: [] });
+    expect(options.dataCollection).toEqual({ userInfo: false, httpBodies: [], urlQueryParams: { deny: ['file_name'] } });
     expect(options.beforeSend).toBe(scrubEvent);
+    // The SDK asks `beforeSend` about errors only; traces have their own hook.
+    expect(options.beforeSendTransaction).toBe(scrubEvent);
+    expect(options.transport).toBeTypeOf('function');
+    expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
     expect(options.ignoreErrors).toBe(IGNORED_ERRORS);
     expect(options.integrations).toEqual([{ name: 'ReactRouterV7' }]);
   });

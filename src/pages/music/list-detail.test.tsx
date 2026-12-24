@@ -233,6 +233,26 @@ describe('Music list detail (playlist)', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it('two quick moves stay on screen while both are stored, whichever request is answered first', async () => {
+    const serve = apiMock.getMockImplementation()!;
+    const open: Array<() => void> = [];
+    apiMock.mockImplementation((p: unknown, init?: { method?: string }) => (init?.method === 'PUT'
+      ? new Promise((resolve) => { open.push(() => resolve(serve(p, init))); })
+      : serve(p, init)));
+    await mount();
+    for (const row of [0, 1]) {
+      await openMenu(rows()[row].querySelector('[data-row-menu]'));
+      await click(menuItem('Move down'));
+    }
+    expect(titles()).toEqual(['Song 2', 'Song 3', 'Song 1']);
+    while (open.length > 0) {
+      await act(async () => { open.pop()!(); });
+      await flush();
+      expect(titles()).toEqual(['Song 2', 'Song 3', 'Song 1']);
+    }
+    expect(order).toEqual([2, 3, 1]);
+  });
+
   it('renders the dates from unix seconds', async () => {
     await mount();
     // added_at 1_700_000_000 s = 14 Nov 2023 (22:13 UTC; the 15th east of UTC+1:47).

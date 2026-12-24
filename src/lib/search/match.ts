@@ -11,7 +11,8 @@ export function normalize(s: string): string {
     .trim();
 }
 
-const words = (s: string) => s.split(/[^a-z0-9]+/).filter(Boolean);
+/** In every script. One without spaces is a single word, found by any part of it. */
+const words = (s: string) => s.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
 
 function wordScore(w: string, title: string, titleWords: string[], keywordWords: string[], extra: string): number {
   if (title.startsWith(w)) return 80;

@@ -9,6 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
  * losing the places line would cancel what the customer pays for.
  */
 const updateSubscription = vi.fn(async (_cart?: Record<string, unknown>) => ({ ok: true }));
+const PLACES = { id: 'family_places', name: 'Extra family places', kind: 'family_places', storage_bytes: 0, storage_label: '0 B', price_monthly: 100, price_yearly: null as number | null, max_quantity: 10, has_monthly: true, has_yearly: false };
+let places = PLACES;
 vi.mock('@/api/billing', () => ({
   getCatalog: async () => ({
     plans: [
@@ -17,7 +19,7 @@ vi.mock('@/api/billing', () => ({
     ],
     addons: [
       { id: 'addon_100gb', name: '100 GB', kind: 'storage', storage_bytes: 100 * 1024 ** 3, storage_label: '100 GB', price_monthly: 199, price_yearly: null, max_quantity: 10, has_monthly: true, has_yearly: false },
-      { id: 'family_places', name: 'Extra family places', kind: 'family_places', storage_bytes: 0, storage_label: '0 B', price_monthly: 100, price_yearly: null, max_quantity: 10, has_monthly: true, has_yearly: false },
+      places,
     ],
   }),
   startCheckout: vi.fn(),
@@ -30,7 +32,7 @@ import { PlanChooser } from './plan-chooser';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 let root: Root | null = null; let container: HTMLDivElement | null = null;
-afterEach(() => { if (root) act(() => root!.unmount()); container?.remove(); root = null; container = null; updateSubscription.mockReset(); sessionStorage.clear(); });
+afterEach(() => { if (root) act(() => root!.unmount()); container?.remove(); root = null; container = null; updateSubscription.mockReset(); sessionStorage.clear(); places = PLACES; });
 
 async function render() {
   container = document.createElement('div'); document.body.appendChild(container);
@@ -63,5 +65,16 @@ describe('PlanChooser and family places', () => {
     const cart = updateSubscription.mock.calls[0][0]!;
     expect(cart.plan_id).toBe('plus');
     expect(cart.addons).toEqual(expect.arrayContaining([{ id: 'family_places', qty: 2 }]));
+  });
+
+  // Kept by an account that pays them yearly; nobody can buy them by the month, so there is no such price.
+  it('does not call a place free that has no monthly price', async () => {
+    await render();
+    expect(container!.textContent).toContain('5 people share your storage, then $1 a month for each extra place.');
+    act(() => root!.unmount()); container!.remove();
+    places = { ...PLACES, price_monthly: 0, price_yearly: 899, max_quantity: 2, has_monthly: false, has_yearly: true };
+    await render();
+    expect(container!.textContent).toContain('5 people share your storage.');
+    expect(container!.textContent).not.toContain('a month for each extra place');
   });
 });

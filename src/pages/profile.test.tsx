@@ -114,6 +114,42 @@ describe('IntegrationsSection', () => {
     expect(links.some((h) => h?.endsWith('/api/cloud/connect/google'))).toBe(true);
     expect(links.some((h) => h?.endsWith('/api/cloud/connect/onedrive'))).toBe(true);
   });
+
+  it('disconnects an account only after "Are you sure?" names it', async () => {
+    const changed = vi.fn();
+    apiMock.mockReset();
+    apiMock.mockResolvedValue({ ok: true, jobs: [] });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <IntegrationsSection
+          accounts={[
+            { id: 'cca_1', provider: 'google', account_email: 'a@example.com', account_name: 'A', created_at: 0 },
+            { id: 'cca_2', provider: 'google', account_email: 'b@example.com', account_name: 'B', created_at: 0 },
+          ]}
+          providers={[]}
+          onChanged={changed}
+        />,
+      );
+    });
+    const press = async (within: ParentNode, label: string, nth = 0) => {
+      const found = [...within.querySelectorAll('button')].filter((b) => b.textContent === label)[nth]!;
+      await act(async () => { found.click(); await new Promise((r) => setTimeout(r, 0)); });
+    };
+    const dialog = () => document.querySelector('[data-testid="disconnect-account-dialog"]');
+
+    await press(container, 'Disconnect', 1);
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(dialog()!.textContent).toContain('Are you sure?');
+    expect(dialog()!.textContent).toContain('You are disconnecting b@example.com.');
+
+    await press(dialog()!, 'Disconnect');
+    expect(apiMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([path]) => path)).toEqual(['/api/cloud/accounts/cca_2']);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
 });
 
 // F5 (field report): the "Preferred language" selector saved nothing and

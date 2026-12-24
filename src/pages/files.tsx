@@ -6,7 +6,7 @@ import { readViewerIntent } from '@/components/comments/deep-link';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, memo, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
+import { api, API_BASE, ApiError, apiErrorBody, apiErrorMessage } from '@/api/client';
 import { useDocumentTitle } from '@/lib/page-title';
 import { useLoadingBar } from '@/lib/loading-bar';
 import { folderNavParams, filterNavParams, groupNavParams } from '@/lib/files-params';
@@ -23,6 +23,7 @@ import {
 } from '@/lib/library-request';
 import { usePermissions } from '@/hooks/use-permissions';
 import { runBulk, chunkSelection, BULK_CONCURRENCY } from '@/lib/bulk-run';
+import { patiently } from '@/lib/request-limit';
 import { BulkProgressDialog, type BulkDeleteProgress } from '@/components/bulk-progress-dialog';
 import { EmptyTrashDialog, type EmptyTrashState } from '@/components/empty-trash-dialog';
 import { collectTrash, trashPagePath, type TrashContents } from '@/lib/empty-trash';
@@ -54,13 +55,14 @@ import {
 import { ContextMenu, type ContextMenuPosition } from '@/components/context-menu';
 import {
   fileMenuItems, renameItem, copyFile, moveItem, trashFile, loadGroups, uploadNewVersion,
-  RenameDialog, DeleteItemDialog, AddToGroupDialog, type FileDeleteTarget,
+  RenameDialog, DeleteItemDialog, AddToGroupDialog, isAlreadyThere, videosLeftNote, type FileDeleteTarget,
 } from '@/components/file-actions';
 import { menuPoint, pointUnder, isMenuKey } from '@/lib/menu-point';
 import { FileInfoDialog, type InfoTarget } from '@/components/file-info-dialog';
 import { FileDetailPanel } from '@/components/file-detail-panel';
 import { ShareModal, type ShareTarget } from '@/components/share-modal';
 import { startArchiveDownload } from '@/lib/archive-download';
+import { moveFilesToTrash } from '@/lib/batch-trash';
 import { trashFolderInPasses } from '@/lib/folder-trash';
 import { purgeTrashedFolder, purgeSummary, bulkPurgeStillEmptying, bulkPurgeCancelled, partialProgressNote, purgeProgressOf, type PurgeResponse, type PurgeOutcome, type UnfinishedFolder } from '@/lib/folder-purge';
 import { FileViewer } from '@/components/file-viewer';
@@ -72,11 +74,12 @@ import type { ReportTarget } from '@/lib/moderation';
 import { FilesSidebar } from '@/components/files-sidebar';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { OriginBadge } from '@/components/origin-badge';
+import { overlayOwnsKeyboard } from '@/lib/overlay-keyboard';
 import { humanSize, extOf, fileIconSrc, folderIconSrc, colorFor, hiddenTitle } from '@/lib/helpers';
 import { serializeSort, parseSort, toggleSort, DEFAULT_SORT, type SortSpec } from '@/lib/list-sort';
 import { ALL_COLUMNS, DEFAULT_VISIBLE, TABLE_COLUMNS_KEY, loadSavedColumns, libraryColumnsFor, DateCell, type ColumnKey, type ColumnDef } from '@/lib/file-columns';
 import { useDateFormat } from '@/lib/date-format';
-import { toast } from '@/lib/toast';
+import { toast, type ToastOptions } from '@/lib/toast';
 import { validateFolderPath } from '@/lib/validation-policy.generated';
 import { translateExternal } from '@/lib/external-text';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
@@ -398,9 +401,10 @@ export default function FilesPage() {
   // Drives the blocking progress modal; null while no bulk delete is running.
   const [bulkProgress, setBulkProgress] = useState<BulkDeleteProgress | null>(null);
   const [bulkCancelRequested, setBulkCancelRequested] = useState(false);
-  // The runner polls this between requests - a ref, so an in-flight run sees
-  // the click without re-rendering its way into a stale closure.
-  const bulkCancelRef = useRef(false);
+  // Cancel for the run in flight: the runner polls its signal between requests,
+  // and a rest at the request limit ends with it. A ref, so the run sees the
+  // click without re-rendering its way into a stale closure.
+  const bulkCancelRef = useRef<AbortController | null>(null);
   // "Empty trash": null while closed, else where its confirm dialog stands.
   const [emptyTrash, setEmptyTrash] = useState<EmptyTrashState | null>(null);
   // Bumped on every open and close, so a count still paging when the dialog
@@ -545,6 +549,11 @@ export default function FilesPage() {
   const isPlaceholder = isLibraryView ? library.isPlaceholder : listing.isPlaceholder;
   const loadError = isLibraryView ? library.error : listing.error;
   const loadErrorCode = isLibraryView ? null : listing.errorCode;
+  // What the trash left out is said, or somebody whose unlock has run out would
+  // take a deleted file for gone.
+  const lockedItemsNote = isDeletedView && listing.lockedItemsHidden
+    ? t('files.description.someItemsAreNotShownBecauseTheyWereDeletedFromALockedFolder')
+    : null;
   // Every mutation calls this; both caches are invalidated so a delete in the
   // folder view is gone from the library and vice versa.
   //
@@ -823,6 +832,24 @@ export default function FilesPage() {
    */
   const folderNames = useRef<Record<string, string>>({});
 
+  // The folder whose password is asked for: the locked one above the opened
+  // folder when the refusal names it, else the opened folder itself. None when
+  // the lock is out of this member's reach, because no password would help.
+  const folderToUnlock = loadErrorCode !== 'folder_locked' || !currentFolderId ? null
+    : !listing.lockedAbove ? { id: currentFolderId, name: folderNames.current[currentFolderId] ?? null }
+    : listing.lockedAbove.id ? { id: listing.lockedAbove.id, name: listing.lockedAbove.name }
+    : null;
+
+  const onFolderUnlocked = (folderId: string, token: string) => {
+    setFolderTokens((prev) => ({ ...prev, [folderId]: token }));
+    // An unlock opens more than this page: everything below the folder, and what
+    // the trash left out of it. The unlocked folder itself is asked for again by
+    // its new token, which is part of its key.
+    const refetchType = folderId === currentFolderId ? 'none' : 'active';
+    queryClient.invalidateQueries({ queryKey: [FILES_QUERY_ROOT, wsId], refetchType });
+    queryClient.invalidateQueries({ queryKey: [LIBRARY_QUERY_ROOT, wsId], refetchType });
+  };
+
   const navigateToFolder = (folderId: string | null) => {
     if (folderId) {
       const name = folders.find((f) => f.id === folderId)?.name;
@@ -835,9 +862,9 @@ export default function FilesPage() {
   const handleCreateFolder = async () => {
     if (!newFolderName.trim()) return;
     // The field accepts a path ("Projects/Q2/Designs"), so this is the path
-    // validator, not the single-name one: it applies the 500-character total,
-    // the 100-character segment cap, and the single-segment character policy to
-    // every part - the same three the route applies, in the same order, naming
+    // validator, not the single-name one: it applies the caps on the whole
+    // path, the cap on each name, and the single-segment character policy to
+    // every part - the same checks the route applies, in the same order, naming
     // the same offending segment.
     const folderError = validateFolderPath(newFolderName);
     if (folderError) { toast.error(t('common.error.folderCouldNotBeCreated'), translateExternal(folderError, 'toast')); return; }
@@ -942,6 +969,8 @@ export default function FilesPage() {
     setPurgeProgress(null);
     try {
       const ep = deleteTarget.type === 'file' ? `/api/files/${deleteTarget.id}` : `/api/folders/${deleteTarget.id}`;
+      // A folder takes one request per pass, and any of them can meet the request limit.
+      const send = patiently();
       // Permanently purging a folder is BOUNDED server-side: it works until
       // its round-trip budget runs out, answers 202 `complete:false`, and
       // expects to be asked again (the call is idempotent, and the folder rows
@@ -949,7 +978,7 @@ export default function FilesPage() {
       // where it stopped). Every other delete here is a single call.
       if (deleteTarget.type === 'folder' && deleteTarget.permanent) {
         const outcome = await purgeTrashedFolder(async () => {
-          const body = await api<PurgeResponse>(ep, { method: 'DELETE' });
+          const body = await send(() => api<PurgeResponse>(`${ep}?if_trashed=1`, { method: 'DELETE' }));
           setPurgeProgress((prev) => (prev ?? 0) + (body.files_affected ?? 0));
           return body;
         });
@@ -961,7 +990,7 @@ export default function FilesPage() {
         // else in the workspace; the dialog counts the files as they go.
         const outcome = await trashFolderInPasses(
           deleteTarget.id,
-          (path) => api<PurgeResponse>(path, { method: 'DELETE' }),
+          (path) => send(() => api<PurgeResponse>(path, { method: 'DELETE' })),
           setPurgeProgress,
         );
         if (outcome.complete) toast.success(t('common.feedback.deleted'), t('common.feedback.deletetargetnameWasDeleted', { deleteTargetName: deleteTarget.name }));
@@ -996,6 +1025,8 @@ export default function FilesPage() {
           ? t('files.error.removedFilesaffectedtolocalestringFileProgressfilesaffectedPluralOneOtherSThenThePurge', { filesAffectedToLocaleString: formatNumber(progress.filesAffected), progressFilesAffected: progress.filesAffected, reason })
           : reason,
       );
+      // Somebody put it back: it is not in this list any more, and asking again changes nothing.
+      if (apiErrorBody(err)?.code === 'not_in_trash') { setPurgeProgress(null); setDeleteTarget(null); clearSelection(); loadFiles(); }
     }
     setDeleting(false);
   };
@@ -1059,7 +1090,7 @@ export default function FilesPage() {
   // Covers both answers this can carry: a selection refused before anything
   // started, and a multi-part download where some parts did not begin. Neither
   // is "Download failed", which claims more than either one says.
-  const archiveError = (message: string) => toast.error(t('common.error.downloadProblem'), message);
+  const archiveError = (message: string, note?: ToastOptions) => toast.error(t('common.error.downloadProblem'), message, note);
 
   // Streamed straight to the browser's downloads (see lib/archive-download):
   // buffering the ZIP into a Blob first pinned the whole archive in memory.
@@ -1267,28 +1298,30 @@ export default function FilesPage() {
   // one at a time in bounded passes, as the single-folder delete does.
   const SOFT_DELETE_CHUNK = 20;
   const runBulkDelete = async () => {
+    // The confirm button takes a second click while its dialog fades out, and a
+    // second run finds everything moved already and would call that a failure.
+    if (bulkBusy) return;
     setBulkDeleteConfirm(null);
     setBulkBusy(true);
     // One batch-delete request over the whole selection has no observable
     // progress, so the selection is chunked and sent sequentially - each chunk
     // that lands moves the bar. Soft delete stays non-cancelable: the modal
     // blocks until every chunk settles, matching the old all-or-nothing feel.
-    const fileIds = [...Array.from(selected), ...selectedTwinIds];
+    const fileIds = Array.from(selected);
+    // The photos that take their video along, uncounted. One that was picked itself is in `fileIds`.
+    const stills = files.filter((f) => f.live_video_id && !selected.has(f.live_video_id));
     const folderIds = Array.from(selectedFolders);
     const total = fileIds.length + folderIds.length;
     let done = 0;
     let failed = 0;
     let filesMoved = 0;
     const partial: UnfinishedFolder[] = [];
+    const send = patiently();
     setBulkProgress({ done, total, permanent: false });
     for (const chunk of chunkSelection(fileIds, [], SOFT_DELETE_CHUNK)) {
       const size = chunk.file_ids.length;
-      try {
-        await api('/api/files/batch-delete', { method: 'POST', body: JSON.stringify({
-          workspace_id: wsId,
-          file_ids: chunk.file_ids,
-        }) });
-      } catch { failed += size; }
+      const { moved } = await moveFilesToTrash(wsId, chunk.file_ids, stills, send);
+      failed += size - moved;
       done += size;
       setBulkProgress({ done, total, permanent: false });
     }
@@ -1298,7 +1331,7 @@ export default function FilesPage() {
       try {
         const outcome = await trashFolderInPasses(
           id,
-          (path) => api<PurgeResponse>(path, { method: 'DELETE' }),
+          (path) => send(() => api<PurgeResponse>(path, { method: 'DELETE' })),
           (moved) => { filesMoved = before + moved; setBulkProgress({ done, total, permanent: false, filesMoved }); },
         );
         if (!outcome.complete) {
@@ -1337,7 +1370,8 @@ export default function FilesPage() {
 
   // The bulk runners below use runBulk rather than an awaited for-loop: a
   // 50-item selection used to cost 50 sequential round trips, which is what
-  // made these actions feel hung.
+  // made these actions feel hung. A selection of several hundred meets the
+  // request limit, so each of them sends through its own patiently().
   //
   // `items` defaults to the selection (the toolbar's Move); a drag-and-drop
   // move passes what was dragged, which may be one unselected row.
@@ -1346,6 +1380,7 @@ export default function FilesPage() {
     items: MoveItems = { fileIds: Array.from(selected), folderIds: Array.from(selectedFolders) },
   ) => {
     setBulkBusy(true);
+    const send = patiently();
     // What the server said for each refused item ("Cannot move a folder into
     // its own subfolder"), so the toast can say why instead of guessing.
     const reasons: string[] = [];
@@ -1353,35 +1388,51 @@ export default function FilesPage() {
       reasons.push(apiErrorMessage(err, t('files.error.theFileCouldNotBeMoved')));
       throw err;
     };
-    const moveFile = (id: string) =>
-      api(`/api/files/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: destFolderId }) });
-    const fileRes = await runBulk(items.fileIds, (id) => moveFile(id).catch(noteFailure));
+    const wentAlong = new Set<string>();
+    const moveFile = (id: string) => send(() =>
+      api(`/api/files/${id}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: destFolderId }) }));
+    const fileRes = await runBulk(items.fileIds, async (id) => {
+      await moveFile(id).catch(noteFailure);
+      wentAlong.add(id);
+    });
     // Move takes a Live Photo's twin along, exactly as the single-file move
     // and the bulk delete do. The twin's own row is often not selected (the
     // grid collapses it under the still), so it is added by the same rule -
     // and kept out of the counts, which report the selection the user made.
-    await runBulk(liveTwinIds(files, new Set(items.fileIds)), moveFile);
+    // It stays when its photo was refused: moved alone, it would pair up with
+    // the photo that has its name over there.
+    const picked = new Set(items.fileIds);
+    const videosLeft: unknown[] = [];
+    await runBulk(liveTwinIds(files, wentAlong).filter((id) => !picked.has(id)), (id) => moveFile(id).catch((err) => {
+      if (!isAlreadyThere(err)) videosLeft.push(err);
+    }));
     // circular-move / already-here errors land in `fail`
-    const folderRes = await runBulk(items.folderIds, (id) =>
-      api(`/api/folders/${id}/move`, { method: 'PUT', body: JSON.stringify({ parent_id: destFolderId }) }).catch(noteFailure));
+    const folderRes = await runBulk(items.folderIds, (id) => send(() =>
+      api(`/api/folders/${id}/move`, { method: 'PUT', body: JSON.stringify({ parent_id: destFolderId }) })).catch(noteFailure));
     const ok = fileRes.ok + folderRes.ok;
     const fail = fileRes.fail + folderRes.fail;
     setBulkBusy(false);
     setBulkMoveOpen(false); clearSelection(); loadFiles();
-    if (fail === 0) { toast.success(t('files.feedback.moved'), t('files.feedback.okPluralOneItemOtherItemsMoved', { ok })); return; }
+    const withVideos = (body: string) => (videosLeft.length ? `${body} ${videosLeftNote(videosLeft, t)}` : body);
+    if (fail === 0) {
+      const say = videosLeft.length ? toast.info : toast.success;
+      say(t('files.feedback.moved'), withVideos(t('files.feedback.okPluralOneItemOtherItemsMoved', { ok })));
+      return;
+    }
     const reason = mostCommon(reasons);
-    if (!reason) toast.info(t('files.feedback.moveFinished'), t('files.error.okMovedFailSkippedEGCanTMoveAFolderIntoItself', { ok, fail }));
+    if (!reason) toast.info(t('files.feedback.moveFinished'), withVideos(t('files.error.okMovedFailSkippedEGCanTMoveAFolderIntoItself', { ok, fail })));
     else if (ok === 0 && fail === 1) toast.error(t('common.error.moveFailed'), reason);
     else if (ok === 0) toast.error(t('common.error.moveFailed'), t('files.error.okMovedFailNotMovedReason', { ok, fail, reason }));
-    else toast.info(t('files.feedback.moveFinished'), t('files.error.okMovedFailNotMovedReason', { ok, fail, reason }));
+    else toast.info(t('files.feedback.moveFinished'), withVideos(t('files.error.okMovedFailNotMovedReason', { ok, fail, reason })));
   };
 
   const bulkRestore = async () => {
     setBulkBusy(true);
-    const fileRes = await runBulk(Array.from(selected), (id) =>
-      api(`/api/files/${id}`, { method: 'PUT' }));
-    const folderRes = await runBulk(Array.from(selectedFolders), (id) =>
-      api<{ ok: boolean; restored_to_root?: boolean }>(`/api/folders/${id}`, { method: 'PUT' }));
+    const send = patiently();
+    const fileRes = await runBulk(Array.from(selected), (id) => send(() =>
+      api(`/api/files/${id}`, { method: 'PUT' })));
+    const folderRes = await runBulk(Array.from(selectedFolders), (id) => send(() =>
+      api<{ ok: boolean; restored_to_root?: boolean }>(`/api/folders/${id}`, { method: 'PUT' })));
     const ok = fileRes.ok + folderRes.ok;
     const fail = fileRes.fail + folderRes.fail;
     const toRoot = folderRes.results.filter((r) => r?.restored_to_root).length;
@@ -1397,7 +1448,9 @@ export default function FilesPage() {
   const runBulkPermanentDelete = async (explicit?: TrashContents) => {
     setBulkDeleteConfirm(null);
     setBulkBusy(true);
-    bulkCancelRef.current = false;
+    bulkCancelRef.current = new AbortController();
+    const { signal } = bulkCancelRef.current;
+    const send = patiently(signal);
     setBulkCancelRequested(false);
     const fileIds = explicit ? explicit.fileIds : Array.from(selected);
     const folderIds = explicit ? explicit.folderIds : Array.from(selectedFolders);
@@ -1407,14 +1460,15 @@ export default function FilesPage() {
     // Cancel stops launching new requests; the few already in flight settle
     // first, so `done` can still tick up briefly after the click.
     const opts = {
-      shouldStop: () => bulkCancelRef.current,
+      shouldStop: () => signal.aborted,
       onItemDone: () => { done++; setBulkProgress({ done, total, permanent: true }); },
     };
     // Permanent delete is a SECOND DELETE on the item itself - there is no
     // /permanent sub-route, and the one this used to call 404'd silently
-    // while still reporting success.
-    const fileRes = await runBulk(fileIds, (id) =>
-      api(`/api/files/${id}`, { method: 'DELETE' }), BULK_CONCURRENCY, opts);
+    // while still reporting success. `if_trashed`: what somebody restored since
+    // the list was read stays, and counts as not deleted.
+    const fileRes = await runBulk(fileIds, (id) => send(() =>
+      api(`/api/files/${id}?if_trashed=1`, { method: 'DELETE' })), BULK_CONCURRENCY, opts);
     // Folders go through the same bounded loop the row-level purge uses: the
     // API empties one until its round-trip budget runs out and answers 202,
     // expecting to be asked again. Counting that 202 as a finished item is how
@@ -1426,8 +1480,8 @@ export default function FilesPage() {
     const failedPartials = new Map<string, { filesAffected: number; remaining: number }>();
     const folderRes = await runBulk(folderIds, (id) =>
       purgeTrashedFolder(
-        () => api<PurgeResponse>(`/api/folders/${id}`, { method: 'DELETE' }),
-        { shouldStop: () => bulkCancelRef.current },
+        () => send(() => api<PurgeResponse>(`/api/folders/${id}?if_trashed=1`, { method: 'DELETE' })),
+        { shouldStop: () => signal.aborted },
       ).catch((err: unknown) => {
         // runBulk swallows the rejection to keep the batch going, so the work
         // this folder had already done is recorded here or lost.
@@ -1463,7 +1517,7 @@ export default function FilesPage() {
     setBulkBusy(false);
     setBulkCancelRequested(false);
     clearSelection(); loadFiles();
-    if (bulkCancelRef.current) {
+    if (signal.aborted) {
       // A half-emptied folder is still in the trash, and says so here - along
       // with what it did manage before the cancel landed.
       const message = bulkPurgeCancelled({
@@ -1780,7 +1834,11 @@ export default function FilesPage() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.defaultPrevented) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable)) return;
+      // The viewer has its own keys, and a dialog or menu keeps its own.
+      if (viewerFile || overlayOwnsKeyboard(el)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         // Multi-select wins over the detail panel. This used to look at
         // `selectedFile` only, so Ctrl+A followed by Delete silently deleted
@@ -1806,7 +1864,7 @@ export default function FilesPage() {
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [selectedFile, files, selected, selectedFolders, isDeletedView]);
+  }, [selectedFile, viewerFile, selectAll, selected, selectedFolders, isDeletedView]);
 
   // ── Context menu ───────────────────────────────────────────
 
@@ -1973,6 +2031,16 @@ export default function FilesPage() {
     [displayColumns, effectiveVisibleColumns],
   );
 
+  // Under the rows, and under a page without any: in the trash every row of a
+  // page can be left out while later pages still have some to show.
+  const pager = pagination && pagination.total_pages > 1 && (
+    <div className="flex items-center justify-center gap-2 mt-6">
+      <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => { const p = new URLSearchParams(searchParams); p.set('page', String(currentPage - 1)); setSearchParams(p); }}>{t('common.action.previous')}</Button>
+      <span className="text-xs text-muted-foreground">{t('files.label.pageCurrentpageOfPaginationtotalPages', { page: currentPage, pageCount: pagination.total_pages })}</span>
+      <Button variant="outline" size="sm" disabled={currentPage >= pagination.total_pages} onClick={() => { const p = new URLSearchParams(searchParams); p.set('page', String(currentPage + 1)); setSearchParams(p); }}>{t('common.next')}</Button>
+    </div>
+  );
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* Files sidebar */}
@@ -2005,10 +2073,10 @@ export default function FilesPage() {
           aria-hidden={!dragging}
           className="group/drop invisible absolute inset-0 z-30 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 opacity-0 transition-[opacity,visibility] duration-150 ease-(--ease-out-strong) pointer-events-none data-dragging:visible data-dragging:opacity-100"
         >
-          <div className="flex scale-[0.97] flex-col items-center gap-2 text-primary-text transition-transform duration-150 ease-(--ease-out-strong) group-data-dragging/drop:scale-100 motion-reduce:scale-100 motion-reduce:transition-none">
+          <div className="flex max-w-full scale-[0.97] flex-col items-center gap-2 px-6 text-primary-text transition-transform duration-150 ease-(--ease-out-strong) group-data-dragging/drop:scale-100 motion-reduce:scale-100 motion-reduce:transition-none">
             <Upload className="size-10" />
             <p className="text-sm font-semibold">{t('files.label.dropFilesOrFoldersToUpload')}</p>
-            <p className="text-xs opacity-70">{uploadFolderId ? t('files.label.toBreadcrumbsatname', { valueName: breadcrumbs.at(-1)?.name ?? t('common.label.folder').toLocaleLowerCase(locale) }) : t('files.label.toRootFolder')}</p>
+            <p className="max-w-full truncate text-xs opacity-70">{uploadFolderId ? t('files.label.toBreadcrumbsatname', { valueName: breadcrumbs.at(-1)?.name ?? t('common.label.folder').toLocaleLowerCase(locale) }) : t('files.label.toRootFolder')}</p>
           </div>
         </div>
       {/* Toolbar. It wraps: when the path and the controls no longer fit on
@@ -2172,7 +2240,13 @@ export default function FilesPage() {
           banner. */}
       {isDeletedView && (
         <div className="flex items-center gap-3 px-5 py-2 border-b shrink-0 text-xs text-muted-foreground bg-muted/30">
-          <span className="min-w-0 flex-1">{t('files.description.itemsInTheTrashStillCountAgainstYourStorage')}</span>
+          <span className="min-w-0 flex-1">
+            {t('files.description.itemsInTheTrashStillCountAgainstYourStorage')}
+            {/* With no row to show it stands in the empty state below instead. */}
+            {lockedItemsNote && (files.length > 0 || folders.length > 0) && (
+              <span className="mt-0.5 block text-foreground">{lockedItemsNote}</span>
+            )}
+          </span>
           {/* The whole trash, so only offered at its root - inside a trashed
               folder it would read as "empty this folder" - and only to a role
               that may delete anyone's files. A member limited to their own
@@ -2272,34 +2346,48 @@ export default function FilesPage() {
               onFavourite={toggleFavourite}
               onContextMenu={(e, f) => onContextMenu(e, 'file', f)}
             />
-          ) : loading ? <FileSkeleton view={viewMode} count={lastItemCount.current ?? undefined} /> : loadErrorCode === 'folder_locked' && currentFolderId ? (
+          ) : loading ? <FileSkeleton view={viewMode} count={lastItemCount.current ?? undefined} /> : folderToUnlock ? (
             /* Not the generic error panel: this is not a failure, it is a gate.
                Reached by clicking a locked folder, deep-linking into one, or an
-               unlock token expiring after its hour - all three land here. */
+               unlock token expiring after its hour - all three land here.
+               Keyed, so a second lock on the way starts with an empty field. */
             <FolderLockedPanel
-              folderId={currentFolderId}
-              folderName={folderNames.current[currentFolderId] ?? null}
-              onUnlocked={(token) => setFolderTokens((prev) => ({ ...prev, [currentFolderId]: token }))}
+              key={folderToUnlock.id}
+              folderId={folderToUnlock.id}
+              folderName={folderToUnlock.name}
+              onUnlocked={(token) => onFolderUnlocked(folderToUnlock.id, token)}
               onBack={() => navigateToFolder(null)}
             />
           ) : loadError ? (
             /* Distinct from the empty state on purpose - "this folder is
                empty" is a lie when the request failed, and without a retry
                the only way out was a full page reload. */
-            <ErrorState icon={FolderOpen} cards="files" title={t('files.error.couldNotLoadThisFolder')} description={loadError} onRetry={loadFiles} />
+            <ErrorState
+              icon={FolderOpen}
+              cards="files"
+              title={t('files.error.couldNotLoadThisFolder')}
+              // No password field here, so the text does not ask for one.
+              description={loadErrorCode === 'folder_locked' ? t('files.label.thisFolderIsLocked') : loadError}
+              onRetry={loadFiles}
+            />
           ) : folders.length === 0 && files.length === 0 ? (
+            <>
+            {/* The search before the trash: a term without a hit says nothing
+                about what else is in there. */}
             <EmptyState
-              icon={isDeletedView ? Trash2 : search ? SearchX : FolderOpen}
+              icon={search ? SearchX : isDeletedView ? Trash2 : FolderOpen}
               title={
-                isDeletedView ? t('files.tooltip.trashIsEmpty')
+                lockedItemsNote ? t('common.label.trash')
                   : search ? t('files.tooltip.noFilesMatchYourSearch')
+                  : isDeletedView ? t('files.tooltip.trashIsEmpty')
                   : currentGroup ? t('files.tooltip.thisGroupIsEmpty')
                   : filterEmptyLabel ? filterEmptyLabel
                   : t('files.tooltip.thisFolderIsEmpty')
               }
               description={
-                isDeletedView ? t('files.empty.deletedFilesWaitHereUntilYouRestoreThem')
+                lockedItemsNote ? lockedItemsNote
                   : search ? t('search.label.tryADifferentSearchTerm')
+                  : isDeletedView ? t('files.empty.deletedFilesWaitHereUntilYouRestoreThem')
                   : currentGroup ? t('files.description.rightClickAnyFileOrFolderAndChooseAddToGroupTo')
                   : filterEmptyLabel ? undefined
                   : t('files.description.dropFilesOrWholeFoldersAnywhereOnThisPageToUpload')
@@ -2319,6 +2407,8 @@ export default function FilesPage() {
                   : undefined
               }
             />
+            {pager}
+            </>
           ) : (
             /* animate-content-in: bridges the cut from skeleton blocks to real
                rows with a 120ms opacity fade. Opacity only - this is data the
@@ -2533,13 +2623,7 @@ export default function FilesPage() {
                   })}
                 </div>
               )}
-              {pagination && pagination.total_pages > 1 && (
-                <div className="flex items-center justify-center gap-2 mt-6">
-                  <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => { const p = new URLSearchParams(searchParams); p.set('page', String(currentPage - 1)); setSearchParams(p); }}>{t('common.action.previous')}</Button>
-                  <span className="text-xs text-muted-foreground">{t('files.label.pageCurrentpageOfPaginationtotalPages', { page: currentPage, pageCount: pagination.total_pages })}</span>
-                  <Button variant="outline" size="sm" disabled={currentPage >= pagination.total_pages} onClick={() => { const p = new URLSearchParams(searchParams); p.set('page', String(currentPage + 1)); setSearchParams(p); }}>{t('common.next')}</Button>
-                </div>
-              )}
+              {pager}
             </div>
           )}
         </div>
@@ -2658,7 +2742,7 @@ export default function FilesPage() {
         progress={bulkProgress}
         cancelRequested={bulkCancelRequested}
         onCancel={bulkProgress?.permanent
-          ? () => { bulkCancelRef.current = true; setBulkCancelRequested(true); }
+          ? () => { bulkCancelRef.current?.abort(); setBulkCancelRequested(true); }
           : undefined}
       />
 
@@ -2689,6 +2773,7 @@ export default function FilesPage() {
           onSelect={(id) => applyBulkMove(id)}
           title={t('files.tooltip.moveToFolder')}
           confirmLabel={t('files.action.move')}
+          confirmDisabled={bulkBusy}
           excludeId={null}
         />
       )}

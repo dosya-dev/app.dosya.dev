@@ -192,3 +192,26 @@ describe('entriesFromPickedFiles', () => {
     expect(entriesFromPickedFiles([f]).entries).toEqual([]);
   });
 });
+
+it('names what could not be read, and keeps the rest', async () => {
+  const broken = { isFile: true, isDirectory: false, name: 'gone.txt', file: (_ok: unknown, fail: (e: Error) => void) => fail(new Error('NotReadable')) } as unknown as FileSystemEntry;
+  const shut = { isFile: false, isDirectory: true, name: 'Private', createReader: () => ({ readEntries: (_ok: unknown, fail: (e: Error) => void) => fail(new Error('NotAllowed')) }) } as unknown as FileSystemEntry;
+  let calls = 0;
+  const cut = { isFile: false, isDirectory: true, name: 'Cut', createReader: () => ({ readEntries: (ok: (e: FileSystemEntry[]) => void, fail: (e: Error) => void) => (calls++ === 0 ? ok([fileEntry('first.txt')]) : fail(new Error('gone'))) }) } as unknown as FileSystemEntry;
+  const res = await readDroppedEntries(dataTransfer([dirEntry('Trip', [broken, fileEntry('a.txt')]), shut, cut]));
+  expect(res.unreadable).toEqual(['Trip/gone.txt', 'Private', 'Cut']);
+  expect(res.entries.map((e) => `${e.path}/${e.file.name}`)).toEqual(['Trip/a.txt', 'Cut/first.txt']);
+  expect(res.skipped).toBe(0);
+});
+
+it('for a target without folders, a folder is not walked and takes no place under the cap', async () => {
+  let opened = 0;
+  const trip = dirEntry('Trip', [fileEntry('1.txt'), fileEntry('2.txt')]);
+  const createReader = trip.createReader.bind(trip);
+  trip.createReader = () => { opened++; return createReader(); };
+  const res = await readDroppedEntries(dataTransfer([trip, fileEntry('a.txt'), fileEntry('b.txt'), fileEntry('c.txt')]), 2, true);
+  expect(res.entries.map((e) => [e.path, e.file.name])).toEqual([['', 'a.txt'], ['', 'b.txt']]);
+  expect(res.skipped).toBe(1);
+  expect(res.hadDirectory).toBe(true);
+  expect(opened).toBe(0);
+});

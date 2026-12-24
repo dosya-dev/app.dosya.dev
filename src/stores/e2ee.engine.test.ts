@@ -107,6 +107,17 @@ describe('defaultEngine.destroyIdentity failure', () => {
 
     await expect(engine.createWorkspace('ws_1')).rejects.toThrow(/locked/);
   });
+
+  it('and the keys of the Spaces with it', async () => {
+    const engine = defaultEngine();
+    await engine.unlock('passphrase');
+    await engine.createWorkspace('ws_1');
+    apiMock.mockResolvedValueOnce(undefined);
+    await engine.destroyIdentity('hunter22');
+
+    await engine.unlock('passphrase');
+    await expect(engine.uploadFile('', 'a.txt', new Uint8Array([1]), 'ws_1')).rejects.toThrow('e2ee: no active workspace');
+  });
 });
 
 // On-device Personas opens or seals the user's personas key with the unlocked

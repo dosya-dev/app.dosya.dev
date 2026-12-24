@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { patiently } from './request-limit';
+import { tooMany } from './request-limit.test-helper';
 import {
   purgeTrashedFolder, purgeSummary, bulkPurgeStillEmptying, bulkPurgeCancelled,
   partialProgressNote, purgeProgressOf, MAX_PURGE_CALLS,
@@ -123,6 +125,66 @@ describe('purgeTrashedFolder', () => {
 
     expect(purgeOnce).not.toHaveBeenCalled();
     expect(outcome).toEqual({ complete: false, cancelled: true, filesAffected: 0, remaining: 0, calls: 0 });
+  });
+});
+
+describe('purgeTrashedFolder at the limit of requests in a minute', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('sends only the refused pass again', async () => {
+    const send = patiently();
+    const purgeOnce = vi.fn<() => Promise<PurgeResponse>>()
+      .mockResolvedValueOnce(page({ remaining: 210, files_affected: 300 }))
+      .mockRejectedValueOnce(tooMany())
+      .mockRejectedValueOnce(tooMany())
+      .mockResolvedValueOnce(page({ remaining: 10, files_affected: 200 }))
+      .mockResolvedValueOnce(page({ complete: true, remaining: 0, files_affected: 10 }));
+
+    const run = purgeTrashedFolder(() => send(purgeOnce));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(purgeOnce).toHaveBeenCalledTimes(5);
+    expect(await run).toEqual({ complete: true, cancelled: false, filesAffected: 510, remaining: 0, calls: 3 });
+  });
+
+  // The person stopped it, the limit did not: that is a cancelled folder with
+  // some files gone, as when the stop lands between two passes.
+  it('a stop during the rest ends as cancelled, with what the passes before removed', async () => {
+    const stop = new AbortController();
+    const send = patiently(stop.signal);
+    const purgeOnce = vi.fn<() => Promise<PurgeResponse>>()
+      .mockResolvedValueOnce(page({ remaining: 900, files_affected: 400 }))
+      .mockRejectedValue(tooMany());
+
+    const run = purgeTrashedFolder(() => send(purgeOnce), { shouldStop: () => stop.signal.aborted });
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(purgeOnce).toHaveBeenCalledTimes(3);
+    stop.abort();
+
+    expect(await run).toEqual({ complete: false, cancelled: true, filesAffected: 400, remaining: 900, calls: 1 });
+    expect(purgeOnce).toHaveBeenCalledTimes(3);
+  });
+
+  it('a limit that does not end is a failure like any other, with the progress on it', async () => {
+    const refusal = tooMany();
+    const send = patiently();
+    const purgeOnce = vi.fn<() => Promise<PurgeResponse>>()
+      .mockResolvedValueOnce(page({ remaining: 900, files_affected: 400 }))
+      .mockRejectedValue(refusal);
+
+    const end = purgeTrashedFolder(() => send(purgeOnce)).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(await end).toBe(refusal);
+    expect(purgeProgressOf(refusal)).toEqual({ filesAffected: 400, remaining: 900, calls: 1 });
+  });
+
+  it('another failure during a stop stays a failure', async () => {
+    const purgeOnce = vi.fn<() => Promise<PurgeResponse>>();
+    let stopped = false;
+    purgeOnce.mockImplementation(async () => { stopped = true; throw new Error('Access denied'); });
+    await expect(purgeTrashedFolder(purgeOnce, { shouldStop: () => stopped })).rejects.toThrow('Access denied');
   });
 });
 

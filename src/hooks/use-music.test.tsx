@@ -9,7 +9,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   return { ...actual, api: (...args: unknown[]) => apiMock(...args) };
 });
 
-const { useMusicLists, useMusicLibrary, useCreateMusicList, musicQueryKey } = await import('./use-music');
+const { useMusicLists, useMusicLibrary, useCreateMusicList, useReorderMusicItems, musicQueryKey } = await import('./use-music');
 const { useMusicEnabled } = await import('./use-music-enabled');
 const { useWorkspace } = await import('@/stores/workspace');
 const { useSession } = await import('@/stores/session');
@@ -104,5 +104,63 @@ describe('use-music', () => {
     await act(async () => { release({ ok: true, list: { id: 'ml_3' } }); await pending; });
     expect(spy).toHaveBeenCalledWith({ queryKey: musicQueryKey('ws_1') });
     expect(spy).not.toHaveBeenCalledWith({ queryKey: musicQueryKey('ws_2') });
+  });
+});
+
+describe('moving songs in a list', () => {
+  const FIRST = { id: 'l1', fileIds: ['b', 'a', 'c'] };
+  const SECOND = { id: 'l1', fileIds: ['b', 'c', 'a'] };
+  /** What each request asked for, in the order the requests arrived. */
+  let puts: Array<{ workspace_id: string; file_ids: string[] }>;
+  /** Answers one open request each. The server stores an order at the moment it answers. */
+  let open: Array<(error?: Error) => void>;
+  let stored: string[];
+
+  beforeEach(() => {
+    puts = []; open = []; stored = ['a', 'b', 'c'];
+    apiMock.mockImplementation((_path: string, init: { body: string }) => new Promise((resolve, reject) => {
+      const put = JSON.parse(init.body) as (typeof puts)[number];
+      puts.push(put);
+      open.push((error) => { if (error) reject(error); else { stored = put.file_ids; resolve({ ok: true }); } });
+    }));
+  });
+
+  const moveTwice = async () => {
+    const r = await renderHook(useReorderMusicItems);
+    await act(async () => { r.current.mutate(FIRST); r.current.mutate(SECOND); });
+  };
+  /** Answers what is open, the newest request first, until nothing is. */
+  const answerAll = async () => { while (open.length > 0) { open.pop()!(); await flush(); } };
+
+  it('keeps the last of two quick moves, also when the first request is the slower one', async () => {
+    await moveTwice();
+    await answerAll();
+    expect(puts.map((p) => p.file_ids)).toEqual([FIRST.fileIds, SECOND.fileIds]);
+    expect(stored).toEqual(SECOND.fileIds);
+  });
+
+  it('stores a move that had to wait in the workspace it was made in', async () => {
+    await moveTwice();
+    act(() => { useWorkspace.setState({ activeId: 'ws_2' }); });
+    await answerAll();
+    expect(puts.map((p) => p.workspace_id)).toEqual(['ws_1', 'ws_1']);
+    expect(stored).toEqual(SECOND.fileIds);
+  });
+
+  it('stores a move that had to wait when the one before it failed', async () => {
+    await moveTwice();
+    open.shift()!(new Error('offline'));
+    await flush();
+    await answerAll();
+    expect(stored).toEqual(SECOND.fileIds);
+  });
+
+  it('stores a move that had to wait although the window is hidden by then', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await moveTwice();
+      await answerAll();
+      expect(stored).toEqual(SECOND.fileIds);
+    } finally { visibility.mockRestore(); }
   });
 });

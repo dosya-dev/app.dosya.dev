@@ -9,7 +9,12 @@
  *
  * A rejected task is counted, never thrown: bulk actions report "N done, M
  * failed" rather than dying on the first error.
+ *
+ * Six in flight still send 300 requests in well under a minute, and the API
+ * takes no more than that. A task that can be one of so many sends them through
+ * patiently() (lib/request-limit.ts), which waits for room.
  */
+import { isRequestLimit, patiently } from './request-limit';
 
 export interface BulkResult<R> {
   ok: number;
@@ -26,8 +31,10 @@ export interface BulkOptions {
   onItemDone?: () => void;
   /**
    * Polled before each item starts. Once it returns true no further items are
-   * started; items already in flight run to completion. Skipped items are
-   * counted in neither `ok` nor `fail` and stay `null` in `results`.
+   * started; items already in flight run to completion, except one that was
+   * waiting at the request limit: nothing was done for it, so it is skipped
+   * too. Skipped items are counted in neither `ok` nor `fail` and stay `null`
+   * in `results`.
    */
   shouldStop?: () => boolean;
 }
@@ -54,7 +61,8 @@ export async function runBulk<T, R>(
       try {
         results[i] = await task(items[i], i);
         ok++;
-      } catch {
+      } catch (err) {
+        if (opts.shouldStop?.() && isRequestLimit(err)) return;
         fail++;
       }
       opts.onItemDone?.();
@@ -63,6 +71,31 @@ export async function runBulk<T, R>(
 
   await Promise.all(Array.from({ length: width }, worker));
   return { ok, fail, results };
+}
+
+/**
+ * The same for requests that turn up one by one, as files land: at most
+ * `limit` in flight, the others in the order they came, and all of them wait
+ * together at the request limit.
+ */
+export function takeTurns(limit: number = BULK_CONCURRENCY): <R>(request: () => Promise<R>) => Promise<R> {
+  const waiting: (() => void)[] = [];
+  let busy = 0;
+  let send = patiently();
+  return async (request) => {
+    // Nobody is waiting, so whatever the last ones ran into is over.
+    if (busy === 0) send = patiently();
+    if (busy < limit) busy++;
+    else await new Promise<void>((go) => { waiting.push(go); });
+    try {
+      return await send(request);
+    } finally {
+      // The next one takes over this place.
+      const next = waiting.shift();
+      if (next) next();
+      else busy--;
+    }
+  };
 }
 
 export interface SelectionChunk {

@@ -6,8 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // "New" menu on the files page: a folder, or a blank Markdown, text or Word
 // file in the current folder. Drives the real page through the toolbar
-// dropdown and the blank-space right-click menu; the API is mocked and the
-// PUT (a raw fetch) is stubbed.
+// dropdown and the blank-space right-click menu; the API is mocked.
 
 const apiMock = vi.fn();
 vi.mock('@/api/client', async (importOriginal) => {
@@ -28,6 +27,7 @@ vi.mock('@/components/file-viewer', () => ({
 }));
 
 const { default: FilesPage } = await import('./files');
+const { ApiError } = await import('@/api/client');
 
 /** Where the page navigated last, with its router state. */
 let where: { pathname: string; state: unknown } = { pathname: '', state: null };
@@ -45,7 +45,6 @@ beforeAll(() => {
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-const fetchMock = vi.fn();
 const openMock = vi.fn();
 
 afterEach(() => {
@@ -54,7 +53,6 @@ afterEach(() => {
   root = null;
   container = null;
   apiMock.mockReset();
-  fetchMock.mockReset();
   openMock.mockReset();
   viewerProps.mockReset();
   vi.unstubAllGlobals();
@@ -83,6 +81,8 @@ interface Opts {
   search?: { files?: unknown[]; folders?: unknown[] };
   /** The new file's row, as GET /api/files/:id returns it. */
   created?: ReturnType<typeof file>;
+  /** What the upload door throws instead of storing the new file. */
+  refused?: Error;
   /** The folder's file rows (default: notes.txt). */
   listed?: ReturnType<typeof file>[];
 }
@@ -92,6 +92,7 @@ async function render({
   permissions = { upload_files: true, create_folders: true, access_upload: true },
   search = {},
   created = file('file_new', 'Untitled.md', 'text/markdown', 0),
+  refused,
   listed = [file('file_1', 'notes.txt')],
 }: Opts = {}) {
   const listing = {
@@ -113,13 +114,13 @@ async function render({
     if (p.startsWith('/api/groups')) return Promise.resolve({ ok: true, groups: [] });
     if (p.startsWith('/api/favourites')) return Promise.resolve({ ok: true, files: [] });
     if (p.startsWith('/api/file-requests')) return Promise.resolve({ ok: true, total: 0 });
-    if (p === '/api/upload/init') return Promise.resolve({ ok: true, session_id: 'upl_1' });
+    if (p.startsWith('/api/upload/file?')) {
+      return refused ? Promise.reject(refused) : Promise.resolve({ ok: true, file: { id: created.id, name: created.name } });
+    }
     if (p.startsWith('/api/files?') && p.includes('q=')) return Promise.resolve({ ok: true, files: [], folders: [], ...search });
     if (p.startsWith(`/api/files/${created.id}`)) return Promise.resolve({ ok: true, file: created });
     return Promise.resolve(listing);
   });
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true, file: { id: created.id, name: created.name } }), { status: 201 }));
   vi.stubGlobal('open', openMock);
   openMock.mockReturnValue({});
 
@@ -182,7 +183,14 @@ async function clickCreate() {
   await settle();
 }
 
-const initCall = () => apiMock.mock.calls.find(([p]) => p === '/api/upload/init');
+/** The upload of the new file: what its address says, and how many bytes it carries. */
+const uploaded = () => {
+  const call = apiMock.mock.calls.find(([p]) => String(p).startsWith('/api/upload/'));
+  if (!call) return undefined;
+  const { pathname, searchParams } = new URL(String(call[0]), 'https://x');
+  const init = call[1] as RequestInit;
+  return { door: `${init.method} ${pathname}`, query: Object.fromEntries(searchParams), size: (init.body as Blob).size };
+};
 
 describe('files page: blank-space menu "New" group', () => {
   it('lists Folder, Markdown file, Text file and Word document under a New heading', async () => {
@@ -278,7 +286,7 @@ describe('files page: creating a blank file', () => {
     await clickCreate();
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('A file with this name already exists.');
     expect(nameInput()).not.toBeNull();
-    expect(initCall()).toBeUndefined();
+    expect(uploaded()).toBeUndefined();
   });
 
   it('a name the API finds (not loaded) is caught the same way', async () => {
@@ -289,22 +297,23 @@ describe('files page: creating a blank file', () => {
     await clickCreate();
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('A file with this name already exists.');
     expect(nameInput()).not.toBeNull();
-    expect(initCall()).toBeUndefined();
+    expect(uploaded()).toBeUndefined();
   });
 
-  it('Create inits the upload with the name, size and folder, then opens Markdown in the text editor', async () => {
-    await render();
+  it('Create uploads the file into the folder, then opens Markdown in the text editor', async () => {
+    // The server echoes the stored name; serve it back as the user typed it.
+    await render({ created: file('file_new', 'Plan.md', 'text/markdown', 0) });
     await openBlankMenu();
     await act(async () => { button('Markdown file')!.click(); });
     await settle();
     await typeName('Plan');
-    // The server echoes the stored name; serve it back as the user typed it.
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true, file: { id: 'file_new', name: 'Plan.md' } }), { status: 201 }));
     await clickCreate();
 
-    const body = JSON.parse(initCall()![1].body);
-    expect(body).toMatchObject({ workspace_id: 'ws_1', folder_id: 'fld_cur', file_name: 'Plan.md', file_size: 0, mime_type: 'text/markdown' });
-    expect(body.file_id).toBeUndefined();
+    expect(uploaded()).toEqual({
+      door: 'PUT /api/upload/file',
+      query: { workspace_id: 'ws_1', folder_id: 'fld_cur', file_name: 'Plan.md', expected_version: '0' },
+      size: 0,
+    });
     expect(toastCalls).toContainEqual({ kind: 'success', title: 'Created Plan.md', body: undefined });
     expect(nameInput()).toBeNull();
 
@@ -322,7 +331,7 @@ describe('files page: creating a blank file', () => {
     await settle();
     await act(async () => { nameInput()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     await settle();
-    expect(JSON.parse(initCall()![1].body).file_name).toBe('Untitled.txt');
+    expect(uploaded()!.query.file_name).toBe('Untitled.txt');
     expect(where.pathname).toBe('/text-editor/file_new');
   });
 
@@ -332,19 +341,16 @@ describe('files page: creating a blank file', () => {
     await act(async () => { button('Word document')!.click(); });
     await settle();
     await clickCreate();
-    const body = JSON.parse(initCall()![1].body);
-    expect(body.file_name).toBe('Untitled.docx');
-    expect(body.file_size).toBe(1735);
+    expect(uploaded()).toMatchObject({ query: { file_name: 'Untitled.docx' }, size: 1735 });
     expect(openMock).toHaveBeenCalledWith('/editor/file_doc', '_blank');
     expect(viewerProps).not.toHaveBeenCalled();
   });
 
   it("a server refusal is a toast with the server's message", async () => {
-    await render();
+    await render({ refused: new ApiError(413, JSON.stringify({ ok: false, error: 'Storage limit reached' })) });
     await openBlankMenu();
     await act(async () => { button('Markdown file')!.click(); });
     await settle();
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Storage limit reached' }), { status: 413 }));
     await clickCreate();
     const err = toastCalls.find((c) => c.kind === 'error');
     expect(err?.title).toBe('Could not create the file');

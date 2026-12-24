@@ -369,9 +369,10 @@ describe('isolation never touches choice values', () => {
     if (shape.selects.size) shapes.push(shape);
   }
 
-  it('finds the 53 select messages', () => {
+  it('finds the 55 select messages', () => {
     // 53 since album kinds added album.empty.noAlbumsOfKind (a select on the kind), 2026-12-09.
-    expect(shapes.length).toBe(53); // last: editor.description.nameSavedVersionWhen (text editor conflict dialog)
+    // 55 with the two notes about add-ons a billing period or a currency does not sell.
+    expect(shapes.length).toBe(55);
   });
 
   it('every select in ar, he and fa takes the branch its raw value picks', async () => {

@@ -1,5 +1,7 @@
 import type { ThemePref } from '@/lib/theme';
 import { isThemeId, isMode, DEFAULT_THEME, DEFAULT_MODE } from '@/lib/themes';
+import { hasPendingSignOut } from '@/lib/pending-sign-out';
+import { isRequestLimit } from '@/lib/request-limit';
 
 // Set by welcome.tsx's finish() right before it navigates away, regardless of
 // whether the PATCH that marks the tour complete actually succeeded. Read
@@ -16,6 +18,8 @@ export const TOUR_DONE_KEY = 'dosya_tour_done';
 interface MeResponseLike {
   ok: boolean;
   status: number;
+  /** The Retry-After header, in seconds. */
+  retryAfter: number | null;
   json: () => Promise<unknown>;
 }
 
@@ -54,8 +58,56 @@ function tourDoneLocally(): boolean {
   }
 }
 
+/** What a 503 says when the web app itself is switched off. Null for any other 503. */
+async function maintenanceOf(me: MeResponseLike): Promise<BootResult['maintenance']> {
+  try {
+    const body = (await me.json()) as { code?: unknown; surface?: unknown; message?: unknown };
+    if (body?.code !== 'surface_disabled') return null;
+    return {
+      surface: typeof body.surface === 'string' ? body.surface : 'web',
+      message: typeof body.message === 'string' ? body.message : null,
+    };
+  } catch { // not json
+    return null;
+  }
+}
+
+// At the request limit boot waits as told, then asks every five seconds: the
+// minute slides, so right at its end there may be no room yet, and the answer
+// would then name a whole minute more. After a server error, or when no answer
+// came, it asks three times more.
+const LIMIT_PATIENCE_MS = 90_000;
+const LIMIT_PAUSE_MS = 5_000;
+const ERROR_PAUSES_MS = [1_000, 3_000, 6_000];
+
+/**
+ * GET /api/me, asked again while the answer says nothing about the session.
+ * Only a 401 says that nobody is signed in. The request limit, a server error
+ * and a broken line pass, and each of them used to send people with a good
+ * session to /login.
+ */
+async function askMe(fetchMe: BootDeps['fetchMe']) {
+  let patience = LIMIT_PATIENCE_MS;
+  let errors = 0;
+  for (let tries = 1; ; tries++) {
+    const me = await fetchMe().catch(() => null);
+    const maintenance = me?.status === 503 ? await maintenanceOf(me) : null;
+    let pause = 0;
+    if (isRequestLimit(me)) {
+      const told = Math.max(me.retryAfter, 1) * 1000;
+      pause = Math.min(patience === LIMIT_PATIENCE_MS ? told : LIMIT_PAUSE_MS, patience);
+      patience -= pause;
+    } else if (!maintenance && (!me || me.status >= 500)) {
+      pause = ERROR_PAUSES_MS[errors++] ?? 0;
+    }
+    // While a sign-out is still owed to the server, no answer could open the app.
+    if (!pause || hasPendingSignOut()) return { me, maintenance, tries };
+    await new Promise((resolve) => { setTimeout(resolve, pause); });
+  }
+}
+
 export async function bootDashboard(deps: BootDeps): Promise<BootResult> {
-  const mePromise = deps.fetchMe();
+  const mePromise = askMe(deps.fetchMe);
   // Start immediately and absorb failures here: if /api/me says logged-out,
   // this in-flight request is abandoned and must not surface as an unhandled
   // rejection. An authed user with a failing workspaces API passes through
@@ -64,32 +116,9 @@ export async function bootDashboard(deps: BootDeps): Promise<BootResult> {
     .fetchWorkspaces()
     .catch(() => null);
 
-  let me: MeResponseLike;
-  try {
-    me = await mePromise;
-  } catch {
-    return LOGGED_OUT;
-  }
-  if (!me.ok) {
-    if (me.status === 503) {
-      try {
-        const body = (await me.json()) as { code?: unknown; surface?: unknown; message?: unknown };
-        if (body?.code === 'surface_disabled') {
-          return {
-            authed: false,
-            redirect: null,
-            themePref: null,
-            activeWorkspaceId: null,
-            maintenance: {
-              surface: typeof body.surface === 'string' ? body.surface : 'web',
-              message: typeof body.message === 'string' ? body.message : null,
-            },
-          };
-        }
-      } catch { /* not json */ }
-    }
-    return LOGGED_OUT;
-  }
+  const { me, maintenance, tries } = await mePromise;
+  if (maintenance) return { authed: false, redirect: null, themePref: null, activeWorkspaceId: null, maintenance };
+  if (!me?.ok) return LOGGED_OUT;
 
   let themePref: ThemePref | null = null;
   let tourCompleted = true;
@@ -111,7 +140,9 @@ export async function bootDashboard(deps: BootDeps): Promise<BootResult> {
   } catch { /* body already consumed / not json */ }
 
   let healedWorkspaceId: string | null = null;
-  const ws = await workspacesPromise;
+  let ws = await workspacesPromise;
+  // The list was asked for at the same bad moment as the first /api/me.
+  if (!ws && tries > 1) ws = await deps.fetchWorkspaces().catch(() => null);
   // `ok` alone is not enough: an answer with no list (Sentry DOSYA-WEB-J,
   // "s.workspaces is undefined", 2026-12-06) crashed boot with an unhandled
   // rejection. Without a list there is nothing to decide from, so it passes

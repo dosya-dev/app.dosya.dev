@@ -68,7 +68,7 @@ export function FolderLockedPanel({ folderId, folderName, onUnlocked, onBack }: 
             <div className="flex size-12 items-center justify-center rounded-full bg-muted mb-4">
                 <Lock className="size-6 text-muted-foreground" />
             </div>
-            <p className="text-sm font-medium text-foreground mb-1">
+            <p className="max-w-full break-words text-sm font-medium text-foreground mb-1">
                 {folderName ? t('files.label.foldernameIsLocked', { folderName }) : t('files.label.thisFolderIsLocked')}
             </p>
             <p className="text-xs text-muted-foreground max-w-80 mb-4">

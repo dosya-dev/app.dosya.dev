@@ -12,6 +12,38 @@ afterEach(() => {
 });
 
 const frames = () => [...document.body.querySelectorAll('iframe')];
+
+/**
+ * What a browser does with a frame and jsdom does not. Returns every address a
+ * frame in the page was sent to.
+ *
+ * A frame that has no address yet fires `load` WHILE it is being put into the
+ * page (HTML standard, "process the iframe attributes": "If url matches
+ * about:blank and initialInsertion is true: Run the iframe load event steps
+ * given element"). jsdom puts that event off when the frame has a listener and
+ * drops it when an address follows, so code that sets the address too late
+ * looks fine here and asks for nothing in a browser. That is why the event is
+ * fired by hand.
+ */
+function framesLikeABrowser(): string[] {
+  const requested: string[] = [];
+  const insert = document.body.appendChild.bind(document.body);
+  vi.spyOn(document.body, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+    insert(node);
+    if (node instanceof HTMLIFrameElement) {
+      if (node.hasAttribute('src')) requested.push(node.src);
+      else node.dispatchEvent(new Event('load'));
+    }
+    return node;
+  });
+  const src = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src')!;
+  vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLIFrameElement, url: string) {
+    src.set!.call(this, url);
+    // An address on a frame that is not in the page leads nowhere.
+    if (this.isConnected) requested.push(this.src);
+  });
+  return requested;
+}
 const ids = (n: number, prefix = 'file') => Array.from({ length: n }, (_, i) => `${prefix}_${i}`);
 
 // F4 (field report): a folder ZIP used to be fetched into memory as a Blob
@@ -210,7 +242,9 @@ describe('multi-part downloads report what failed', () => {
     expect(frames()).toHaveLength(5);
   });
 
-  it('reports a mid-sequence failure through onError, naming how many started', async () => {
+  // The page sees that a part did not become a download, never why: signed
+  // out, the hourly limit, a locked file and too much for one ZIP look alike.
+  it('reports a mid-sequence failure through onError, and says only what it can know', async () => {
     vi.useFakeTimers();
     const onError = vi.fn();
 
@@ -226,9 +260,7 @@ describe('multi-part downloads report what failed', () => {
 
     await vi.advanceTimersByTimeAsync(PART_SETTLE_MS);
     expect(onError).toHaveBeenCalledTimes(1);
-    const message = onError.mock.calls[0][0] as string;
-    expect(message).toContain('4 of 5');
-    expect(message).toContain('1');
+    expect(onError.mock.calls[0][0]).toBe('1 of 5 ZIPs did not arrive. Try again, and if it keeps happening, select fewer items.');
   });
 
   it('counts an errored frame as a failed part too', async () => {
@@ -245,7 +277,7 @@ describe('multi-part downloads report what failed', () => {
     await vi.advanceTimersByTimeAsync(PART_SETTLE_MS);
 
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][0]).toContain('3 of 5');
+    expect(onError.mock.calls[0][0]).toContain('2 of 5');
   });
 
   it('says nothing when every part started', async () => {
@@ -256,23 +288,86 @@ describe('multi-part downloads report what failed', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  // Fix round 3, MINOR 1: removal used to be one fixed 60s timer from the
-  // first part, which behind an HTTP/1.1 proxy (six connections) could tear
-  // down a part still queued. Each frame is now removed on its OWN settle,
-  // and a failed one goes immediately.
-  it('removes each frame on its own timeline, and a failed one at once', async () => {
+  it('asks for every part, although an empty frame counts as loaded the moment it is inserted', async () => {
+    vi.useFakeTimers();
+    const requested = framesLikeABrowser();
+    const onError = vi.fn();
+
+    const { parts } = await startArchiveDownload({ fileIds: manyIds }, { base: 'https://api.dosya.dev', onError });
+    // The first one goes out inside the click.
+    expect(requested).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(PART_STAGGER_MS * 4 + PART_SETTLE_MS);
+
+    expect(parts).toBe(5);
+    expect(requested).toHaveLength(5);
+    expect(requested.flatMap((url) => new URL(url).searchParams.get('file_ids')!.split(','))).toEqual(manyIds);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  // A download that began says nothing, and neither does a server that is
+  // still reading 300 folders. Taking the frame away cancels the second, so
+  // silence must never be a reason to do it.
+  it('leaves a part alone for as long as the server needs to answer', async () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    await startArchiveDownload({ fileIds: manyIds }, { base: '', onError });
+    await vi.advanceTimersByTimeAsync(PART_STAGGER_MS * 4);
+    const started = frames();
+    expect(started).toHaveLength(5);
+
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    expect(frames()).toEqual(started);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('takes a refused part out of the page at once, and only that one', async () => {
     vi.useFakeTimers();
     await startArchiveDownload({ fileIds: manyIds }, { base: '' });
     await vi.advanceTimersByTimeAsync(PART_STAGGER_MS * 4);
-    expect(frames()).toHaveLength(5);
+    const started = frames();
 
-    frames()[4].dispatchEvent(new Event('load'));
-    expect(frames()).toHaveLength(4);
+    started[4].dispatchEvent(new Event('load'));
+    expect(frames()).toEqual(started.slice(0, 4));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS * 10);
+    expect(frames()).toEqual(started.slice(0, 4));
+  });
 
-    // The first part settles first, because it started first.
-    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS - PART_STAGGER_MS * 4);
-    expect(frames()).toHaveLength(3);
+  it('corrects itself when parts are refused late, in one note for those that come together', async () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    await startArchiveDownload({ fileIds: manyIds }, { base: '', onError });
     await vi.advanceTimersByTimeAsync(PART_STAGGER_MS * 4);
-    expect(frames()).toHaveLength(0);
+    const started = frames();
+
+    started[0].dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toContain('1 of 5');
+
+    // Half a minute later the server has read the folders of two more.
+    await vi.advanceTimersByTimeAsync(30_000);
+    started[1].dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS / 2);
+    started[3].dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS);
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError.mock.calls[1][0]).toContain('3 of 5');
+  });
+
+  it('counts a part once and never says the same thing twice', async () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    await startArchiveDownload({ fileIds: manyIds }, { base: '', onError });
+    await vi.advanceTimersByTimeAsync(PART_STAGGER_MS * 4);
+    const [part] = frames();
+
+    part.dispatchEvent(new Event('error'));
+    part.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS);
+    part.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(PART_SETTLE_MS * 10);
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toContain('1 of 5');
   });
 });

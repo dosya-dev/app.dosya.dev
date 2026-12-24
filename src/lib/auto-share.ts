@@ -1,8 +1,9 @@
 // Auto share links (workspace_settings.auto_share_link) for web uploads.
 //
-// Upload init answers `auto_share_link: true` when the workspace makes a share
-// link for each uploaded file and this uploader may make one. Once such a file
-// lands, the runner asks the ordinary share door - POST /api/files/:id/share
+// Upload init, and the door that takes a small file in one request, answer
+// `auto_share_link: true` when the workspace makes a share link for each
+// uploaded file and this uploader may make one. Once such a file lands, the
+// runner asks the ordinary share door - POST /api/files/:id/share
 // with an empty body, the same door a manual share uses - so every share rule
 // (permission, confinement, hidden and lock state, disable_share_links,
 // force_share_password, the workspace default expiry and expiry ceiling, the
@@ -14,6 +15,7 @@
 // still running and summarised once the queue is quiet.
 
 import { api, apiErrorBody } from '@/api/client';
+import { takeTurns } from '@/lib/bulk-run';
 import { t } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 
@@ -29,16 +31,19 @@ export type AutoShareResult =
 /** Refusals whose server sentence the uploader should see. Everything else is skipped quietly. */
 const SHOWN_REFUSALS = new Set(['share_free_link_limit']);
 
+// Small files can land faster than the API takes these requests.
+const inTurn = takeTurns();
+
 export async function requestAutoShareLink(fileId: string, fileName: string, expiresInDays?: number): Promise<AutoShareResult> {
   try {
-    // The expiry upload init chose (the workspace default, else 7 days, like
+    // The expiry the server chose (the workspace default, else 7 days, like
     // the Share dialog's pre-fill); everything else is the server's default
     // for a share that names nothing (no password, public).
     const body = typeof expiresInDays === 'number' && expiresInDays > 0 ? { expires_in_days: expiresInDays } : {};
-    const data = await api<{ ok: boolean; link?: { url: string } }>(
+    const data = await inTurn(() => api<{ ok: boolean; link?: { url: string } }>(
       `/api/files/${encodeURIComponent(fileId)}/share`,
       { method: 'POST', body: JSON.stringify(body) },
-    );
+    ));
     if (data.ok && data.link?.url) return { kind: 'created', url: data.link.url, fileName };
     return { kind: 'skipped' };
   } catch (err) {

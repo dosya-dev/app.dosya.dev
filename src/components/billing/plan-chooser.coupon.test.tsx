@@ -115,6 +115,20 @@ describe('plan chooser promo code billing interval', () => {
     expect(container!.textContent).not.toContain('Discount');
   });
 
+  it('drops it as well when the answer about the code comes after the switch', async () => {
+    let answer: () => void = () => {};
+    validateCoupon.mockReturnValue(new Promise((resolve) => { answer = () => resolve(YEARLY_ONLY); }));
+    await render('year');
+    await applyCode('YEAR60');
+    await click('Monthly');
+    await act(async () => { answer(); });
+    for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); });
+
+    expect(container!.textContent).not.toContain('Code YEAR60 applied');
+    expect(container!.textContent).toContain('Code YEAR60 removed: it is for yearly billing only.');
+    expect(container!.textContent).not.toContain('Discount');
+  });
+
   it('keeps an unrestricted code across the switch', async () => {
     validateCoupon.mockResolvedValue({ ...YEARLY_ONLY, code: 'ANY10', value: 10, intervals: null });
     await render('year');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, apiErrorMessage } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,6 +55,10 @@ export function LockModal({ open, target, onClose, onDone }: LockModalProps) {
   // Remember the last target so the closing dialog keeps its content.
   const [shown, setShown] = useState<LockTarget | null>(target);
   if (target && target !== shown) setShown(target);
+  // Every opening starts fresh, also a second one for the same item while the
+  // first is still fading out.
+  const [opening, setOpening] = useState({ open, n: 0 });
+  if (open !== opening.open) setOpening({ open, n: open ? opening.n + 1 : opening.n });
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -64,7 +68,7 @@ export function LockModal({ open, target, onClose, onDone }: LockModalProps) {
           <DialogTitle>{t('files.heading.lockShowntypefile', { shownTypeFile: ((shown?.type ?? 'file') === 'folder' ? t('common.label.folder') : t('common.label.fileTitleCase')).toLocaleLowerCase(locale) })}</DialogTitle>
         </DialogHeader>
         {/* Keyed so a different item gets fresh state, not the last one's password. */}
-        {shown && <LockModalBody key={shown.id} target={shown} onClose={onClose} onDone={onDone} />}
+        {shown && <LockModalBody key={`${opening.n}:${shown.id}`} target={shown} onClose={onClose} onDone={onDone} />}
       </DialogContent>
     </Dialog>
   );
@@ -94,6 +98,12 @@ export function LockModalBody({ target, onClose, onDone }: { target: LockTarget;
 
   const endpoint = target.type === 'file' ? `/api/files/${target.id}/lock` : `/api/folders/${target.id}/lock`;
   const isFolder = target.type === 'folder';
+
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,7 +165,8 @@ export function LockModalBody({ target, onClose, onDone }: { target: LockTarget;
       else if (current === 'full_lock') toast.success(t('files.feedback.passwordUpdated'), t('files.feedback.targetnameNowNeedsTheNewPassword', { targetName: target.name }));
       else toast.success(t('files.feedback.lockedWithAPassword'), t('files.feedback.targetnameNowNeedsAPasswordToOpen', { targetName: target.name }));
       onDone();
-      onClose();
+      // Closed meanwhile: what is open now is another dialog.
+      if (onScreen.current) onClose();
     } catch (err) {
       toast.error(t('file-security.error.couldnTUpdateTheLock'), apiErrorMessage(err, t('common.error.canTReachTheServerCheckYourConnectionAnd')));
     } finally {

@@ -193,7 +193,12 @@ const EN_BASELINE: Record<string, string> = {
   // Re-recorded for the empty-state refit: inline rows lost the card and black tile.
   "files sidebar": "0df974176cf0",
   "dashboard sidebar": "b659ebf930bf",
-  "share modal": "9c6c8b0546fd",
+  // Re-recorded when the advanced options began to stay in the page while they
+  // are closed: their classes are found now, inside a hidden element. On screen
+  // only the recipients' border colour for a refused address was added. And for
+  // long names: every dialog has one column of its own (grid-cols-1) and breaks
+  // long words (break-words). Neither has a direction. Before: "9c6c8b0546fd".
+  "share modal": "b815701892bb",
   // Re-recorded for the empty-state refit (inline rows).
   "file detail panel": "e85c1d65aaa8",
   "file viewer": "c37df4740151",

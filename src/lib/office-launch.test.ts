@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { officeUiLocale, postToHost } from '@/lib/office-launch';
 
 describe('office launch page', () => {
@@ -82,6 +82,8 @@ describe('openInOffice', () => {
 });
 
 describe('newInOffice', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
   it('creates the first free "Document.docx" as an empty file in the folder, then opens it', async () => {
     const { vi } = await import('vitest');
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -102,13 +104,58 @@ describe('newInOffice', () => {
     expect(id).toBe('fil_new');
     const upload = new URL(calls[0].url, 'http://api.test');
     expect(upload.pathname).toBe('/api/upload/file');
-    expect(Object.fromEntries(upload.searchParams)).toEqual({ workspace_id: 'ws_1', file_name: 'Document (3).docx', folder_id: 'fld_1' });
+    expect(Object.fromEntries(upload.searchParams)).toEqual({
+      workspace_id: 'ws_1', file_name: 'Document (3).docx', folder_id: 'fld_1', expected_version: '0',
+    });
     expect(calls[0].init?.method).toBe('PUT');
     expect((calls[0].init?.body as Blob).size).toBe(0);
     expect(calls[1].url).toContain('/api/files/fil_new/wopi-launch');
     expect(submit).toHaveBeenCalledTimes(1);
     submit.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  // Files the folder holds although the listing does not name them: one made a
+  // moment ago, one this person may not see. An upload that does not ask for a
+  // new file would store the empty document as the next version of them.
+  const ANSWERS: Record<string, object> = {
+    'Document.docx': { ok: false, error: 'version_conflict', current_version: 7 },
+    'Document (2).docx': { ok: false, error: 'A file with this name already exists in this folder', code: 'name_conflict' },
+  };
+  function serveUnlisted(answers: Record<string, object>) {
+    const made: string[] = [];
+    const replaced: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://api.test');
+      if (url.pathname !== '/api/upload/file') {
+        return new Response(JSON.stringify({ ok: true, host_url: 'https://office.dosya.dev/api/wopi/host', access_token: 'tok', access_token_ttl: 9, mode: 'edit' }), { status: 200 });
+      }
+      const name = url.searchParams.get('file_name')!;
+      const status = (answers[name] as { status?: number } | undefined)?.status ?? 409;
+      if (answers[name] && (url.searchParams.get('expected_version') === '0' || status !== 409)) return new Response(JSON.stringify(answers[name]), { status });
+      (answers[name] ? replaced : made).push(name);
+      return new Response(JSON.stringify({ ok: true, file: { id: 'fil_new' } }), { status: 201 });
+    }));
+    return { made, replaced, submit: vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {}) };
+  }
+
+  it('leaves a file it was not told about alone and takes the next name', async () => {
+    const { newInOffice } = await import('@/lib/office-launch');
+    const server = serveUnlisted(ANSWERS);
+    const id = await newInOffice({ app: 'word', workspaceId: 'ws_1', folderId: null, nameTaken: async () => false }, { win: {} as Window });
+    expect(server.replaced).toEqual([]);
+    expect(server.made).toEqual(['Document (3).docx']);
+    expect(id).toBe('fil_new');
+    expect(server.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('any other refusal ends it: no second try, nothing opened', async () => {
+    const { newInOffice } = await import('@/lib/office-launch');
+    const server = serveUnlisted({ 'Document.docx': { ok: false, error: 'Storage limit reached', status: 413 } });
+    await expect(newInOffice({ app: 'word', workspaceId: 'ws_1', folderId: null, nameTaken: async () => false }, { win: {} as Window }))
+      .rejects.toMatchObject({ status: 413 });
+    expect(server.made).toEqual([]);
+    expect(server.submit).not.toHaveBeenCalled();
   });
 
   it('names Excel and PowerPoint files the way Office does', async () => {

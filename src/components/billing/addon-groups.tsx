@@ -37,11 +37,13 @@ export function AddonGroups({ addons, plan, interval, currency = "usd", qty, dis
     const photos = hasAi ? by("ai_photos") : [];
     const documents = hasAi ? by("ai_documents") : [];
     const ai = [...photos, ...documents];
-    const count = (list: CatalogAddon[]) => list.reduce((sum, a) => sum + (qty[a.id] ?? 0), 0);
-    const units = (list: CatalogAddon[]) => list.reduce((sum, a) => sum + (qty[a.id] ?? 0) * (a.ai_units ?? 0), 0);
+    // What the chosen period does not sell is left out of the cart, so it is not counted or priced either.
+    const sold = (list: CatalogAddon[]) => list.filter((a) => addonAvailableAt(a, interval));
+    const count = (list: CatalogAddon[]) => sold(list).reduce((sum, a) => sum + (qty[a.id] ?? 0), 0);
+    const units = (list: CatalogAddon[]) => sold(list).reduce((sum, a) => sum + (qty[a.id] ?? 0) * (a.ai_units ?? 0), 0);
     const block = (a: CatalogAddon) => (
         <AddonBlock key={a.id} addon={a} interval={interval} currency={currency} qty={qty[a.id] ?? 0}
-            disabled={disabled || !addonAvailableAt(a, interval)} onChange={(q) => onChange(a.id, q)} />
+            sold={addonAvailableAt(a, interval)} disabled={disabled || !addonAvailableAt(a, interval)} onChange={(q) => onChange(a.id, q)} />
     );
     const included = INCLUDED_FACTS.familyPlaces;
     const extra = count(family);
@@ -57,7 +59,7 @@ export function AddonGroups({ addons, plan, interval, currency = "usd", qty, dis
                 {plan && !disabled && (
                     <StorageComposition
                         planBytes={plan.storage_bytes}
-                        addons={storage.filter((a) => addonAvailableAt(a, interval)).map((a) => ({ id: a.id, bytes: a.storage_bytes, qty: qty[a.id] ?? 0 }))}
+                        addons={sold(storage).map((a) => ({ id: a.id, bytes: a.storage_bytes, qty: qty[a.id] ?? 0 }))}
                         usedBytes={usedBytes}
                     />
                 )}

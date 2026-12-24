@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useT } from '@/lib/i18n';
 import { timeAgo } from '@/lib/helpers';
 import { useAnchorTarget, useAnchorMarkers } from './anchor-context';
-import { anchorLabel, isOlderVersion } from './format';
+import { anchorLabel, authorName, isOlderVersion } from './format';
 import { CommentBody } from './comment-body';
 import { MentionComposer } from './mention-composer';
 import { ReportDialog } from '@/components/moderation/report-dialog';
@@ -97,6 +97,7 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
     const label = anchorLabel(c);
     const old = isOlderVersion(c, currentVersion);
     const mine = me?.id === c.user_id;
+    const author = authorName(c);
     return (
       <li
         key={c.id}
@@ -104,7 +105,7 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
         className={`rounded-lg px-2 py-2 ${isReply ? 'ms-5' : ''} ${activeCommentId === c.id ? 'ring-2 ring-primary/40' : ''}`}
       >
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-medium"><bdi>{c.user_name}</bdi></span>
+          <span className="font-medium"><bdi>{author ?? t('common.label.unknown')}</bdi></span>
           <span className="text-muted-foreground">{timeAgo(c.created_at)}</span>
           {label && (
             <button type="button" className="rounded-full bg-primary/10 px-1.5 font-mono text-[11px] text-primary-text hover:bg-primary/20" onClick={() => jump(c)}>
@@ -165,9 +166,9 @@ export function CommentsPanel({ fileId, workspaceId, currentVersion, viewingVers
               <button
                 type="button"
                 className="inline-flex min-w-0 items-center gap-1 hover:text-destructive"
-                onClick={() => setBlockRequest({ target: { userId: c.user_id }, name: c.user_name || c.user_email || null })}
+                onClick={() => setBlockRequest({ target: { userId: c.user_id }, name: author })}
               >
-                <Ban className="size-3 shrink-0" /><span className="truncate">{t('moderation.action.blockName', { name: c.user_name || c.user_email })}</span>
+                <Ban className="size-3 shrink-0" /><span className="truncate">{author ? t('moderation.action.blockName', { name: author }) : t('moderation.action.blockThisPerson')}</span>
               </button>
             </>
           )}

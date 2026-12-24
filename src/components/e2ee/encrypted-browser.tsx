@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useE2ee, errorText, spaceLabel, type EncryptedEntry, type KnownWorkspace } from '@/stores/e2ee';
+import { useE2ee, errorText, isSending, listingKey, spaceLabel, type EncryptedEntry, type KnownWorkspace } from '@/stores/e2ee';
 import { useDir, useT } from '@/lib/i18n';
 import { useRovingGrid } from '@/lib/roving-grid';
 import { useWorkspace } from '@/stores/workspace';
@@ -19,11 +19,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/lib/toast';
-import { readDroppedEntries } from '@/lib/dropped-entries';
+import { MAX_DROPPED_FILES, readDroppedEntries } from '@/lib/dropped-entries';
+import { sayLeftOut } from '@/lib/upload-drop';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { ShieldCheck, LogOut, Plus, Folder, File, Upload, Download, ChevronRight, Users, Lock } from 'lucide-react';
+import { ShieldCheck, LogOut, Plus, Folder, File, Upload, Download, ChevronRight, Users, Lock, Loader2 } from 'lucide-react';
 
 /**
  * The unlocked encrypted-workspace surface: pick/create a workspace, browse
@@ -51,7 +52,12 @@ export function EncryptedBrowser() {
   // re-filters the list (see mySpaces/sharedSpacesList below).
   const activeGlobalId = useWorkspace((s) => s.activeId);
   const entries = useE2ee((s) => s.entries);
+  const entriesKey = useE2ee((s) => s.entriesKey);
+  const folderFailed = useE2ee((s) => s.folderFailed);
   const busy = useE2ee((s) => s.busy);
+  // An upload goes on while this page is left, or shows another folder or
+  // Space. No second one is started into the same Space until it is done.
+  const uploading = useE2ee((s) => isSending(s, s.activeWorkspaceId));
   const error = useE2ee((s) => errorText(s, t));
   const lock = useE2ee((s) => s.lock);
   const createWorkspace = useE2ee((s) => s.createWorkspace);
@@ -69,9 +75,11 @@ export function EncryptedBrowser() {
   // Subfolder navigation: the store's refreshFolder/uploadFiles/downloadEntry
   // all accept an optional folderId, and listFolder can return kind:'folder'
   // entries, so a flat root-only view would leave any nested folder
-  // permanently unreachable. This local breadcrumb stack drives that folderId
-  // - no store changes needed, it's just component-local UI state.
-  const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>([]);
+  // permanently unreachable. This local breadcrumb stack drives that folderId.
+  // It is kept with the Space it leads through: in any other one it is empty.
+  const [trail, setTrail] = useState<{ spaceId: string | null; path: { id: string; name: string }[] }>({ spaceId: null, path: [] });
+  const folderPath = trail.spaceId === activeWorkspaceId ? trail.path : [];
+  const setFolderPath = (path: { id: string; name: string }[]) => setTrail({ spaceId: useE2ee.getState().activeWorkspaceId, path });
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Album in Vault (B3): which view of the open Space shows, and the album
   // open inside Albums. Both go back to Files whenever the Space changes.
@@ -127,9 +135,6 @@ export function EncryptedBrowser() {
     roving.containerRef.current?.querySelector<HTMLElement>('[data-roving-index="0"]')?.focus();
   });
 
-  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
-  const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : '';
-
   // P2e: split the flat Space list into this account's OWN Spaces scoped to
   // the active global workspace ("My Spaces" - plus a null-scope legacy
   // fallback so pre-P2e Spaces don't vanish) and every Space shared WITH this
@@ -141,6 +146,18 @@ export function EncryptedBrowser() {
     (w) => !w.shared && (w.globalWorkspaceId === activeGlobalId || w.globalWorkspaceId == null),
   );
   const sharedSpacesList = workspaces.filter((w) => w.shared);
+  // Only a Space from those lists is on screen. One of another storage
+  // workspace stays open behind it, and shows again once that is back.
+  const activeWorkspace = [...mySpaces, ...sharedSpacesList].find((w) => w.id === activeWorkspaceId) ?? null;
+  const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : '';
+  // The cards wait until the entries in the store are this folder's own.
+  const here = listingKey(activeWorkspaceId, currentFolderId);
+  const listed = entriesKey === null || entriesKey === here;
+  // Files are on their way into this very folder, so it is not empty.
+  const filling = useE2ee((s) => s.sending[here] !== undefined) && entries.length === 0;
+  // Why there are none, also when this page was left and opened again since.
+  const folderProblem = folderError ?? (folderFailed && !listed ? t('vault.error.couldNotLoadFolder') : null);
+  const waiting = busy || ((!listed || filling) && !folderProblem);
 
   // On mount (i.e. right after unlock - this component only renders once
   // status === 'unlocked') AND whenever the active global workspace changes,
@@ -148,6 +165,14 @@ export function EncryptedBrowser() {
   // and a fresh invite show up in the bar below without a manual refresh.
   useEffect(() => {
     void loadSpaces();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGlobalId]);
+
+  // The store still has what was listed when this page was left, in whichever
+  // folder that was, or is still at it. The path starts at the root again, so
+  // list the root.
+  useEffect(() => {
+    if (activeWorkspace && (busy || !listed)) void loadFolder(currentFolderId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGlobalId]);
 
@@ -168,51 +193,57 @@ export function EncryptedBrowser() {
     const after = useE2ee.getState().error;
     setSpacesError(after !== null && after !== before ? lastFailure() : null);
   };
+  // Only the last load of each kind says whether it failed: an earlier one
+  // that comes back late was for another folder or Space.
+  const loads = useRef({ folder: 0, members: 0 });
   const loadFolder = async (folderId: string) => {
+    const load = ++loads.current.folder;
     setFolderError(null);
     await refreshFolder(folderId);
-    setFolderError(lastFailure());
+    if (load === loads.current.folder) setFolderError(lastFailure());
   };
   const loadMembers = async () => {
+    const load = ++loads.current.members;
     setMembersError(null);
     await refreshMembers();
-    setMembersError(lastFailure());
+    if (load === loads.current.members) setMembersError(lastFailure());
+  };
+  /** The root folder and the members of the Space that just opened. */
+  const loadSpace = async (id: string) => {
+    setFolderPath([]);
+    setMembersError(null);
+    await loadFolder('');
+    if (useE2ee.getState().activeWorkspaceId === id) await loadMembers();
   };
 
   const handleSelectWorkspace = async (id: string) => {
-    setFolderPath([]);
     setViewState('files');
     setOpenAlbumId(null);
-    setFolderError(null);
-    setMembersError(null);
     await openWorkspace(id);
     // Only follow up with a listing if the open actually succeeded - the
     // engine rejects unknown/un-openable workspaces, and firing
     // refreshFolder anyway would overwrite that error with a generic
     // "Could not load folder." message.
-    if (useE2ee.getState().activeWorkspaceId === id) {
-      await loadFolder('');
-      await loadMembers();
-    }
+    if (useE2ee.getState().activeWorkspaceId === id) await loadSpace(id);
   };
 
   const handleCreateWorkspace = async () => {
     const name = newWsName.trim();
     if (!name) return;
+    const known = useE2ee.getState().workspaces.map((w) => w.id);
     await createWorkspace(name);
-    const state = useE2ee.getState();
-    if (!state.error && state.activeWorkspaceId) {
+    const id = useE2ee.getState().activeWorkspaceId;
+    if (id && !known.includes(id)) {
       setNewWsOpen(false);
       setNewWsName('');
-      setFolderPath([]);
-      await loadFolder('');
+      await loadSpace(id);
     }
   };
 
   const handleOpenFolder = async (entry: EncryptedEntry) => {
     // Only when the card had focus (a keyboard open): a pointer open leaves focus alone.
     focusFirstCard.current = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-roving-index');
-    setFolderPath((prev) => [...prev, { id: entry.id, name: entry.name }]);
+    setFolderPath([...folderPath, { id: entry.id, name: entry.name }]);
     await loadFolder(entry.id);
   };
 
@@ -248,9 +279,11 @@ export function EncryptedBrowser() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault(); e.stopPropagation(); setDragging(false);
     if (!activeWorkspaceId) return;
-    void readDroppedEntries(e.dataTransfer).then((tree) => {
-      const loose = tree.entries.filter((entry) => entry.path === '').map((entry) => entry.file);
-      if (loose.length > 0) uploadFiles(loose, currentFolderId);
+    void readDroppedEntries(e.dataTransfer, MAX_DROPPED_FILES, true).then((tree) => {
+      const loose = tree.entries.map((entry) => entry.file);
+      // Into the Space and folder they were dropped on, also when reading them took a while.
+      if (loose.length > 0) uploadFiles(loose, currentFolderId, activeWorkspaceId);
+      sayLeftOut(tree);
       if (tree.hadDirectory) {
         toast.info(
           t('vault.error.foldersAreNotSupportedInTheVaultYet'),
@@ -422,23 +455,23 @@ export function EncryptedBrowser() {
                   <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setMembersOpen(true)}>
                     <Users className="size-3.5" /> {t('common.action.members')}
                   </Button>
-                  <Button size="sm" className="gap-1.5" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-                    <Upload className="size-3.5" /> {t('common.action.upload')}
+                  <Button size="sm" className="gap-1.5" onClick={() => fileInputRef.current?.click()} disabled={busy || uploading}>
+                    {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />} {t(uploading ? 'upload.heading.uploading' : 'common.action.upload')}
                   </Button>
                 </div>
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileInput} />
               </div>
 
-              {busy ? (
+              {waiting ? (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
                   {Array.from({ length: 8 }).map((_, i) => (
                     <Skeleton key={i} className="aspect-3/2 w-full rounded-xl" />
                   ))}
                 </div>
-              ) : folderError ? (
+              ) : folderProblem ? (
                 <ErrorState
                   title={t('vault.error.couldNotLoadFolder')}
-                  description={folderError === t('vault.error.couldNotLoadFolder') ? null : folderError}
+                  description={folderProblem === t('vault.error.couldNotLoadFolder') ? null : folderProblem}
                   onRetry={() => { void loadFolder(currentFolderId); }}
                   icon={Folder}
                   cards="files"
@@ -449,7 +482,7 @@ export function EncryptedBrowser() {
                   cards="files"
                   title={t('files.tooltip.thisFolderIsEmpty')}
                   description={t('vault.empty.filesYouAddHereAreEncryptedInThisBrowserFirst')}
-                  primary={{ label: t('common.action.uploadFiles'), onClick: () => fileInputRef.current?.click(), icon: Upload, disabled: busy }}
+                  primary={{ label: t('common.action.uploadFiles'), onClick: () => fileInputRef.current?.click(), icon: Upload, disabled: busy || uploading }}
                 />
               ) : (
                 <div ref={roving.containerRef} data-nav-grid="" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
@@ -460,7 +493,7 @@ export function EncryptedBrowser() {
                       <EncryptedFileCard
                         key={entry.id}
                         name={entry.name}
-                        onDownload={() => downloadEntry(entry.id, entry.name, currentFolderId)}
+                        onDownload={() => downloadEntry(entry.id, entry.name, entry.folderId ?? currentFolderId)}
                         control={roving.itemProps(i)}
                       />
                     ),

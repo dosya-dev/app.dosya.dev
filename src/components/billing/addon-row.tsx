@@ -26,10 +26,11 @@ function addonLine(addon: CatalogAddon, qty: number, t: T): string {
  * One add-on as a block: its name, the unit price on the chosen interval, a
  * stepper, and a line that reads as a limit at zero ("up to 50 × 100 GB")
  * and as a sum once some are chosen ("200 GB added · $4/mo"). A block with
- * a count is tinted in the ledger's add-on blue.
+ * a count is tinted in the ledger's add-on blue. Not `sold` on the chosen
+ * interval, it has no price to show.
  */
-export function AddonBlock({ addon, interval, currency = "usd", qty, disabled, onChange }: {
-    addon: CatalogAddon; interval: "month" | "year"; currency?: Currency; qty: number; disabled: boolean; onChange: (qty: number) => void;
+export function AddonBlock({ addon, interval, currency = "usd", qty, sold = true, disabled, onChange }: {
+    addon: CatalogAddon; interval: "month" | "year"; currency?: Currency; qty: number; sold?: boolean; disabled: boolean; onChange: (qty: number) => void;
 }) {
     const t = useT();
     const unit = interval === "year" ? (addon.price_yearly ?? 0) : addon.price_monthly;
@@ -49,9 +50,11 @@ export function AddonBlock({ addon, interval, currency = "usd", qty, disabled, o
         >
             <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[15px] font-bold tracking-[-0.01em]">{name}</span>
-                <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
-                    <b className="font-bold text-foreground">{formatCents(unit, currency)}</b>{per}
-                </span>
+                {sold && (
+                    <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
+                        <b className="font-bold text-foreground">{formatCents(unit, currency)}</b>{per}
+                    </span>
+                )}
             </div>
             <div className="inline-flex w-max items-center overflow-hidden rounded-lg border bg-card" role="group" aria-label={name}>
                 <button
@@ -76,8 +79,9 @@ export function AddonBlock({ addon, interval, currency = "usd", qty, disabled, o
             </div>
             <div className={cn("flex justify-between gap-2 font-mono text-[11px] tabular-nums", on ? "text-foreground" : "text-muted-foreground")}>
                 <span>{addonLine(addon, qty, t)}</span>
-                {on && <span>{formatCents(unit * qty, currency)}{per}</span>}
+                {on && sold && <span>{formatCents(unit * qty, currency)}{per}</span>}
             </div>
+            {addon.retired && sold && <p className="text-[11px] leading-relaxed text-muted-foreground">{t("billing.description.keepOrLowerCannotRaiseAgain")}</p>}
         </div>
     );
 }

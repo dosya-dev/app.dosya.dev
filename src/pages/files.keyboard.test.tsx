@@ -223,3 +223,35 @@ describe('Files toolbar names', () => {
     expect(container!.querySelector('button[aria-label="List"]')!.getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('keys pressed in the viewer or a dialog', () => {
+  it('do not reach the list behind the viewer', async () => {
+    await render('list');
+    open('notes.txt').focus();
+    await press('Enter');
+    const viewer = document.querySelector<HTMLElement>('[data-viewer-root]')!;
+    expect(viewer).not.toBeNull();
+    const e = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true });
+    await act(async () => { viewer.dispatchEvent(e); });
+    expect(e.defaultPrevented).toBe(false);
+    expect(checked('notes.txt')).toBe(false);
+    await act(async () => { viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })); });
+    await settle();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('do not reach it behind a dialog either, and do reach it with neither open', async () => {
+    await render('list');
+    open('notes.txt').focus();
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    const inside = dialog.appendChild(document.createElement('button'));
+    inside.focus();
+    await press('a', { ctrlKey: true });
+    expect(checked('notes.txt')).toBe(false);
+    dialog.remove();
+    open('notes.txt').focus();
+    await press('a', { ctrlKey: true });
+    expect(checked('notes.txt')).toBe(true);
+  });
+});

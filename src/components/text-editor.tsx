@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Save } from 'lucide-react';
-import { api, API_BASE } from '@/api/client';
-import { apiErrorMessage } from '@/api/client';
+import { api } from '@/api/client';
+import { apiErrorCode, apiErrorMessage } from '@/api/client';
 import { toast } from '@/lib/toast';
 import { langFromExtension } from '@/lib/text-detect';
 import { t, useT } from '@/lib/i18n';
@@ -16,6 +16,8 @@ interface Props {
   file: { id: string; name: string; mime_type: string };
   rawUrl: string;
   workspaceId: string;
+  /** The number of the current version, as far as the viewer knows it. */
+  currentVersion?: number | null;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -38,22 +40,30 @@ async function loadLanguage(lang: string) {
   }
 }
 
-export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved }: Props) {
+export function TextEditorOverlay({ file, rawUrl, workspaceId, currentVersion, onClose, onSaved }: Props) {
   const tr = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<import('@codemirror/view').EditorView | null>(null);
   const [saving, setSaving] = useState(false);
   const [initialRawUrl] = useState(rawUrl); // freeze at mount - later editorRawUrl churn must not rebuild the editor and drop edits
+  // A save names the version it started from, and is refused when somebody else
+  // has made a newer one since. Then closing the editor brings in that one.
+  const [startedFrom] = useState(currentVersion);
+  const outdated = useRef(false);
   // Unsaved edits: closing asks first, as the full-page editor does
   // (field report 2026-12-04: X on a .json file dropped the edit silently).
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const saveRef = useRef<() => void>(() => {});
 
+  const leave = () => {
+    if (outdated.current) onSaved();
+    onClose();
+  };
   const requestClose = () => {
     if (dirty) setConfirmClose(true);
-    else onClose();
+    else leave();
   };
 
   // Keep keystrokes typed in the editor from bubbling to the document-level
@@ -98,7 +108,7 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
     let cancelled = false;
     (async () => {
       try {
-        const text = await fetch(initialRawUrl, { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject()));
+        const text = await fetch(initialRawUrl, { credentials: 'include', cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject()));
         if (cancelled || !containerRef.current) return;
         const { EditorView, basicSetup } = await import('codemirror');
         const { oneDark } = await import('@codemirror/theme-one-dark');
@@ -136,33 +146,22 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
     if (!view || saving) return;
     setSaving(true);
     try {
-      const content = view.state.doc.toString();
-      const blob = new Blob([content], { type: file.mime_type || 'text/plain' });
-      const init = await api<{ ok: boolean; session_id?: string; error?: string }>('/api/upload/init', {
-        method: 'POST',
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          file_id: file.id,
-          file_name: file.name,
-          file_size: blob.size,
-          mime_type: file.mime_type || 'text/plain',
-        }),
-      });
-      if (!init.ok || !init.session_id) { toast.error(t('common.error.saveFailed'), init.error ?? t('common.error.couldNotStartUpload')); setSaving(false); return; }
-      const put = await fetch(`${API_BASE}/api/upload/${init.session_id}`, {
+      const type = file.mime_type || 'text/plain';
+      const query = new URLSearchParams({ workspace_id: workspaceId, file_id: file.id, file_name: file.name });
+      if (startedFrom) query.set('expected_version', String(startedFrom));
+      await api(`/api/upload/file?${query}`, {
         method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': file.mime_type || 'text/plain' },
-        body: blob,
+        headers: { 'Content-Type': type },
+        body: new Blob([view.state.doc.toString()], { type }),
       });
-      const putData = await put.json() as { ok: boolean; error?: string };
-      if (!put.ok || !putData.ok) { toast.error(t('common.error.saveFailed'), putData.error ?? t('common.error.failedToSave')); setSaving(false); return; }
       toast.success(t('common.feedback.saved'), t('common.feedback.fileSavedAsNewVersion'));
       setDirty(false);
       onSaved();
       onClose();
     } catch (err) {
-      toast.error(t('common.error.saveFailed'), apiErrorMessage(err));
+      // What was typed stays in the editor, to be copied.
+      if (apiErrorCode(err) === 'version_conflict') outdated.current = true;
+      toast.error(t('common.error.saveFailed'), outdated.current ? t('editor.description.thisFileChangedSinceYouOpenedIt') : apiErrorMessage(err));
       setSaving(false);
     }
   };
@@ -195,7 +194,7 @@ export function TextEditorOverlay({ file, rawUrl, workspaceId, onClose, onSaved 
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" autoFocus onClick={() => setConfirmClose(false)}>{tr('editor.action.keepEditing')}</Button>
-            <Button variant="destructive" onClick={() => { setConfirmClose(false); onClose(); }}>{tr('editor.action.discardChanges')}</Button>
+            <Button variant="destructive" onClick={() => { setConfirmClose(false); leave(); }}>{tr('editor.action.discardChanges')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

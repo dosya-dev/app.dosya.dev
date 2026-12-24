@@ -12,15 +12,16 @@ import { SectionSkeleton, type Session } from './shared';
 
 export default function SessionsPage() {
   const [sessions, setSessions] = useState<Session[] | null>(null);
-  // A failed first load used to fall through to "No sessions". A failed reload
-  // keeps the rows already on screen.
+  // A failed first load used to fall through to "No sessions". A reload follows
+  // signing out the other devices: when it fails, the rows on screen are the
+  // devices that were just signed out, so they are not kept.
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
     setLoadError(null);
     const res = await req<{ ok: boolean; sessions: Session[]; error?: string }>('/api/me/sessions');
-    if (res.ok) setSessions(res.sessions ?? []);
-    else setLoadError(res.error ?? '');
+    setSessions(res.ok ? res.sessions ?? [] : null);
+    setLoadError(res.ok ? null : res.error ?? '');
   }, []);
 
   useEffect(() => { void loadSessions(); }, [loadSessions]);

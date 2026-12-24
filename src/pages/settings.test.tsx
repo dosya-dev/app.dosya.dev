@@ -190,6 +190,12 @@ describe('WorkspaceInfoSection - location', () => {
   // Press every Save the section has, then read what actually went out.
   it('never sends default_region or available_regions, whatever is saved', async () => {
     await renderInfo();
+    // The icon's Save writes what was changed, so change something.
+    const initials = container!.querySelector<HTMLInputElement>('input[maxlength="3"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(initials, 'QQ');
+      initials.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const saves = [...container!.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Save');
     expect(saves.length).toBeGreaterThan(0);
     for (const b of saves) await act(async () => { b.click(); await Promise.resolve(); });

@@ -1,5 +1,5 @@
 import { formatDateWith, formatNumber } from '@/lib/format-locale';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Lock, EyeOff, Share2, MessageSquare } from 'lucide-react';
 import { CopyCheck } from '@/components/ui/copy-check';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,9 +36,12 @@ export function FileInfoDialog({ target, location, onClose }: {
   location?: string;
   onClose: () => void;
 }) {
+  // The first control is the ID, at the end: with the focus on it, a dialog
+  // taller than the window would open scrolled past the name.
+  const panel = useRef<HTMLDivElement>(null);
   return (
     <Dialog open={!!target} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent ref={panel} initialFocus={panel} className="max-h-[90vh] max-w-md overflow-y-auto">
         {target?.type === 'file' && <FileInfo file={target.item} location={location} />}
         {target?.type === 'folder' && <FolderInfo folder={target.item} location={location} />}
       </DialogContent>
@@ -93,7 +96,7 @@ function Header({ thumb, name, subtitle, version }: { thumb: React.ReactNode; na
   const t = useT();
   return (
     <DialogHeader>
-      <div className="flex items-center gap-3 text-start">
+      <div className="flex items-center gap-3 pe-6 text-start">
         <div className="size-14 shrink-0 rounded-lg overflow-hidden bg-muted flex items-center justify-center">{thumb}</div>
         <div className="min-w-0">
           <DialogTitle className="text-base leading-snug break-words flex items-center gap-2">

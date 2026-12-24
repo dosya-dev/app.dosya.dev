@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { purgeProgressOf, type PurgeResponse } from './folder-purge';
 import { MAX_TRASH_CALLS, trashFolderInPasses } from './folder-trash';
+import { patiently } from './request-limit';
+import { tooMany } from './request-limit.test-helper';
 
 const pass = (over: Partial<PurgeResponse>): PurgeResponse => ({ ok: true, permanent: false, ...over });
 
@@ -39,6 +41,27 @@ describe('trashFolderInPasses', () => {
 
     await expect(trashFolderInPasses('fld_1', request)).rejects.toBe(failure);
     expect(purgeProgressOf(failure)).toEqual({ filesAffected: 500, remaining: 500, calls: 1 });
+  });
+
+  it('sends only the pass the request limit refused again, and counts nothing twice', async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn<(path: string) => Promise<PurgeResponse>>()
+        .mockResolvedValueOnce(pass({ complete: false, remaining: 600, files_affected: 500 }))
+        .mockRejectedValueOnce(tooMany())
+        .mockResolvedValueOnce(pass({ complete: true, remaining: 0, files_affected: 600 }));
+      const send = patiently();
+      const seen: number[] = [];
+
+      const run = trashFolderInPasses('fld_1', (path) => send(() => request(path)), (moved) => seen.push(moved));
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(await run).toEqual({ complete: true, cancelled: false, filesAffected: 1100, remaining: 0, calls: 2 });
+      expect(seen).toEqual([500, 1100]);
+      expect(request).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('allows far more passes than a purge, because each one moves few files', async () => {

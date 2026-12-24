@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
-import { api } from '@/api/client';
+import { useState, useEffect, useRef } from 'react';
+import { api, apiErrorMessage } from '@/api/client';
+import { useSession } from '@/stores/session';
 import { useWorkspace } from '@/stores/workspace';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Eye, EyeOff, UserMinus, Shield, Loader2, Check } from 'lucide-react';
+import { Eye, EyeOff, UserMinus, Shield, Loader2, Check, type LucideIcon } from 'lucide-react';
 import { toast } from '@/lib/toast';
-import { useT, useLocale } from '@/lib/i18n';
+import { t as tNow, useT, useLocale } from '@/lib/i18n';
 
 interface HideModalProps {
   open: boolean;
@@ -25,41 +27,117 @@ type HiddenMode = 'none' | 'everyone' | 'users' | 'roles' | 'only_users';
 interface Member { user_id: string; name: string; email: string; role_id: string; is_you: boolean }
 interface Role { id: string; name: string }
 
+/** Long enough for a slow link, short enough that nobody waits on a dead one. */
+const LOAD_TIMEOUT_MS = 15_000;
+
+/**
+ * Changes on their way, by address. What is saved is read after them: read
+ * before, it is the old state, and Apply would put that back.
+ */
+const running = new Map<string, Promise<unknown>>();
+
+/**
+ * One read for the open dialog, with a deadline. The returned cleanup ends it,
+ * so an answer that comes after the dialog closed or moved to another item is
+ * dropped.
+ */
+function load<T extends { ok: boolean }>(path: string, onData: (data: T) => void, onError: (why: string) => void): () => void {
+  let live = true;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), LOAD_TIMEOUT_MS);
+  const unreachable = () => tNow('common.error.canTReachTheServerCheckYourConnectionAnd');
+  const read = () => api<T>(path, { signal: ctrl.signal });
+  const change = running.get(path);
+  (change
+    ? Promise.race([change, new Promise((_, stop) => ctrl.signal.addEventListener('abort', stop))]).then(read)
+    : read())
+    .then((data) => {
+      if (!live) return;
+      if (data?.ok) onData(data); else onError(unreachable());
+    })
+    .catch((err: unknown) => { if (live) onError(apiErrorMessage(err, unreachable())); })
+    .finally(() => clearTimeout(timer));
+  return () => { live = false; clearTimeout(timer); ctrl.abort(); };
+}
+
 export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
   const t = useT();
   const { locale } = useLocale();
   const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
+  // What the server has saved, or null while it is not known: loading, or the
+  // read failed (`stateError` says why). Nothing can be applied until it is,
+  // because Apply overwrites it.
+  const [saved, setSaved] = useState<{ mode: HiddenMode; targets: string[] } | null>(null);
+  const [stateError, setStateError] = useState('');
   const [mode, setMode] = useState<HiddenMode>('none');
   const [selectedTargets, setSelectedTargets] = useState<Set<string>>(new Set());
-  const [members, setMembers] = useState<Member[]>([]);
-  const [roles, setRoles] = useState<Role[]>([]);
+  // The lists only put names in the pickers. Either can be refused on its own
+  // (a role may hide files and not see the Team page); null is "not loaded".
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [membersError, setMembersError] = useState('');
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [rolesError, setRolesError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(false);
   const [error, setError] = useState('');
-  const [albumManaged, setAlbumManaged] = useState(false);
+  // Bumped by Try again, to read once more.
+  const [stateAttempt, setStateAttempt] = useState(0);
+  const [listsAttempt, setListsAttempt] = useState(0);
+
+  // Each opening starts with nothing known, in the same render, so the item
+  // shown before can neither be seen nor applied while this one loads.
+  const endpoint = target ? `/api/${target.type === 'file' ? 'files' : 'folders'}/${target.id}/hide` : null;
+  const openFor = open ? endpoint : null;
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (shownFor !== openFor) {
+    setShownFor(openFor);
+    if (openFor) {
+      setLoading(false);
+      setSaved(null);
+      setStateError('');
+      setError('');
+      setMembers(null);
+      setMembersError('');
+      setRoles(null);
+      setRolesError('');
+    }
+  }
+  // The opening on screen, an object of its own each time. An answer to Apply
+  // can come after the dialog was closed, and open for another item by then.
+  const opening = useRef<object | null>(null);
+  useEffect(() => {
+    opening.current = openFor ? {} : null;
+    return () => { opening.current = null; };
+  }, [openFor]);
 
   useEffect(() => {
-    if (!open || !target) return;
-    setError('');
-    setAlbumManaged(false);
-    setFetching(true);
+    if (!openFor) return;
+    return load<{ ok: boolean; hidden_mode?: string; rules?: { target_id: string }[] }>(openFor, (data) => {
+      const state = { mode: (data.hidden_mode ?? 'none') as HiddenMode, targets: (data.rules ?? []).map((r) => r.target_id) };
+      setSaved(state);
+      setMode(state.mode);
+      setSelectedTargets(new Set(state.targets));
+    }, setStateError);
+  }, [openFor, stateAttempt]);
 
-    const ep = target.type === 'file' ? `/api/files/${target.id}/hide` : `/api/folders/${target.id}/hide`;
+  useEffect(() => {
+    if (!openFor) return;
+    return load<{ ok: boolean; members?: Member[] }>(`/api/team?workspace_id=${wsId}`, (data) => setMembers(data.members ?? []), setMembersError);
+  }, [openFor, wsId, listsAttempt]);
 
-    Promise.all([
-      api<{ ok: boolean; hidden_mode?: string; rules?: { target_id: string }[] }>(ep),
-      api<{ ok: boolean; members?: Member[] }>(`/api/team?workspace_id=${wsId}`),
-      api<{ ok: boolean; roles?: Role[] }>(`/api/roles?workspace_id=${wsId}`),
-    ]).then(([hideData, teamData, rolesData]) => {
-      if (hideData.ok) {
-        setMode((hideData.hidden_mode ?? 'none') as HiddenMode);
-        setAlbumManaged(hideData.hidden_mode === 'only_users');
-        setSelectedTargets(new Set((hideData.rules ?? []).map((r) => r.target_id)));
-      }
-      if (teamData.ok && teamData.members) setMembers(teamData.members);
-      if (rolesData.ok && rolesData.roles) setRoles(rolesData.roles);
-    }).catch(() => {}).finally(() => setFetching(false));
-  }, [open, target, wsId]);
+  useEffect(() => {
+    if (!openFor) return;
+    return load<{ ok: boolean; roles?: Role[] }>(`/api/roles?workspace_id=${wsId}`, (data) => setRoles(data.roles ?? []), setRolesError);
+  }, [openFor, wsId, listsAttempt]);
+
+  const retryLists = () => { setMembersError(''); setRolesError(''); setListsAttempt((n) => n + 1); };
+  const retryState = () => { setStateError(''); setStateAttempt((n) => n + 1); retryLists(); };
+
+  // Picking the saved mode again brings its people or roles back, so a list
+  // whose names never loaded is not lost by a look at another option.
+  const pickMode = (next: HiddenMode) => {
+    setMode(next);
+    setSelectedTargets(new Set(next === saved?.mode ? saved.targets : []));
+  };
 
   const toggleTarget = (id: string) => {
     setSelectedTargets((prev) => {
@@ -70,39 +148,47 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
   };
 
   const handleSubmit = async () => {
-    if (!target) return;
+    if (!endpoint || !target || !saved) return;
     setError('');
-    setLoading(true);
-    const ep = target.type === 'file' ? `/api/files/${target.id}/hide` : `/api/folders/${target.id}/hide`;
-    try {
-      const body: Record<string, unknown> = { hidden_mode: mode };
-      if (mode === 'users' || mode === 'roles') {
-        if (selectedTargets.size === 0) {
-          setError(t('files.error.selectAtLeastOneModeusersSelectTrueUserOtherRole', { modeUsers: mode === 'users' ? 'true' : 'false' }));
-          setLoading(false);
-          return;
-        }
-        body.targets = Array.from(selectedTargets);
+    const body: Record<string, unknown> = { hidden_mode: mode };
+    if (mode === 'users' || mode === 'roles') {
+      if (selectedTargets.size === 0) {
+        setError(t('files.error.selectAtLeastOneModeusersSelectTrueUserOtherRole', { modeUsers: mode === 'users' ? 'true' : 'false' }));
+        return;
       }
-      const res = await api<{ ok: boolean; error?: string }>(ep, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
+      body.targets = Array.from(selectedTargets);
+    }
+    const mine = opening.current;
+    const isHere = () => opening.current === mine;
+    const fail = (why: string) => {
+      if (isHere()) setError(why);
+      else toast.error(t('file-security.error.failedToUpdateVisibility'), target.name);
+    };
+    setLoading(true);
+    const change = api<{ ok: boolean; error?: string }>(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }).finally(() => running.delete(endpoint));
+    running.set(endpoint, change.catch(() => {}));
+    try {
+      const res = await change;
       if (res.ok) {
         toast.success(mode === 'none' ? t('files.feedback.fileUnhidden') : t('files.feedback.fileHidden'), mode === 'none' ? t('files.feedback.thisFileIsNowVisibleToEveryone') : t('files.feedback.thisFileIsNowHidden'));
         onDone();
-        onClose();
+        if (isHere()) onClose();
       } else {
-        setError(res.error ?? t('common.error.failed'));
+        fail(res.error ?? t('common.error.failed'));
       }
-    } catch {
-      setError(t('file-security.error.failedToUpdateVisibility'));
+    } catch (err) {
+      fail(apiErrorMessage(err, t('file-security.error.failedToUpdateVisibility')));
     }
-    setLoading(false);
+    if (isHere()) setLoading(false);
   };
 
   // You can't hide your own files from yourself or your own role - still shown, but disabled.
-  const myRoleId = members.find((m) => m.is_you)?.role_id;
+  // The session knows your role too, for when the member list is refused.
+  const sessionRoleId = useSession((s) => s.workspaces?.find((w) => w.id === wsId)?.role_id);
+  const myRoleId = members?.find((m) => m.is_you)?.role_id ?? sessionRoleId;
 
   const MODES: { value: HiddenMode; label: string; desc: string; icon: React.ReactNode }[] = [
     { value: 'none', label: t('files.label.visible'), desc: t('files.description.everyoneCanSeeThis'), icon: <Eye className="size-4 text-muted-foreground" /> },
@@ -118,16 +204,18 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
           <DialogTitle>{t('files.heading.hideTargettype', { targetType: target ? (target.type === 'file' ? t('common.label.fileTitleCase') : t('common.label.folder')).toLocaleLowerCase(locale) : '' })}</DialogTitle>
         </DialogHeader>
 
-        {fetching ? (
+        {stateError ? (
+          <ErrorState compact icon={EyeOff} description={stateError} onRetry={retryState} />
+        ) : !saved ? (
           <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
         ) : (
           <div className="space-y-2">
-            {albumManaged && (
+            {saved.mode === 'only_users' && (
               <p dir="auto" className="text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
                 {t('file-security.description.thisFolderBelongsToAnAlbumOnlyTheAlbumSOwner')}
               </p>
             )}
-            <RadioGroup value={mode} onValueChange={(v) => { setMode(v as HiddenMode); setSelectedTargets(new Set()); }}>
+            <RadioGroup value={mode} onValueChange={(v) => pickMode(v as HiddenMode)}>
               {MODES.map((m) => (
                 <label
                   key={m.value}
@@ -143,7 +231,9 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
             </RadioGroup>
 
             {/* User picker */}
-            {mode === 'users' && (
+            {mode === 'users' && (!members ? (
+              <PickerNotLoaded why={membersError} icon={UserMinus} onRetry={retryLists} />
+            ) : (
               <div className="border rounded-lg max-h-40 overflow-y-auto">
                 {members.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-3">{t('file-security.empty.noMembersFound')}</p>
@@ -160,10 +250,12 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
                   </button>
                 ))}
               </div>
-            )}
+            ))}
 
             {/* Role picker */}
-            {mode === 'roles' && (
+            {mode === 'roles' && (!roles ? (
+              <PickerNotLoaded why={rolesError} icon={Shield} onRetry={retryLists} />
+            ) : (
               <div className="border rounded-lg max-h-40 overflow-y-auto">
                 {roles.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-3">{t('file-security.empty.noRolesFound')}</p>
@@ -182,7 +274,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
                   );
                 })}
               </div>
-            )}
+            ))}
 
             {(mode === 'users' || mode === 'roles') && selectedTargets.size > 0 && (
               <p className="text-xs text-muted-foreground">{t('common.label.totalselectedSelected', { totalSelected: selectedTargets.size })}</p>
@@ -196,7 +288,7 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button onClick={handleSubmit} disabled={loading || fetching || mode === 'only_users'}>
+          <Button onClick={handleSubmit} disabled={loading || !saved || mode === 'only_users'}>
             {loading && <Loader2 className="size-4 animate-spin me-1.5" />}
             {t('common.apply')}
           </Button>
@@ -204,4 +296,10 @@ export function HideModal({ open, target, onClose, onDone }: HideModalProps) {
       </DialogContent>
     </Dialog>
   );
+}
+
+/** In place of a picker whose names are not here: still on their way, or why they are not. */
+function PickerNotLoaded({ why, icon, onRetry }: { why: string; icon: LucideIcon; onRetry: () => void }) {
+  if (why) return <ErrorState inline icon={icon} description={why} onRetry={onRetry} />;
+  return <div className="flex justify-center border rounded-lg py-3"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>;
 }

@@ -1,4 +1,5 @@
 import { api, API_BASE, ApiError } from './client';
+import { retryAfterOf } from '@/lib/request-limit';
 
 export type TicketStatus = 'open' | 'answered' | 'closed';
 export type TicketCategory = 'bug' | 'billing' | 'technical' | 'account' | 'feature_request' | 'other';
@@ -74,7 +75,7 @@ async function postMultipart<T>(path: string, fd: FormData): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { method: 'POST', credentials: 'include', body: fd });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new ApiError(res.status, text || res.statusText);
+    throw new ApiError(res.status, text || res.statusText, retryAfterOf(res));
   }
   return res.json();
 }

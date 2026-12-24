@@ -221,18 +221,22 @@ export default function BrandingPage() {
     setSaveError(null);
     if (cProblem || nameMsg) return;
     const forWs = wsId;
+    // Only what was changed on this screen: the rest may have been changed by
+    // a colleague since it was loaded, and the server leaves it as it is.
+    const form = {
+      brand_name: name.trim() === '' ? null : name.trim(),
+      brand_color: trimmedColor === '' ? null : trimmedColor,
+      apply_share: applyShare,
+      apply_email: applyEmail,
+      hide_save_cta: hideSaveCta,
+    };
+    const changes = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== data.branding[k as keyof typeof form]));
     setBusy('save');
     try {
-      await api(`/api/workspaces/${wsId}/branding`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          brand_name: name.trim() === '' ? null : name.trim(),
-          brand_color: trimmedColor === '' ? null : trimmedColor,
-          apply_share: applyShare,
-          apply_email: applyEmail,
-          hide_save_cta: hideSaveCta,
-        }),
-      });
+      if (Object.keys(changes).length > 0) {
+        await api(`/api/workspaces/${wsId}/branding`, { method: 'PUT', body: JSON.stringify(changes) });
+        if (wsRef.current === forWs) setData((d) => (d ? { ...d, branding: { ...d.branding, ...changes } } : d));
+      }
       toast.success(t('common.feedback.saved'), t('settings.feedback.yourBrandingHasBeenUpdated'));
     } catch (err) {
       const msg = apiErrorMessage(err, t('settings.error.couldNotReachTheServerPleaseTryAgain'));
@@ -304,7 +308,10 @@ export default function BrandingPage() {
     setBusy('reset');
     try {
       await api(`/api/workspaces/${wsId}/branding`, { method: 'PUT', body: JSON.stringify({ brand_name: null, brand_color: null }) });
-      if (wsRef.current === forWs) { setName(''); setColor(''); setColorError(null); }
+      if (wsRef.current === forWs) {
+        setName(''); setColor(''); setColorError(null);
+        setData((d) => (d ? { ...d, branding: { ...d.branding, brand_name: null, brand_color: null } } : d));
+      }
       if (logoUrl && !(await removeLogo())) {
         toast.error(t('settings.error.partlyReset'), t('settings.error.yourNameAndColourWereClearedButTheLogoCouldNot'));
       } else {

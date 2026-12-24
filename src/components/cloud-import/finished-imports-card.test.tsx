@@ -48,6 +48,8 @@ describe('failureReason', () => {
   it.each([
     ['OneDrive returned no download URL (404)', 'No longer in OneDrive'],
     ['OneDrive download failed (520)', "OneDrive didn't send the file"],
+    ['OneDrive list failed (503)', "OneDrive didn't send the file"],
+    ['File not found (404)', 'No longer in OneDrive'],
     ['The operation was aborted', "OneDrive didn't send the file"],
     ['uploadPart: The specified multipart upload does not exist. (10024)', 'The upload was interrupted'],
     ['cloud import: file_x was refused by a unique index', 'A different file with this name is already there'],

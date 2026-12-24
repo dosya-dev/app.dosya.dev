@@ -336,6 +336,26 @@ describe('ProviderPickerDialog - initialAccountId preselect (per-account Import 
   });
 });
 
+describe('ProviderPickerDialog - long folder names', () => {
+  // jsdom has no layout, so this asserts the classes. The trail wraps between
+  // folders, but one name is a single line and has to be cut on its own.
+  it('cuts a folder name of 255 characters in the trail, with the whole name in a tooltip', async () => {
+    const long = 'n'.repeat(255);
+    listAccountsMock.mockResolvedValue([account()]);
+    browseMock.mockResolvedValue({ entries: [cloudEntry({ id: 'folder1', name: long, kind: 'folder' })], cursor: null });
+    await renderDialog();
+    // The icon in front of the name keeps its size.
+    expect(findButton(long)!.previousElementSibling!.getAttribute('class')).toContain('shrink-0');
+    await click(findButton(long));
+
+    const crumb = [...document.querySelectorAll('[data-testid="cloud-import-breadcrumbs"] button')].at(-1)!;
+    expect(crumb.textContent).toBe(long);
+    expect(crumb.className).toContain('truncate');
+    expect(crumb.className).toContain('max-w-48');
+    expect(crumb.getAttribute('title')).toBe(long);
+  });
+});
+
 describe('ProviderPickerDialog - reset on reopen (IMPORTANT 1 regression guard)', () => {
   it('clears crumbs and selection when closed and reopened while the component stays mounted', async () => {
     listAccountsMock.mockResolvedValue([account()]);

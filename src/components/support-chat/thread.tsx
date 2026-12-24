@@ -40,7 +40,8 @@ export function Thread({ className, messages: fixed }: { className?: string; mes
   const lastOwn = [...messages].reverse().find((m) => m.author_type === 'user');
 
   const ownStatus = (m: ChatMessage): string => {
-    if (pending[m.id] === 'uploading' || pending[m.id] === 'sending') return t('support-chat.status.sending');
+    // No chat id: the server has not said that it has this one.
+    if (m.chat_id === '' || pending[m.id] === 'uploading' || pending[m.id] === 'sending') return t('support-chat.status.sending');
     if (m.created_at <= staffSeenAt) return t('support-chat.status.seen');
     return t('support-chat.status.sent');
   };

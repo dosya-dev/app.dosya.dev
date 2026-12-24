@@ -24,6 +24,8 @@ export interface DroppedTree {
   hadDirectory: boolean;
   /** Files left out because the batch hit the cap. */
   skipped: number;
+  /** Files and folders that could not be read, by their path in the drop. */
+  unreadable: string[];
 }
 
 /**
@@ -59,7 +61,7 @@ function toFile(entry: FileSystemFileEntry): Promise<File | null> {
  * the end with an empty array, so a single call silently truncates any large
  * folder. It must be called in a loop.
  */
-function readAll(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+function readAll(dir: FileSystemDirectoryEntry, onError: () => void): Promise<FileSystemEntry[]> {
   const reader = dir.createReader();
   const out: FileSystemEntry[] = [];
   return new Promise((resolve) => {
@@ -70,7 +72,8 @@ function readAll(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
           out.push(...batch);
           pump();
         },
-        () => resolve(out),
+        // What was listed so far still goes up; the rest is not known.
+        () => { onError(); resolve(out); },
       );
     };
     pump();
@@ -88,6 +91,8 @@ function readAll(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
 export async function readDroppedEntries(
   dt: DataTransfer,
   max: number = MAX_DROPPED_FILES,
+  /** For a target without folders: they are noted, but not walked. */
+  looseOnly = false,
 ): Promise<DroppedTree> {
   // ── synchronous phase ──
   const roots: FileSystemEntry[] = [];
@@ -107,7 +112,7 @@ export async function readDroppedEntries(
   const looseFiles = entryApi ? [] : Array.from(dt.files ?? []);
 
   // ── async phase ──
-  const tree: DroppedTree = { entries: [], dirs: [], hadDirectory: false, skipped: 0 };
+  const tree: DroppedTree = { entries: [], dirs: [], hadDirectory: false, skipped: 0, unreadable: [] };
 
   for (const file of looseFiles) {
     if (isJunk(file.name)) continue;
@@ -119,9 +124,10 @@ export async function readDroppedEntries(
     if (isJunk(entry.name)) return;
     if (entry.isDirectory) {
       tree.hadDirectory = true;
+      if (looseOnly) return;
       const path = join(parent, entry.name);
       tree.dirs.push(path);
-      for (const child of await readAll(entry as FileSystemDirectoryEntry)) {
+      for (const child of await readAll(entry as FileSystemDirectoryEntry, () => tree.unreadable.push(path))) {
         await visit(child, path);
       }
       return;
@@ -132,6 +138,7 @@ export async function readDroppedEntries(
     if (tree.entries.length >= max) { tree.skipped++; return; }
     const file = await toFile(entry as FileSystemFileEntry);
     if (file) tree.entries.push({ path: parent, file });
+    else tree.unreadable.push(join(parent, entry.name));
   };
 
   for (const root of roots) await visit(root, '');
@@ -146,7 +153,7 @@ export function entriesFromPickedFiles(
   files: FileList | File[],
   max: number = MAX_DROPPED_FILES,
 ): DroppedTree {
-  const tree: DroppedTree = { entries: [], dirs: [], hadDirectory: false, skipped: 0 };
+  const tree: DroppedTree = { entries: [], dirs: [], hadDirectory: false, skipped: 0, unreadable: [] };
   const seen = new Set<string>();
   for (const file of Array.from(files)) {
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';

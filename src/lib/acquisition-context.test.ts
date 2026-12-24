@@ -44,7 +44,7 @@ describe("bounded attribution handoff", () => {
     decorateSignupLinks(context, "https://app.dosya.dev");
     const target = new URL(document.querySelector("a")!.href);
     expect(JSON.parse(target.searchParams.get("acq")!)).toEqual({
-      v: 2,
+      v: 3,
       landing_group: group,
       source_group: "other_external",
       captured_at: now,
@@ -91,10 +91,10 @@ describe("bounded attribution handoff", () => {
         "https://dosya.dev/",
         "https://www.google.com/search?q=secret",
       ),
-    ).toEqual(c);
+    ).toEqual({ ...c, v: 3 });
     expect(
       capturePublicContext(true, true, "https://dosya.dev/pricing", ""),
-    ).toEqual(c);
+    ).toEqual({ ...c, v: 3 });
     expect(sessionStorage.getItem(STORAGE_KEY)).not.toContain("secret");
     vi.spyOn(Date, "now").mockReturnValue((now + 86401) * 1000);
     expect(
@@ -220,7 +220,7 @@ describe("v2 observed AI-site referrers", () => {
         referrer,
       );
       expect(result).toEqual({
-        v: 2,
+        v: 3,
         landing_group: "developer",
         source_group: "ai_referrer",
         captured_at: now,
@@ -251,7 +251,7 @@ describe("v2 observed AI-site referrers", () => {
   it("keeps missing refs and Google AI ambiguity separate, counts assistant utm_source tags", () => {
     expect(
       capturePublicContext(true, true, "https://dosya.dev/", ""),
-    ).toMatchObject({ v: 2, source_group: "direct_or_unknown" });
+    ).toMatchObject({ v: 3, source_group: "direct_or_unknown" });
     sessionStorage.clear();
     expect(
       capturePublicContext(
@@ -350,7 +350,7 @@ describe("v2 observed AI-site referrers", () => {
     expect(
       JSON.parse((send.mock.calls[0][1] as RequestInit).body as string),
     ).toEqual({
-      v: 2,
+      v: 3,
       landing_group: "home",
       source_group: "ai_referrer",
       captured_at: now,
@@ -401,3 +401,62 @@ it.each([
     }
   },
 );
+
+describe("Obsidian listing and page attribution", () => {
+  const cap = (href: string, referrer: string) => {
+    sessionStorage.clear();
+    return capturePublicContext(true, true, href, referrer);
+  };
+  it.each([
+    ["https://dosya.dev/", "https://obsidian.md/plugins?id=dosya"],
+    ["https://dosya.dev/", "https://github.com/dosya-dev/obsidian-dosya"],
+    [
+      "https://dosya.dev/",
+      "https://github.com/dosya-dev/obsidian-dosya/releases",
+    ],
+    ["https://dosya.dev/?utm_source=obsidian-plugin", ""],
+    ["https://dosya.dev/?utm_source=Obsidian-Plugin", ""],
+  ])("classifies %s from %s as obsidian_listing", (href, referrer) => {
+    expect(cap(href, referrer)?.source_group).toBe("obsidian_listing");
+  });
+  it.each([
+    ["https://dosya.dev/?utm_source=obsidian", ""],
+    ["https://dosya.dev/", "https://obsidian.md.evil.com"],
+    ["https://dosya.dev/", "https://obsidian.md@evil.test"],
+    ["https://dosya.dev/", "https://github.com/dosya-dev/other"],
+  ])("keeps %s from %s out of obsidian_listing", (href, referrer) => {
+    expect(cap(href, referrer)?.source_group).not.toBe("obsidian_listing");
+  });
+  it("keeps the unrelated utm rule for look-alike tags", () => {
+    expect(
+      cap("https://dosya.dev/?utm_source=obsidian", "")?.source_group,
+    ).toBe("other_external");
+    expect(
+      cap("https://dosya.dev/", "https://obsidian.md.evil.com")?.source_group,
+    ).toBe("other_external");
+  });
+  it("maps /integrations/obsidian to the obsidian landing", () => {
+    expect(cap("https://dosya.dev/integrations/obsidian", "")).toMatchObject({
+      landing_group: "obsidian",
+    });
+    expect(cap("https://dosya.dev/integrations/obsidian/", "")).toMatchObject({
+      landing_group: "obsidian",
+    });
+  });
+  it("writes context version 3", () => {
+    expect(cap("https://dosya.dev/", "")?.v).toBe(3);
+  });
+  it("requires v3 for the new groups and keeps v1/v2 rules", () => {
+    const o = { ...c, source_group: "obsidian_listing" };
+    expect(parseContext({ ...o, v: 3 }, now)).not.toBeNull();
+    expect(parseContext({ ...o, v: 2 }, now)).toBeNull();
+    expect(parseContext({ ...o, v: 1 }, now)).toBeNull();
+    expect(
+      parseContext({ ...c, v: 2, landing_group: "obsidian" }, now),
+    ).toBeNull();
+    expect(
+      parseContext({ ...c, v: 3, landing_group: "obsidian" }, now),
+    ).not.toBeNull();
+    expect(parseContext({ ...c, v: 2 }, now)).not.toBeNull();
+  });
+});

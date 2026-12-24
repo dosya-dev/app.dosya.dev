@@ -46,9 +46,9 @@ describe('live-photos helpers', () => {
   });
 
   it('twinDeleteEndpoint pins the still-delete-takes-its-twin behaviour', () => {
-    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, withTwin: true })).toBe('/api/files/v1');
+    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, withTwin: true })).toBe('/api/files/v1?trash_only=1');
     // withTwin undefined means "not asked yet" (dialog defaults the checkbox on) - still deletes the twin.
-    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' } })).toBe('/api/files/v1');
+    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' } })).toBe('/api/files/v1?trash_only=1');
     // Unchecking the box is the only way to skip the twin.
     expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, withTwin: false })).toBeNull();
     expect(twinDeleteEndpoint({ type: 'file', twin: null })).toBeNull();
@@ -61,6 +61,6 @@ describe('live-photos helpers', () => {
   it('a permanent delete never takes the twin along', () => {
     expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, withTwin: true, permanent: true })).toBeNull();
     expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, permanent: true })).toBeNull();
-    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, permanent: false })).toBe('/api/files/v1');
+    expect(twinDeleteEndpoint({ type: 'file', twin: { id: 'v1' }, permanent: false })).toBe('/api/files/v1?trash_only=1');
   });
 });

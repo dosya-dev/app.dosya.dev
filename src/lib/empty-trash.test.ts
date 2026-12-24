@@ -35,6 +35,36 @@ describe('collectTrash', () => {
     expect(asked).toEqual([1]);
   });
 
+  // The server cuts the pages first and then leaves out what this member may
+  // not see, so a page in the middle can be short, or empty.
+  it('goes on after a page that is not full while the server says there are more', async () => {
+    const pages: TrashPage[] = [
+      { folders: [], files: pageOf(TRASH_PAGE_SIZE - 1, 1), pagination: { total_pages: 3 } },
+      { folders: [], files: pageOf(TRASH_PAGE_SIZE, TRASH_PAGE_SIZE), pagination: { total_pages: 3 } },
+      { folders: [], files: pageOf(300, 2 * TRASH_PAGE_SIZE), pagination: { total_pages: 3 } },
+    ];
+    const asked: number[] = [];
+    const out = await collectTrash(async (p) => { asked.push(p); return pages[p - 1]; }, everything);
+    expect(asked).toEqual([1, 2, 3]);
+    expect(out.fileIds).toHaveLength(2 * TRASH_PAGE_SIZE + 299);
+  });
+
+  it('goes on after a page on which nothing may be shown', async () => {
+    const pages: TrashPage[] = [
+      { folders: [], files: [], pagination: { total_pages: 2 } },
+      { folders: [], files: pageOf(4, TRASH_PAGE_SIZE), pagination: { total_pages: 2 } },
+    ];
+    const out = await collectTrash(async (p) => pages[p - 1], everything);
+    expect(out.fileIds).toEqual(['f500', 'f501', 'f502', 'f503']);
+  });
+
+  it('ends at the first page that is not full when the answer has no page count', async () => {
+    const asked: number[] = [];
+    const out = await collectTrash(async (p) => { asked.push(p); return { folders: [], files: p === 1 ? pageOf(TRASH_PAGE_SIZE) : pageOf(3, TRASH_PAGE_SIZE) }; }, everything);
+    expect(asked).toEqual([1, 2]);
+    expect(out.fileIds).toHaveLength(TRASH_PAGE_SIZE + 3);
+  });
+
   it('counts a folder once although every page repeats it', async () => {
     const folders = [folder('d1'), folder('d2')];
     const out = await collectTrash(async (p) => (

@@ -34,13 +34,18 @@ export interface FileRef {
  * The single place a /raw URL is built. Every preview surface goes through here
  * so that API_BASE can't be forgotten - a relative URL works in dev (Vite proxies
  * /api) but breaks in production, where the SPA and the API are on different hosts.
+ *
+ * The answer is kept for an hour, so an address that names no version shows the
+ * old contents after a save. `newest`, the number of the file's current version,
+ * makes the address new when the contents are.
  */
-export function fileRawUrl({ fileId, version, query }: FileRef): string {
+export function fileRawUrl({ fileId, version, query, newest }: FileRef & { newest?: number | null }): string {
   const params = new URLSearchParams();
   if (version && version > 0) params.set('version', String(version));
   if (query) {
     for (const [k, v] of new URLSearchParams(query)) params.set(k, v);
   }
+  if (newest) params.set('_t', String(newest));
   const qs = params.toString();
   return `${API_BASE}/api/files/${fileSegment(fileId)}/raw${qs ? `?${qs}` : ''}`;
 }
@@ -60,7 +65,12 @@ export function fileThumbUrl({ fileId, version, query, size }: FileRef & { size:
 }
 
 /** The attachment download URL (`Content-Disposition: attachment`). */
-export function fileDownloadUrl({ fileId, version }: Pick<FileRef, 'fileId' | 'version'>): string {
-  const qs = version && version > 0 ? `?version=${version}` : '';
-  return `${API_BASE}/api/files/${fileSegment(fileId)}/download${qs}`;
+export function fileDownloadUrl({ fileId, version, query }: FileRef): string {
+  const params = new URLSearchParams();
+  if (version && version > 0) params.set('version', String(version));
+  if (query) {
+    for (const [k, v] of new URLSearchParams(query)) params.set(k, v);
+  }
+  const qs = params.toString();
+  return `${API_BASE}/api/files/${fileSegment(fileId)}/download${qs ? `?${qs}` : ''}`;
 }

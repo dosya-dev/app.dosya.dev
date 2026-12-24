@@ -8,7 +8,7 @@ const tree = (paths: string[], dirs: string[] = []): DroppedTree => ({
   entries: paths.map((p, i) => ({ path: p, file: f(`f${i}.txt`) })),
   dirs,
   hadDirectory: dirs.length > 0,
-  skipped: 0,
+  skipped: 0, unreadable: [],
 });
 
 describe('orderedDirs', () => {

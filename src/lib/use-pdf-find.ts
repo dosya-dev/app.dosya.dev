@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { foldForMatch } from './fold';
 
 // Document-wide text search over a pdf.js document. Matches are page-granular:
 // the viewer jumps to the page holding each hit (no glyph-level highlight,
@@ -33,7 +34,7 @@ export function usePdfFind(doc: PDFDocumentProxy | null, onJump: (page: number) 
 
   useEffect(() => {
     const token = ++scanToken.current;
-    const q = query.trim().toLowerCase();
+    const q = foldForMatch(query.trim());
     if (!doc || !q) return;
     (async () => {
       const found: number[] = [];
@@ -42,10 +43,7 @@ export function usePdfFind(doc: PDFDocumentProxy | null, onJump: (page: number) 
         if (text === undefined) {
           const page = await doc.getPage(n);
           const content = await page.getTextContent();
-          text = content.items
-            .map((item) => ('str' in item ? item.str : ''))
-            .join(' ')
-            .toLowerCase();
+          text = foldForMatch(content.items.map((item) => ('str' in item ? item.str : '')).join(' '));
           textCache.current.set(n, text);
         }
         if (scanToken.current !== token) return;

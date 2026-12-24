@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 vi.mock('@/api/client', () => ({ API_BASE: 'https://api.example.com', api: vi.fn() }));
-vi.mock('./file-preview-image', () => ({ FilePreviewImage: () => <img alt="still" /> }));
+vi.mock('./file-preview-image', () => ({ FilePreviewImage: ({ query }: { query?: string }) => <img alt="still" data-query={query} /> }));
 
 const { LivePhotoStage } = await import('./live-photo-stage');
 import type { FileItem } from '@/lib/file-types';
@@ -51,6 +51,12 @@ describe('LivePhotoStage', () => {
     act(() => { video(c).dispatchEvent(new Event('ended')); });
     expect(video(c).dataset.playing).toBe('false');
     expect(badge(c).style.color).toBe('');
+  });
+
+  it('asks for the photo with the token of its lock, and for the video, which has none, without it', () => {
+    const c = render(<LivePhotoStage file={still} twinId="v" query="ut=ut_1" />);
+    expect(c.querySelector('img')!.dataset.query).toBe('ut=ut_1');
+    expect(video(c).src).not.toContain('ut_1');
   });
 
   it('pointer leave pauses and rewinds', () => {

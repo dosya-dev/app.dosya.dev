@@ -9,10 +9,11 @@ import {
 import { apiErrorBody, apiErrorMessage } from '@/api/client';
 import {
   getCatalog, previewSubscription, updateSubscription,
-  type BillingStatus, type CartPayload, type CatalogAddon, type Currency,
+  type BillingStatus, type CartPayload, type CatalogAddon, type Currency, type RecurringTotals,
 } from '@/api/billing';
 import { formatCents } from '@/lib/billing/cart-math';
 import { rememberPlanChange, rememberStorageBeforePurchase } from '@/lib/checkout-return';
+import { isRefusal } from '@/lib/is-refusal';
 import { useT } from '@/lib/i18n';
 
 const PLACES_ID = 'family_places';
@@ -24,9 +25,11 @@ const PLACES_ID = 'family_places';
  * same preview and change calls the plan chooser uses. Stripe prorates, and
  * the thank-you page shows the next invoice.
  */
-export function FamilyPlacesDialog({ open, onClose, billing, current, included, max }: {
+export function FamilyPlacesDialog({ open, onClose, onUnsure, billing, current, included, max }: {
   open: boolean;
   onClose: () => void;
+  /** The change got no answer and may be stored: find out what the account has now. */
+  onUnsure?: () => Promise<void>;
   billing: BillingStatus;
   /** Extra places on the subscription now. */
   current: number;
@@ -41,6 +44,8 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
   const [preview, setPreview] = useState<number | null>(null);
   // More places are charged today; fewer leave a credit on the next invoice.
   const [chargedNow, setChargedNow] = useState(false);
+  // From the server: a change can move other items to another price too.
+  const [totals, setTotals] = useState<RecurringTotals | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -71,12 +76,12 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
   // Proration preview, debounced like the chooser's.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a stale preview when the quantity returns to the current one
-    if (!open || qty === current) { setPreview(null); return; }
+    if (!open || qty === current) { setPreview(null); setTotals(null); return; }
     const mine = ++seq.current;
-    setPreview(null); setPreviewFailed(false);
+    setPreview(null); setTotals(null); setPreviewFailed(false);
     const timer = setTimeout(() => {
       previewSubscription(cart(qty))
-        .then((r) => { if (seq.current === mine) { setPreview(r.amount_due); setChargedNow(r.charged_now === true); } })
+        .then((r) => { if (seq.current === mine) { setPreview(r.amount_due); setTotals(r); setChargedNow(r.charged_now === true); } })
         .catch(() => { if (seq.current === mine) { setPreview(null); setPreviewFailed(true); } });
     }, 400);
     return () => clearTimeout(timer);
@@ -95,6 +100,7 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
       setError(apiErrorBody(e)?.code === 'payment_refused'
         ? t('billing.error.yourCardWasDeclinedSoNothingChangedUpdateYourPayment')
         : apiErrorMessage(e, t('billing.error.couldNotUpdateSpots')));
+      if (!isRefusal(e)) await onUnsure?.();
       setBusy(false);
     }
   };
@@ -102,11 +108,12 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
   const people = included + qty;
   const unitLabel = interval === 'year' ? t('billing.label.aYear') : t('billing.label.aMonth');
   const currentBill = billing.items.reduce((sum, i) => sum + (i.unit_amount ?? 0) * i.quantity, 0);
-  const newBill = currentBill + (qty - current) * (unit ?? 0);
+  const newBill = totals?.recurring_after ?? null;
+  const pricing = totals === null && !previewFailed;
   const changed = qty !== current;
   const pricesKnown = billing.items.every((i) => i.unit_amount != null);
-  const billDelta = (qty - current) * (unit ?? 0);
-  const deltaLabel = `${billDelta < 0 ? '-' : '+'}${formatCents(Math.abs(billDelta), currency)} ${unitLabel}`;
+  const billDelta = newBill !== null && totals?.recurring_before != null ? newBill - totals.recurring_before : null;
+  const deltaLabel = billDelta !== null ? `${billDelta < 0 ? '-' : '+'}${formatCents(Math.abs(billDelta), currency)} ${unitLabel}` : null;
   const delta = qty - current;
   const periodEnd = billing.subscription?.current_period_end;
   const invoiceDate = periodEnd ? formatDateWith(periodEnd, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
@@ -140,15 +147,18 @@ export function FamilyPlacesDialog({ open, onClose, billing, current, included, 
             </Button>
           </div>
         </div>
+        {addon?.retired && <p className="text-xs text-muted-foreground">{t('billing.description.keepOrLowerCannotRaiseAgain')}</p>}
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5 rounded-lg border px-4 py-3 text-sm">
           <dt className="text-muted-foreground">{t('billing.label.peopleWhoCanJoinYou')}</dt>
           <dd className="text-end font-mono">{people}</dd>
           {pricesKnown ? (<>
             <dt className="text-muted-foreground">{interval === 'year' ? t('billing.label.yearlyPriceBeforeDiscounts') : t('billing.label.monthlyPriceBeforeDiscounts')}</dt>
             <dd className="text-end font-mono">
-              {changed ? (<><s className="me-2 text-muted-foreground">{formatCents(currentBill, currency)}</s>{formatCents(newBill, currency)}</>) : formatCents(currentBill, currency)}
+              {!changed ? formatCents(currentBill, currency)
+                : newBill !== null ? (<><s className="me-2 text-muted-foreground">{formatCents(currentBill, currency)}</s>{formatCents(newBill, currency)}</>)
+                  : pricing ? t('billing.description.workingOut') : t('billing.error.couldNotPriceThisChange')}
             </dd>
-          </>) : changed && (<>
+          </>) : changed && deltaLabel && (<>
             <dt className="text-muted-foreground">{t('billing.label.changeToYourBill')}</dt>
             <dd className="text-end font-mono">{deltaLabel}</dd>
           </>)}

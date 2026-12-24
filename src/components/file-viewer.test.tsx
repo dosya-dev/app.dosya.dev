@@ -385,6 +385,7 @@ type MountOpts = {
   files?: ReturnType<typeof imageFile>[];
   actions?: Record<string, unknown>;
   onNavigate?: (f: unknown) => void;
+  unlockToken?: string;
 };
 
 async function mountViewer(opts: MountOpts = {}) {
@@ -402,6 +403,7 @@ async function mountViewer(opts: MountOpts = {}) {
       onNavigate: opts.onNavigate ?? (() => {}),
       onRefresh: () => {},
       actions: opts.actions as never,
+      unlockToken: opts.unlockToken,
     }));
     await flush();
   });
@@ -484,6 +486,19 @@ describe('FileViewer inspector', () => {
     expect(call, 'expected a POST to the restore endpoint').toBeDefined();
     expect(call![1]).toMatchObject({ method: 'POST' });
     expect(JSON.parse((call![1] as { body: string }).body)).toEqual({ version_number: 1 });
+  });
+
+  it('downloads the version on show, not always the newest', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await mountViewer();
+    const href = () => byLabel('Download')!.getAttribute('href')!;
+    expect(href()).toMatch(/\/download$/);
+    const tab = [...container!.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.includes('Versions'));
+    await click(tab ?? null);
+    await click(byLabel('v1'));
+    expect(href()).toMatch(/\/download\?version=1$/);
+    await click(byLabel('v2'));
+    expect(href()).toMatch(/\/download$/);
   });
 
   it('shows an empty state when the file has no version history', async () => {
@@ -973,5 +988,79 @@ describe('FileViewer fullscreen and open in new tab', () => {
 
     await mountViewer({ file: { ...imageFile(), name: 'photo.heic', mime_type: 'image/heic', extension: 'heic' } });
     expect(byLabel('Open in new tab')).toBeNull();
+  });
+});
+
+describe('FileViewer - a locked file opened with its password', () => {
+  // The server refuses the bytes of a locked file to any address without the
+  // token, so each one the viewer builds carries it.
+  const tokenOf = (url: string | null | undefined) => new URL(url ?? '', 'https://example.test').searchParams.get('ut');
+  const open = (over: Record<string, unknown>) => mountViewer({
+    file: { ...imageFile(), lock_mode: 'full_lock', ...over }, unlockToken: 'tok/1+2',
+  });
+
+  it('downloads and opens the original with the unlock token', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await open({});
+    expect(tokenOf(byLabel('Download')!.getAttribute('href'))).toBe('tok/1+2');
+    expect(tokenOf(byLabel('Open in new tab')!.getAttribute('href'))).toBe('tok/1+2');
+  });
+
+  it('shows a picture with the token', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await open({});
+    const src = container!.querySelector('[data-testid="viewer-image-box"] img')!.getAttribute('src');
+    expect(src).toContain('/api/files/f1/thumb');
+    expect(tokenOf(src)).toBe('tok/1+2');
+  });
+
+  it('hands the token to the PDF viewer', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await open({ name: 'contract.pdf', mime_type: 'application/pdf', extension: 'pdf' });
+    const stub = container!.querySelector<HTMLElement>('[data-testid="pdf-viewer-stub"]')!;
+    expect(tokenOf(stub.dataset.raw)).toBe('tok/1+2');
+    expect(tokenOf(stub.dataset.download)).toBe('tok/1+2');
+  });
+
+  it('reads a text file with the token', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(versionRows()));
+    await open({ name: 'notes.txt', mime_type: 'text/plain', extension: 'txt' });
+    const raw = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
+      .map(([u]) => String(u)).filter((u) => u.includes('/api/files/f1/raw'));
+    expect(raw.length).toBeGreaterThan(0);
+    expect(raw.map(tokenOf)).toEqual(raw.map(() => 'tok/1+2'));
+  });
+});
+
+describe('FileViewer - the address names the version on show', () => {
+  const rows = (newest: number) => ({
+    ok: true, current_version: newest,
+    versions: [newest, newest - 1].map((n) => ({ version_number: n, size_bytes: 10, created_at: 1_700_000_000 + n, uploader_name: null })),
+  });
+  const param = (src: string | null | undefined, name: string) => new URL(src ?? '', 'https://example.test').searchParams.get(name);
+
+  it('a picture is asked for by its version, which a saved one changes', async () => {
+    apiMock.mockImplementation(() => Promise.resolve(rows(3)));
+    await mountViewer({ file: { ...imageFile(), current_version: 2 } });
+    const srcs = [...container!.querySelectorAll('img')].map((i) => i.getAttribute('src')).filter((s) => s?.includes('/thumb'));
+    expect(srcs.length).toBeGreaterThan(1);
+    expect(srcs.map((s) => param(s, 'version'))).toEqual(srcs.map(() => '3'));
+  });
+
+  it('a song keeps its address when the list of versions arrives, and gets a new one for a newer version', async () => {
+    const song = { ...imageFile(), id: 'a1', name: 'Song.mp3', mime_type: 'audio/mpeg', extension: 'mp3', current_version: 3 };
+    apiMock.mockImplementation(() => new Promise(() => {}));
+    await mountViewer({ file: song });
+    const before = container!.querySelector('audio')!.getAttribute('src');
+    act(() => root!.unmount());
+    container!.remove();
+    apiMock.mockImplementation(() => Promise.resolve(rows(3)));
+    await mountViewer({ file: song });
+    expect(container!.querySelector('audio')!.getAttribute('src')).toBe(before);
+    act(() => root!.unmount());
+    container!.remove();
+    apiMock.mockImplementation(() => Promise.resolve(rows(4)));
+    await mountViewer({ file: song });
+    expect(container!.querySelector('audio')!.getAttribute('src')).not.toBe(before);
   });
 });

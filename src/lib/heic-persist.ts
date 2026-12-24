@@ -14,6 +14,11 @@
 const CACHE_NAME = 'heic-thumbs-v1';
 /** Cap the number of stored thumbnails so the cache can't grow without bound. */
 const MAX_ENTRIES = 400;
+/** A sign-out does not wait longer than this for the browser to delete them. */
+const CLEAR_TIMEOUT_MS = 2_000;
+
+/** Set by a sign-out: this page is about to leave and must not fill the store again. */
+let closed = false;
 
 /** A synthetic same-origin request URL for a cache key (Cache API keys are Requests). */
 function keyToRequest(key: string): string {
@@ -49,14 +54,34 @@ export async function persistGet(key: string): Promise<Blob | null> {
 export function persistPut(key: string, blob: Blob): void {
   void (async () => {
     try {
-      const cache = await openCache();
-      if (!cache) return;
+      const cache = closed ? null : await openCache();
+      if (!cache || closed) return;
       await cache.put(keyToRequest(key), new Response(blob));
       await pruneToCap(cache);
     } catch {
       // ignore - persistence is best-effort
     }
   })();
+}
+
+/**
+ * Sign-out: these are small pictures of the account's photos, so they go with
+ * it. Never rejects: storage that is missing, refuses or is slow must not stop
+ * a sign-out.
+ */
+export async function clearPersistedThumbs(): Promise<void> {
+  closed = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, CLEAR_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([caches.delete(CACHE_NAME), limit]);
+  } catch {
+    // no Cache API here, or it refused
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

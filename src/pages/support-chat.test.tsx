@@ -140,6 +140,32 @@ describe('SupportChatPage', () => {
     expect(closed).not.toHaveBeenCalled();
   });
 
+  it('a session that ends on the page leaves nothing connected and nothing open for whoever comes next', async () => {
+    useFakeClient();
+    await mount(USER);
+    expect(created).toHaveBeenCalledTimes(1);
+    await act(async () => { useSession.setState({ user: null }); });
+    expect(closed).toHaveBeenCalledTimes(1);
+    act(() => root!.unmount());
+    root = null;
+    expect(created).toHaveBeenCalledTimes(1);
+    expect(useSupportChat.getState().panel).toBe('closed');
+    expect(localStorage.getItem('dosya.supportChat.panel')).not.toBe('minimized');
+  });
+
+  it('another person signed in on the page gets a connection of their own, and what arrives there counts as seen', async () => {
+    useFakeClient();
+    await mount(USER);
+    await act(async () => { useSession.setState({ user: { ...USER, id: 'u2' } as never }); });
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(created).toHaveBeenCalledTimes(2);
+    expect(useSupportChat.getState()).toMatchObject({ panel: 'open', pageVisible: true });
+    act(() => root!.unmount());
+    root = null;
+    expect(useSupportChat.getState()).toMatchObject({ panel: 'minimized', pageVisible: false });
+    expect(created).toHaveBeenCalledTimes(2);
+  });
+
   it('visiting the page with a closed panel connects once and leaves a minimized panel, not a disconnect', async () => {
     useFakeClient();
     await mount(USER);

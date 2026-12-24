@@ -22,7 +22,7 @@ type Picked = { id: string; name: string; parent_id: string | null } | null;
  */
 export function FolderPickerDialog({
   open, onClose, workspaceId, selectedId = null, selectedName = '',
-  onSelect, title, confirmLabel, excludeId = null,
+  onSelect, title, confirmLabel, confirmDisabled = false, excludeId = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -32,6 +32,8 @@ export function FolderPickerDialog({
   onSelect: (id: string | null, name: string) => void;
   title?: string;
   confirmLabel?: string;
+  /** For a caller that keeps the picker open while it carries the choice out: it cannot be confirmed again. */
+  confirmDisabled?: boolean;
   excludeId?: string | null;
 }) {
   const t = useT();
@@ -192,16 +194,16 @@ export function FolderPickerDialog({
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-dashed text-xs font-medium hover:bg-muted/50 hover:border-solid transition-colors"
+            className="w-full flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border border-dashed text-xs font-medium hover:bg-muted/50 hover:border-solid transition-colors"
           >
-            <FolderPlus className="size-3.5" />
-            {t('common.action.newFolderPickedSelectTrueInPickednameOtherAtRoot', { picked: picked ? 'true' : 'false', pickedName })}
+            <FolderPlus className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">{t('common.action.newFolderPickedSelectTrueInPickednameOtherAtRoot', { picked: picked ? 'true' : 'false', pickedName })}</span>
           </button>
         )}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button onClick={() => onSelect(picked?.id ?? null, pickedName)}>{confirmLabel ?? t('common.label.selectFolder')}</Button>
+          <Button disabled={confirmDisabled} onClick={() => onSelect(picked?.id ?? null, pickedName)}>{confirmLabel ?? t('common.label.selectFolder')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

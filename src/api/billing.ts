@@ -25,6 +25,8 @@ export type CatalogAddon = {
     price_monthly: number; price_yearly: number | null;
     price_monthly_label: string; price_yearly_label: string | null;
     max_quantity: number; has_monthly: boolean; has_yearly: boolean;
+    /** This account can keep what it has of it (max_quantity) or lower it, not buy more. Older API builds omit it. */
+    retired?: boolean;
 };
 export type Catalog = {
     /** The currency every price and label below is in. */
@@ -170,8 +172,10 @@ export const updateSubscription = (cart: CartPayload) =>
             trackEvent("plan_change", { plan_id: cart.plan_id, interval: cart.interval, addons: cart.addons.length });
             return res;
         });
+/** Cents one billing period costs before discounts, now and after the change; null when the server cannot tell. */
+export interface RecurringTotals { recurring_before?: number | null; recurring_after?: number | null }
 export const previewSubscription = (cart: CartPayload) =>
-    api<{ ok: true; amount_due: number; currency: string; charged_now?: boolean }>("/api/billing/preview", { method: "POST", body: JSON.stringify(cart) });
+    api<{ ok: true; amount_due: number; currency: string; charged_now?: boolean } & RecurringTotals>("/api/billing/preview", { method: "POST", body: JSON.stringify(cart) });
 /**
  * Given the cart's interval, a code limited to another billing period is refused here rather than at checkout.
  * Given the cart's currency, an amount code with a euro option answers in euros.

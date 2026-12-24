@@ -2,7 +2,7 @@
  * Sends a signed-in tab to /login once its session is gone.
  *
  * Only the dashboard's boot gate used to ask whether the session was alive,
- * and it asks once, on mount. Sign out in one tab and the other tab kept
+ * and it asks only on mount. Sign out in one tab and the other tab kept
  * rendering the dashboard: every later request answered 401, api() threw, and
  * the page showed its "Try again" error state for a session that no retry
  * could bring back.

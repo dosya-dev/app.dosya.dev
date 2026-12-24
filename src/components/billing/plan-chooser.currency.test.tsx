@@ -14,8 +14,9 @@ const plan = (price: number, yearly: number) => ({
 });
 const USD_CATALOG = { ok: true, currency: 'usd', currencies: ['usd', 'eur'], plans: [plan(399, 3990)], addons: [] };
 const EUR_CATALOG = { ok: true, currency: 'eur', currencies: ['usd', 'eur'], plans: [plan(349, 3499)], addons: [] };
+const PLACES = { id: 'family_places', name: 'Extra family places', kind: 'family_places', storage_bytes: 0, storage_label: '0 B', price_monthly: 100, price_yearly: 1000, max_quantity: 10, has_monthly: true, has_yearly: true };
 
-const getCatalog = vi.fn(async (c?: string) => (c === 'eur' ? EUR_CATALOG : USD_CATALOG));
+const getCatalog = vi.fn(async (c?: string): Promise<unknown> => (c === 'eur' ? EUR_CATALOG : USD_CATALOG));
 const startCheckout = vi.fn<(cart: unknown) => Promise<{ ok: true; url: string }>>(async () => ({ ok: true, url: '#checkout' }));
 const validateCoupon = vi.fn();
 
@@ -151,6 +152,52 @@ describe('plan chooser currency', () => {
     expect(container!.textContent).not.toContain('Code FIVE applied');
     expect(container!.textContent).toContain('That code is in US dollars, so it was removed.');
     expect(container!.textContent).not.toContain('Discount');
+  });
+
+  const FIVE = (currency: string) => ({ code: 'FIVE', type: 'amount', value: 100, currency, duration: 'once', duration_in_months: null });
+
+  it('drops it as well when the answer about the code comes after the switch', async () => {
+    let answer: () => void = () => {};
+    validateCoupon.mockReturnValue(new Promise((r) => { answer = () => r(FIVE('usd')); }));
+    await render();
+    await applyCode('FIVE');
+    await click('EUR €');
+    await act(async () => { answer(); });
+    await settle();
+    expect(container!.textContent).not.toContain('Code FIVE applied');
+    expect(container!.textContent).toContain('That code is in US dollars, so it was removed.');
+    await click('Continue to payment');
+    expect(startCheckout.mock.calls[0][0]).toMatchObject({ currency: 'eur', promo_code: undefined });
+  });
+
+  it('and when it was applied while the prices in the other currency were still loading', async () => {
+    let load: () => void = () => {};
+    validateCoupon.mockResolvedValue(FIVE('usd'));
+    await render();
+    getCatalog.mockImplementationOnce(() => new Promise((r) => { load = () => r(EUR_CATALOG); }));
+    await click('EUR €');
+    await applyCode('FIVE');
+    expect(container!.textContent).toContain('Code FIVE applied');
+    await act(async () => { load(); });
+    await settle();
+    expect(container!.textContent).not.toContain('Code FIVE applied');
+    expect(container!.textContent).toContain('That code is in US dollars, so it was removed.');
+  });
+
+  it('names the chosen extras that have no price in the other currency', async () => {
+    getCatalog.mockImplementationOnce(async () => ({ ...USD_CATALOG, addons: [PLACES] }));
+    await render();
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-addon-id="family_places"] button[aria-label^="Add"]')!.click(); });
+    expect(container!.textContent).not.toContain('Not available in');
+    await click('EUR €');
+    expect(container!.textContent).toContain("Not available in euros at the moment, and won't be included: Extra family places.");
+    await click('Continue to payment');
+    expect(startCheckout.mock.calls[0][0]).toMatchObject({ currency: 'eur', addons: [] });
+
+    getCatalog.mockImplementationOnce(async () => ({ ...USD_CATALOG, addons: [PLACES] }));
+    await click('USD $');
+    expect(container!.textContent).not.toContain('Not available in');
+    expect(container!.textContent).toContain('Extra family places × 1');
   });
 
   it('keeps a percent code across the switch', async () => {

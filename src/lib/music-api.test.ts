@@ -60,6 +60,19 @@ describe('music-api paths and bodies', () => {
     expect(call(2)).toEqual({ path: '/api/music/lists/ml_1/items', method: 'PUT', body: { workspace_id: 'ws_1', file_ids: ['f2', 'f1'] } });
   });
 
+  it('setMembers sends the list the edit started from only when it is given, and answers what was stored', async () => {
+    const [can, dee] = [{ principal_type: 'user' as const, principal_id: 'can', role: 'viewer' as const }, { principal_type: 'user' as const, principal_id: 'dee', role: 'editor' as const }];
+    apiMock.mockResolvedValueOnce({ ok: true, members: [dee] });
+    expect(await M.setMembers('ws_1', 'ml_1', [can, dee], [can])).toEqual([dee]);
+    expect(call().body).toEqual({ workspace_id: 'ws_1', members: [can, dee], base: [can] });
+    apiMock.mockResolvedValue({ ok: true });
+    await M.setMembers('ws_1', 'ml_1', [can], []);
+    expect(call(1).body).toEqual({ workspace_id: 'ws_1', members: [can], base: [] });
+    // An answer that carries no list says nothing about who is on it.
+    expect(await M.setMembers('ws_1', 'ml_1', [can])).toBeNull();
+    expect('base' in (call(2).body as object)).toBe(false);
+  });
+
   it('members, home folder, library, home and plays', async () => {
     apiMock.mockResolvedValue({ ok: true, members: [{ principal_id: 'u2' }] });
     expect(await M.getMembers('ws_1', 'ml_1')).toEqual([{ principal_id: 'u2' }]);

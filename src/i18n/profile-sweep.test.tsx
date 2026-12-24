@@ -202,8 +202,10 @@ describe('profile pages in Turkish', () => {
 });
 
 describe('password modals in Turkish', () => {
+  const TFA_OFF = { method: null, totp_enabled: false, recovery_codes_remaining: 0 };
+
   it('change-password modal', async () => {
-    const r = await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
+    const r = await show(<PasswordSection tfa={TFA_OFF} onTfaChanged={() => {}} hasPassword />);
     await clickText(tr['profile.action.changePassword']);
     expect(document.querySelector(`input[placeholder="${tr['profile.placeholder.newPassword']}"]`)).not.toBeNull();
     expect(mine(r.leftover())).toEqual([]);
@@ -215,7 +217,7 @@ describe('password modals in Turkish', () => {
     apiMock.mockImplementation(async (path: string) => path.endsWith('/setup-totp')
       ? { ok: true, secret: 'ABCDEF', uri: 'otpauth://totp/x?secret=ABCDEF' }
       : { ok: true, recovery_codes: ['aaaa-1111'] });
-    const r = await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
+    const r = await show(<PasswordSection tfa={TFA_OFF} onTfaChanged={() => {}} hasPassword />);
     await clickText(tr['profile.action.enableAuthenticator']);
     await flush();
     expect(document.body.textContent).toContain(tr['profile.heading.setUpAuthenticatorApp']);
@@ -242,7 +244,7 @@ describe('password modals in Turkish', () => {
 
   it('email 2FA asks for the password and sends it', async () => {
     apiMock.mockResolvedValue({ ok: true, method: 'email' });
-    const r = await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
+    const r = await show(<PasswordSection tfa={TFA_OFF} onTfaChanged={() => {}} hasPassword />);
     await clickText(tr['profile.action.enableEmail2fa']);
     expect(document.body.textContent).toContain(tr['profile.heading.confirmYourPassword']);
     expect(apiMock).not.toHaveBeenCalled();
@@ -291,7 +293,7 @@ describe('password modals in Turkish', () => {
   it('refused saves toast in Turkish', async () => {
     const { toast } = await import('@/lib/toast');
     const spy = vi.spyOn(toast, 'error').mockImplementation(() => undefined as never);
-    await show(<PasswordSection tfa={null} onTfaChanged={() => {}} hasPassword />);
+    await show(<PasswordSection tfa={TFA_OFF} onTfaChanged={() => {}} hasPassword />);
     await clickText(tr['profile.action.changePassword']);
     await clickText(tr['profile.label.changePassword']);
     expect(spy).toHaveBeenCalledWith(tr['profile.error.passwordTooShort'], tr['profile.error.passwordMustBeAtLeast8Characters'].replace('{min}', '8'));

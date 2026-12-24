@@ -35,7 +35,7 @@ export function failureReason(error: string, provider: string): string {
   if (/no download URL \(404\)|itemNotFound|not_found|File not found/i.test(error)) {
     return t('common.description.noLongerInProvider', { provider: label });
   }
-  if (/download failed \(5\d\d\)|operation was aborted|Network connection lost|timed out/i.test(error)) {
+  if (/(?:download|export|list) failed \(5\d\d\)|operation was aborted|Network connection lost|timed out/i.test(error)) {
     return t('common.description.providerDidNotSendTheFile', { provider: label });
   }
   if (/multipart upload does not exist|uploadPart|completeMultipartUpload/i.test(error)) {

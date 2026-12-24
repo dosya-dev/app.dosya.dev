@@ -12,6 +12,8 @@ vi.mock('@/api/client', async (importOriginal) => {
 });
 
 const { TextEditorOverlay } = await import('./text-editor');
+const { ApiError } = await import('@/api/client');
+const { toast } = await import('@/lib/toast');
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,7 +64,7 @@ describe('TextEditorOverlay initial content fetch', () => {
 });
 
 describe('TextEditorOverlay unsaved changes', () => {
-  async function openWith(text: string, onClose: () => void) {
+  async function openWith(text: string, onClose: () => void, onSaved: () => void = () => {}, currentVersion?: number) {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => text }));
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -72,8 +74,9 @@ describe('TextEditorOverlay unsaved changes', () => {
         file: { id: 'f1', name: 'data.json', mime_type: 'application/json' },
         rawUrl: 'https://api.example.test/api/files/f1/raw',
         workspaceId: 'w1',
+        currentVersion,
         onClose,
-        onSaved: () => {},
+        onSaved,
       }));
       await flush();
     });
@@ -135,6 +138,58 @@ describe('TextEditorOverlay unsaved changes', () => {
     const ev = new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true });
     await act(async () => { view.contentDOM.dispatchEvent(ev); await flush(); });
     expect(ev.defaultPrevented).toBe(true);
-    expect(apiMock).toHaveBeenCalledWith('/api/upload/init', expect.anything());
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  const saveButton = () => [...container!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save version')!;
+
+  it('saves in one request, as a new version of the file, and closes', async () => {
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    await openWith('{}', onClose, onSaved);
+    apiMock.mockClear();
+    apiMock.mockResolvedValueOnce({ ok: true, file: { id: 'f1', version: 2 } });
+    await act(async () => { saveButton().click(); await flush(); });
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    const [path, init] = apiMock.mock.calls[0] as [string, RequestInit];
+    const { pathname, searchParams } = new URL(path, 'https://x');
+    expect(pathname).toBe('/api/upload/file');
+    expect(Object.fromEntries(searchParams)).toEqual({ workspace_id: 'w1', file_id: 'f1', file_name: 'data.json' });
+    expect(init).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'application/json' } });
+    expect((init.body as Blob).size).toBe(2);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the version it was opened on, and keeps the text when somebody saved a newer one', async () => {
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const view = await openWith('{}', onClose, onSaved, 4);
+    expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({ cache: 'no-cache' });
+    await act(async () => { view.dispatch({ changes: { from: 2, insert: 'x' } }); await flush(); });
+    apiMock.mockClear();
+    apiMock.mockRejectedValueOnce(new ApiError(409, JSON.stringify({ ok: false, error: 'version_conflict', current_version: 5 })));
+    await act(async () => { saveButton().click(); await flush(); });
+    expect(new URL(apiMock.mock.calls[0][0] as string, 'https://x').searchParams.get('expected_version')).toBe('4');
+    expect(toast.error).toHaveBeenLastCalledWith('Save failed', 'This file changed since you opened it.');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view.state.doc.toString()).toBe('{}x');
+    // Closing brings in the newer version.
+    expect(onSaved).not.toHaveBeenCalled();
+    await act(async () => { closeButton().click(); await flush(); });
+    const discard = [...leaveDialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Discard changes')!;
+    await act(async () => { discard.click(); await flush(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refused save keeps the editor open and shows the server's reason", async () => {
+    const onClose = vi.fn();
+    await openWith('{}', onClose);
+    apiMock.mockRejectedValueOnce(new ApiError(413, JSON.stringify({ ok: false, error: 'Storage full' })));
+    await act(async () => { saveButton().click(); await flush(); });
+    expect(toast.error).toHaveBeenLastCalledWith('Save failed', 'Storage full');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(saveButton().disabled).toBe(false);
   });
 });

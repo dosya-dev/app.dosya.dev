@@ -8,6 +8,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 
 const { requestAutoShareLink, autoShareToasts, createAutoShareBatcher } = await import('./auto-share');
 const { ApiError } = await import('@/api/client');
+const { MinuteLimit } = await import('./request-limit.test-helper');
 
 /**
  * auto_share_link for web uploads: each landed file asks the ordinary share
@@ -118,5 +119,31 @@ describe('createAutoShareBatcher', () => {
     await vi.advanceTimersByTimeAsync(150);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit.mock.calls[0][0]).toMatchObject({ title: '2 share links created' });
+  });
+
+  // One link per file is one request per file, and small files land faster
+  // than the API takes these. A refused one used to go without its link, and
+  // nothing said so.
+  it('every file of a large batch gets its link, also when there are more than one minute takes', async () => {
+    vi.setSystemTime(Date.UTC(2026, 0, 5, 12));
+    const limit = new MinuteLimit(300);
+    apiMock.mockReset();
+    apiMock.mockImplementation(async (path: string) => {
+      await new Promise((r) => setTimeout(r, 100));
+      limit.take();
+      return { ok: true, link: { url: `https://dosya.dev${path}` } };
+    });
+    const emit = vi.fn();
+    const b = createAutoShareBatcher({ isBusy: () => false, emit });
+    for (let i = 0; i < 330; i++) {
+      void b.add(`file_${i}`, `${i}.jpg`);
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await vi.advanceTimersByTimeAsync(100_000);
+
+    expect(limit.passed).toBe(330);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][0]).toMatchObject({ kind: 'success', title: '330 share links created' });
+    expect(limit.refused).toBeLessThanOrEqual(18);
   });
 });

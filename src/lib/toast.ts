@@ -55,11 +55,21 @@ const LEAVE_MS = 300;
 
 export interface ToastAction { label: string; onClick: () => void }
 
+export interface ToastOptions {
+  action?: ToastAction;
+  duration?: number;
+  /** The matter it is about. A newer toast with the same key takes the place of the one on screen. */
+  key?: string;
+}
+
+/** What takes a toast with a key off the screen. */
+const keyed = new Map<string, () => void>();
+
 // lucide x
 const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 
-function show(title: string, opts: { type?: ToastType; description?: string; duration?: number; action?: ToastAction } = {}) {
-  const { type = 'info', description, action } = opts;
+function show(title: string, opts: { type?: ToastType; description?: string } & ToastOptions = {}) {
+  const { type = 'info', description, action, key } = opts;
   // An action toast stays until it is used or closed: a keyboard or
   // screen-reader user has to be able to reach the button however long that
   // takes (WCAG 2.2.1). A plain toast times out, paused while hovered or focused.
@@ -108,6 +118,7 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
     if (dismissed) return;
     dismissed = true;
     if (timer !== null) clearTimeout(timer);
+    if (key && keyed.get(key) === dismiss) keyed.delete(key);
     // Lock the row's measured height before collapsing it - `height: auto` has
     // nothing to animate from. offsetHeight includes the toast's own 8px
     // bottom margin, because overflow:hidden makes the row a BFC, so the gap
@@ -128,6 +139,8 @@ function show(title: string, opts: { type?: ToastType; description?: string; dur
     // transition) never fires transitionend, and the row must not linger.
     setTimeout(drop, LEAVE_MS + 100);
   };
+
+  if (key) { keyed.get(key)?.(); keyed.set(key, dismiss); }
 
   // One action at most, and it dismisses the toast the moment it is used:
   // a "Report" that stays would let a second click open a second dialog.
@@ -199,7 +212,7 @@ if (typeof document !== 'undefined' && !document.getElementById('dosya-toast-sty
        fade read as one motion rather than two overlapping ones. */
     .dosya-toast-row { overflow: hidden; transition: height ${LEAVE_MS}ms ease; }
     .dosya-toast {
-      display: grid; grid-template-columns: max-content 1fr max-content; column-gap: 12px; row-gap: 2px;
+      display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 12px; row-gap: 2px;
       align-items: start; width: 356px; max-width: 100%; margin-bottom: 8px;
       padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--card); color: var(--card-foreground);
@@ -215,9 +228,9 @@ if (typeof document !== 'undefined' && !document.getElementById('dosya-toast-sty
     .dosya-toast[data-state="enter"],
     .dosya-toast[data-state="leave"] { opacity: 0; transform: translateY(-100%); }
     .dosya-toast[data-state="leave"] { transition-duration: ${LEAVE_MS}ms; }
-    .dosya-toast__title { grid-column: 2; grid-row: 1; font-size: 13px; font-weight: 600; line-height: 1.35; }
+    .dosya-toast__title { grid-column: 2; grid-row: 1; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
     .dosya-toast[data-type="error"] .dosya-toast__title { color: var(--destructive); }
-    .dosya-toast__desc { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 1.45; color: var(--muted-foreground); }
+    .dosya-toast__desc { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
     .dosya-toast__action {
       grid-column: 2; grid-row: 3; justify-self: start; margin-top: 6px;
       font: inherit; font-size: 12px; font-weight: 600; line-height: 1;
@@ -258,7 +271,7 @@ const DEFAULT_TITLE: Record<ToastType, MessageKey> = {
 //   toast.success('Name updated')            → title "Success",  description "Name updated"
 //   toast.success('Folder created', 'Assets') → title "Folder created", description "Assets"
 // Either way you always get a title + a description line.
-function emit(type: ToastType, message: string, description?: string, opts?: { action?: ToastAction; duration?: number }) {
+function emit(type: ToastType, message: string, description?: string, opts?: ToastOptions) {
   if (description !== undefined) {
     show(message, { type, description, ...opts });
   } else {
@@ -267,7 +280,7 @@ function emit(type: ToastType, message: string, description?: string, opts?: { a
 }
 
 export const toast = {
-  success: (message: string, description?: string, opts?: { action?: ToastAction; duration?: number }) => emit('success', message, description, opts),
-  error: (message: string, description?: string, opts?: { action?: ToastAction; duration?: number }) => emit('error', message, description, opts),
-  info: (message: string, description?: string, opts?: { action?: ToastAction; duration?: number }) => emit('info', message, description, opts),
+  success: (message: string, description?: string, opts?: ToastOptions) => emit('success', message, description, opts),
+  error: (message: string, description?: string, opts?: ToastOptions) => emit('error', message, description, opts),
+  info: (message: string, description?: string, opts?: ToastOptions) => emit('info', message, description, opts),
 };

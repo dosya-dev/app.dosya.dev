@@ -109,7 +109,12 @@ function poolSegments(people: Person[], dark: boolean, heldTint: number): PoolSe
  * toggle switches between them. `onChanged` lets the page refresh its own
  * billing status after a change.
  */
-export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; billing?: BillingStatus | null }) {
+export function FamilyCard({ onChanged, onUnsure, billing }: {
+  onChanged?: () => void;
+  /** A change of the places got no answer: the page finds out what the account has now. */
+  onUnsure?: () => Promise<void>;
+  billing?: BillingStatus | null;
+}) {
   const t = useT();
   const [data, setData] = useState<FamilyView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,18 +138,22 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
   const load = () => getFamily().then((d) => { setData(d); setError(null); }).catch((e) => setError(apiErrorMessage(e, t('billing.error.couldNotLoadFamilyPlan'))));
   useEffect(() => { void load(); }, []);
 
-  const run = async (key: string, fn: () => Promise<unknown>) => {
+  /** What `fn` gives back is shown: it was done, and there is something to say about it. */
+  const run = async (key: string, fn: () => Promise<string | void>) => {
     setBusy(key); setError(null);
-    try { await fn(); await load(); onChanged?.(); }
+    try { const remark = await fn(); await load(); if (remark) setError(remark); onChanged?.(); }
     catch (e) { setError(apiErrorMessage(e, t('common.error.somethingWentWrong'))); }
     finally { setBusy(null); }
   };
 
+  const invite = async (addr: string): Promise<string | void> => {
+    if ((await inviteFamilyMember(addr)).email_sent === false) return t('sharing.error.sentToSentOfEmailCountCouldNotReachFailed', { sent: 0, emailCount: 1, failed: addr });
+  };
   const onInvite = (e: FormEvent) => {
     e.preventDefault();
     const addr = email.trim();
     if (!addr) return;
-    void run('invite', async () => { await inviteFamilyMember(addr); setEmail(''); });
+    void run('invite', async () => { const remark = await invite(addr); setEmail(''); return remark; });
   };
 
   if (!data && error) {
@@ -310,7 +319,7 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
               <p className="font-medium">{t('billing.description.youCurrentlyStoreDataownUsedLabelTheFreePlanHolds5Gb', { dataOwn_used_label: data.own_used_label })}</p>
             )}
             <div className="flex gap-2">
-              <Button size="sm" variant="destructive" disabled={busy === 'leave'} onClick={() => void run('leave', leaveFamily)}>
+              <Button size="sm" variant="destructive" disabled={busy === 'leave'} onClick={() => void run('leave', async () => { await leaveFamily(); })}>
                 {busy === 'leave' ? <Loader2 className="size-4 animate-spin" /> : t('common.action.leave')}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setConfirmLeave(false)}>{t('billing.action.keepSharing')}</Button>
@@ -432,7 +441,7 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
       {header}
       {layout(membersView)}
       {canBuy && billing && (
-        <FamilyPlacesDialog open={placesOpen} onClose={() => setPlacesOpen(false)} billing={billing} current={extra} included={included} max={10} />
+        <FamilyPlacesDialog open={placesOpen} onClose={() => setPlacesOpen(false)} onUnsure={async () => { await onUnsure?.(); await load(); }} billing={billing} current={extra} included={included} max={10} />
       )}
       <MemberActionDialog
         member={members.find((m) => m.id === confirm?.id) ?? null}
@@ -444,7 +453,7 @@ export function FamilyCard({ onChanged, billing }: { onChanged?: () => void; bil
           const kind = confirm?.kind;
           if (!target || !kind) return;
           if (kind === 'resend') {
-            void run(`resend:${target.id}`, async () => { await inviteFamilyMember(target.email); setConfirm(null); });
+            void run(`resend:${target.id}`, async () => { const remark = await invite(target.email); setConfirm(null); return remark; });
             return;
           }
           void run(`rm:${target.id}`, async () => {

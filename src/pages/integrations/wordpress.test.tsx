@@ -192,6 +192,55 @@ describe('WordPressSetup', () => {
     expect(a.querySelector('.bg-amber-500')).not.toBeNull();
   });
 
+  // `expired` is a backup with a file in the trash or gone for good: it cannot be restored.
+  describe('a backup that was deleted in dosya', () => {
+    const H = 3600;
+    const lost = (over: Record<string, unknown> = {}) => backup({ state: 'expired', ...over });
+    const at = (hoursAgo: number) => ({ created_at: NOW - hoursAgo * H, completed_at: NOW - hoursAgo * H });
+    /** What a site with these backups shows: last backup, stored, status and the colour of its dot. */
+    const shown = async (backups: unknown[]) => {
+      route({ sites: [site('a')], backups: { a: backups } });
+      await render();
+      const cells = [...rows()[0].querySelectorAll('td')];
+      const dot = cells[3].querySelector('.rounded-full')!.className.match(/bg-(green|amber|muted)/)![1];
+      act(() => root!.unmount());
+      container!.remove();
+      return [...cells.slice(1, 4).map((c) => c.textContent), dot];
+    };
+
+    it('is not shown as the last, the stored or the protected one', async () => {
+      const none = ['None yet', 'None', 'No backup yet', 'muted'];
+      // Its lock still runs: only the backup is gone.
+      expect(await shown([lost({ locked_until: NOW + 21 * H }), lost({ kind: 'full', ...at(27), locked_until: NOW - 3 * H })])).toEqual(none);
+      expect(await shown([lost({ ...at(30), locked_until: NOW - 6 * H })])).toEqual(none);
+    });
+
+    it('changes nothing for a site with a newer good one', async () => {
+      const good = backup({ kind: 'full', locked_until: NOW + 21 * H });
+      const mixed = await shown([good, lost({ ...at(27), locked_until: NOW + 30 * H })]);
+      expect(mixed).toEqual(await shown([good]));
+      expect(mixed[0]).toBe('2h agofull, 1.2 GB');
+      expect(mixed[3]).toBe('green');
+    });
+
+    it('leaves the older full one that is still there, with its own date, size and lock', async () => {
+      const full = { kind: 'full', bytes_total: 5 * 1024 * 1024, ...at(72) };
+      const newer = [lost(at(3)), lost(at(27))];
+      expect(await shown([...newer, backup({ ...full, locked_until: NOW - 48 * H })])).toEqual(['3d agofull, 5 MB', '5 MB', 'Connected', 'green']);
+      expect((await shown([...newer, backup({ ...full, locked_until: NOW + H })]))[2]).toContain('Protected until');
+    });
+
+    it('says that the last backup failed when the ones after it did, also while the next one is on its way', async () => {
+      const failed = backup({ state: 'failed', completed_at: null, locked_until: null });
+      const running = backup({ state: 'running', completed_at: null, locked_until: null, created_at: NOW - 60 });
+      expect(await shown([failed, lost(at(27))])).toEqual(['Failed2h ago', 'None', 'Last backup failed', 'amber']);
+      expect(await shown([running, failed, lost(at(27))])).toEqual(['Uploading…', 'None', 'Last backup failed', 'amber']);
+      // Nothing failed: as before.
+      expect(await shown([running, lost(at(27))])).toEqual(['Uploading…', 'None', 'Connected', 'green']);
+      expect((await shown([running, backup()]))[2]).toContain('Protected until');
+    });
+  });
+
   it('hides Open folder without a root folder id', async () => {
     route({ sites: [site('a', { root_folder_id: null })], backups: { a: [backup()] } });
     await render();

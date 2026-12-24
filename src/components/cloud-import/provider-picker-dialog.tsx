@@ -195,7 +195,8 @@ export function ProviderPickerDialog({
                   {index > 0 && <span aria-hidden>/</span>}
                   <button
                     type="button"
-                    className="hover:text-foreground hover:underline"
+                    className="max-w-48 truncate hover:text-foreground hover:underline"
+                    title={crumb.name || undefined}
                     onClick={() => browser.goTo(index)}
                   >
                     {crumb.id === '' ? t('common.label.home') : crumb.name}
@@ -239,8 +240,8 @@ export function ProviderPickerDialog({
                         aria-label={t('common.accessibility.selectName', { name: entry.name })}
                       />
                       {entry.kind === 'folder'
-                        ? <Folder className="size-4 text-muted-foreground" />
-                        : <FileIcon className="size-4 text-muted-foreground" />}
+                        ? <Folder className="size-4 shrink-0 text-muted-foreground" />
+                        : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
                       {entry.kind === 'folder' ? (
                         <button
                           type="button"

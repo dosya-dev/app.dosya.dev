@@ -106,6 +106,31 @@ describe('UnlockGate first-visit intro', () => {
     expect(localStorage.getItem(VAULT_INTRO_SEEN_KEY)).toBe('1');
   });
 
+  it('asks for eight characters when the Vault is set up, and never when it is opened', async () => {
+    const setup = vi.fn(async () => ({ recoveryKeyHex: 'ab12' }));
+    const unlock = vi.fn(async () => {});
+    useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => false, setup, unlock }));
+    await mount();
+    const field = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const submit = () => act(async () => { field('e2ee-setup-pass').form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    type(field('e2ee-setup-pass'), 'seven77'); type(field('e2ee-setup-pass-confirm'), 'seven77');
+    expect(button('Set up')!.disabled).toBe(true);
+    await submit();
+    expect(setup).not.toHaveBeenCalled();
+    act(() => { field('e2ee-setup-pass').dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    expect(document.body.textContent).toContain('Use at least 8 characters.');
+    type(field('e2ee-setup-pass'), 'eight888'); type(field('e2ee-setup-pass-confirm'), 'eight888');
+    expect(document.body.textContent).not.toContain('Use at least 8 characters.');
+    await submit();
+    expect(setup).toHaveBeenCalledWith('eight888');
+
+    act(() => { useE2ee.setState({ status: 'locked', hasIdentity: true, recoveryKeyOnce: null }); });
+    await vi.waitFor(() => expect(field('e2ee-unlock-pass')).not.toBeNull());
+    type(field('e2ee-unlock-pass'), 'a');
+    await act(async () => { field('e2ee-unlock-pass').form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(unlock).toHaveBeenCalledWith('a');
+  });
+
   it('Not now goes to Files without marking the intro seen', async () => {
     localStorage.removeItem(VAULT_INTRO_SEEN_KEY);
     useE2ee.getState().__setEngine(fakeEngine({ hasIdentity: async () => false }));

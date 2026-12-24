@@ -71,7 +71,7 @@ export type FamilyJoinPreview = {
 
 export const getFamily = () => api<FamilyView>('/api/family');
 export const inviteFamilyMember = (email: string) =>
-  api<{ ok: true; invite: FamilyMemberView }>('/api/family/invites', { method: 'POST', body: JSON.stringify({ email }) });
+  api<{ ok: true; email_sent?: boolean; invite: FamilyMemberView }>('/api/family/invites', { method: 'POST', body: JSON.stringify({ email }) });
 export const revokeFamilyInvite = (id: string) => api<{ ok: true }>(`/api/family/invites/${id}`, { method: 'DELETE' });
 export const removeFamilyMember = (id: string) => api<{ ok: true }>(`/api/family/members/${id}`, { method: 'DELETE' });
 /** Reservations are whole binary gigabytes. */

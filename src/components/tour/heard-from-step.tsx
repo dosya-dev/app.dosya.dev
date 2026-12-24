@@ -49,9 +49,9 @@ interface HeardFromStepProps {
    */
   variant?: 'tour' | 'strip';
   /**
-   * Called once an answer is saved: a pick of anything but "Other", or the
-   * "Other" text. A bare "Other" pick is saved too but does not count here,
-   * so the strip stays open for the text box.
+   * Called once an answer is saved: a pick of anything but "Other", or Save
+   * beside the optional "Other" text. The bare "Other" pick is saved too but
+   * does not count here, so the strip stays open for the text box.
    */
   onAnswered?: () => void;
 }
@@ -74,7 +74,7 @@ export function HeardFromStep({ variant = 'tour', onAnswered }: HeardFromStepPro
   const [saved, setSaved] = useState(false);
   const strip = variant === 'strip';
 
-  const save = async (answer: HeardFrom, text?: string) => {
+  const save = async (answer: HeardFrom, text = '', done = answer !== 'other') => {
     setSaved(false);
     try {
       await api('/api/onboarding', {
@@ -84,7 +84,7 @@ export function HeardFromStep({ variant = 'tour', onAnswered }: HeardFromStepPro
         ),
       });
       setSaved(true);
-      if (answer !== 'other' || text) onAnswered?.();
+      if (done) onAnswered?.();
     } catch { /* optional question: a lost answer is not worth an error */ }
   };
 
@@ -95,7 +95,9 @@ export function HeardFromStep({ variant = 'tour', onAnswered }: HeardFromStepPro
 
   const saveDetail = () => {
     const text = detail.trim();
-    if (text) void save('other', text);
+    // The text is optional, and the pick itself is saved already unless that failed.
+    if (text || !saved) void save('other', text, true);
+    else onAnswered?.();
   };
 
   const labelId = strip ? 'heard-from-strip-label' : 'heard-from-label';
@@ -144,8 +146,7 @@ export function HeardFromStep({ variant = 'tour', onAnswered }: HeardFromStepPro
           <button
             type="submit"
             data-testid="heard-from-save"
-            disabled={!detail.trim()}
-            className={cn('px-3 rounded-lg border text-sm font-medium hover:bg-muted/50 disabled:opacity-50 shrink-0', strip ? 'h-8' : 'h-9')}
+            className={cn('px-3 rounded-lg border text-sm font-medium hover:bg-muted/50 shrink-0', strip ? 'h-8' : 'h-9')}
           >
             {t('common.save')}
           </button>

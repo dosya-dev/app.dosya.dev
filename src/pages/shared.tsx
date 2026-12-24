@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { foldForMatch } from '@/lib/fold';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { localDigits } from '@/lib/format-locale';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '@/api/client';
@@ -130,18 +131,32 @@ export default function SharedPage() {
       one does not open while this is on, so its row says so. */
   const [forcePassword, setForcePassword] = useState(false);
 
+  const loadId = useRef(0);
   const load = useCallback(async () => {
     if (!wsId) return;
+    // Another workspace can be chosen while the pages of this one still come in.
+    const id = ++loadId.current;
     setLoadError(null);
     try {
-      const data = await api<{ ok: boolean; links: ShareLink[]; force_share_password?: boolean }>(`/api/shares?workspace_id=${wsId}`);
-      if (data.ok) {
-        setLinks(data.links);
+      // The server gives 100 links at a time. The first page shows at once.
+      const all: ShareLink[] = [];
+      let cursor: string | null | undefined;
+      do {
+        const data = await api<{ ok: boolean; links: ShareLink[]; force_share_password?: boolean; next_cursor?: string | null }>(
+          `/api/shares?workspace_id=${wsId}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        );
+        if (loadId.current !== id) return;
+        if (!data.ok) break;
+        all.push(...data.links);
+        setLinks([...all]);
         setForcePassword(data.force_share_password === true);
-      }
+        setLoading(false);
+        cursor = data.next_cursor;
+      } while (cursor);
     } catch (err) {
       // Swallowing this rendered the empty state over a 403, so a role
       // without access_shared read "nothing shared yet" instead of the truth.
+      if (loadId.current !== id) return;
       setLoadError(apiErrorMessage(err, t('shared.error.sharedLinksCouldNotBeLoaded')));
     }
     setLoading(false);
@@ -189,8 +204,8 @@ export default function SharedPage() {
   const filtered = links
     .filter((l) => filter === 'all' || l.status === filter)
     .filter((l) => !search
-      || l.display_name.toLowerCase().includes(search.toLowerCase())
-      || (l.sharer_name ?? '').toLowerCase().includes(search.toLowerCase()));
+      || foldForMatch(l.display_name).includes(foldForMatch(search))
+      || foldForMatch(l.sharer_name ?? '').includes(foldForMatch(search)));
 
   // Stats
   const stats = {

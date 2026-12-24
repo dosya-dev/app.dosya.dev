@@ -431,7 +431,8 @@ function DeliveriesSection({ endpointId }: { endpointId: string }) {
                 <TableCell><DeliveryStatusBadge status={d.status} /></TableCell>
                 <TableCell
                   className="text-xs text-muted-foreground"
-                  title={d.error ?? d.response_snippet ?? undefined}
+                  // Both: why it ended and what the receiver answered. Nothing else shows the answer.
+                  title={[d.error, d.response_snippet].filter(Boolean).join('\n') || undefined}
                 >
                   {d.response_status != null ? d.response_status : d.error ? t('common.status.error') : '-'}
                 </TableCell>
@@ -489,10 +490,15 @@ type EndpointFormProps =
 function EndpointFormDialog(props: EndpointFormProps) {
   const t = useT();
   const isEdit = props.mode === 'edit';
-  const [url, setUrl] = useState(isEdit ? props.initial.url : '');
-  const [events, setEvents] = useState<Set<string>>(new Set(isEdit ? props.initial.events : []));
-  const [description, setDescription] = useState(isEdit ? (props.initial.description ?? '') : '');
-  const [active, setActive] = useState(isEdit ? props.initial.active !== 0 : true);
+  // What the fields showed when the form was opened. Not read from `initial`
+  // later on: that one changes when the list reloads behind the form.
+  const [opened] = useState(() => isEdit
+    ? { url: props.initial.url, events: props.initial.events, description: props.initial.description ?? '', active: props.initial.active !== 0 }
+    : { url: '', events: [] as string[], description: '', active: true });
+  const [url, setUrl] = useState(opened.url);
+  const [events, setEvents] = useState<Set<string>>(new Set(opened.events));
+  const [description, setDescription] = useState(opened.description);
+  const [active, setActive] = useState(opened.active);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const fid = useId();
@@ -517,13 +523,17 @@ function EndpointFormDialog(props: EndpointFormProps) {
     setSubmitting(true);
     try {
       if (props.mode === 'edit') {
-        await api(`/api/webhooks/${props.initial.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            url: trimmedUrl, events: Array.from(events), description: description.trim() || null, active,
-          }),
-        });
-        toast.success(t('integrations-webhooks.feedback.webhookUpdated'));
+        // Only what was changed here: a colleague can have edited the same
+        // webhook since, and a field sent back untouched would undo that.
+        const changes: { url?: string; events?: string[]; description?: string | null; active?: boolean } = {};
+        if (trimmedUrl !== opened.url) changes.url = trimmedUrl;
+        if (events.size !== opened.events.length || opened.events.some((e) => !events.has(e))) changes.events = Array.from(events);
+        if (description.trim() !== opened.description.trim()) changes.description = description.trim() || null;
+        if (active !== opened.active) changes.active = active;
+        if (Object.keys(changes).length > 0) {
+          await api(`/api/webhooks/${props.initial.id}`, { method: 'PATCH', body: JSON.stringify(changes) });
+          toast.success(t('integrations-webhooks.feedback.webhookUpdated'));
+        }
         props.onSaved();
       } else {
         const res = await api<{ ok: boolean; webhook: { id: string; url: string; secret: string } }>('/api/webhooks', {

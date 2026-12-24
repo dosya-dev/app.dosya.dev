@@ -134,6 +134,34 @@ describe('responseErrorMessage (raw-fetch download handlers)', () => {
   });
 });
 
+describe('api() on a 429', () => {
+  const refusedWith = async (headers: Record<string, string>) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":false,"error":"Too many requests"}', { status: 429, headers })));
+    return await api('/api/files/f1', { method: 'DELETE' }).catch((e: unknown) => e) as ApiError;
+  };
+
+  it('hands on when the server wants to be asked again, beside its words', async () => {
+    const err = await refusedWith({ 'Retry-After': '42' });
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.retryAfter).toBe(42);
+    expect(apiErrorMessage(err)).toBe('Too many requests');
+  });
+
+  it('says null when the answer does not name a number of seconds', async () => {
+    expect((await refusedWith({})).retryAfter).toBeNull();
+    expect((await refusedWith({ 'Retry-After': 'soon' })).retryAfter).toBeNull();
+    expect(new ApiError(500, 'x').retryAfter).toBeNull();
+  });
+
+  it('is the same for the two requests that send files past api()', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 429, headers: { 'Retry-After': '9' } })));
+    const { replyTicket } = await import('./support');
+    const { uploadChatImages } = await import('./support-chat');
+    await expect(replyTicket('t1', 'hi', [])).rejects.toMatchObject({ name: 'ApiError', status: 429, retryAfter: 9 });
+    await expect(uploadChatImages([])).rejects.toMatchObject({ name: 'ApiError', status: 429, retryAfter: 9 });
+  });
+});
+
 describe('api() on a 401', () => {
   it('hands the path to the session-expiry check, still throwing for the page', async () => {
     const { watchSessionExpiry } = await import('@/lib/session-expiry');

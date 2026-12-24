@@ -1,20 +1,22 @@
 /**
  * Creates a blank file from the files page's "New" menu.
  *
- * A direct init + PUT, the same two calls the text editor's save makes, but
- * WITHOUT `file_id`: this is a new file, and the PUT's 201 body carries its id
- * so the caller can open it straight away. The shared upload runner is not
- * used because it never hands the id back.
+ * One PUT, the same the text editor's save makes, but WITHOUT `file_id`: this
+ * is a new file, and the 201 body carries its id so the caller can open it
+ * straight away. The shared upload runner is not used because it never hands
+ * the id back.
  *
  * The upload API quietly turns a same-name upload into a new version of the
  * existing file. A "new" file must never do that, so the folder is asked for
  * the name first (`q` narrows to this folder only, as a substring match, so
  * the answer is filtered to exact, case-insensitive hits on files AND
- * folders).
+ * folders). That answer can miss a file, one made a moment later or one hidden
+ * from this person, so the upload itself insists on a new file too.
  */
-import { api, API_BASE, responseErrorMessage } from '@/api/client';
+import { api, apiErrorBody } from '@/api/client';
 import { blankFileBlob, nameTaken, NEW_FILE_SPECS, type NewFileKind } from '@/lib/blank-files';
 import { t } from '@/lib/i18n';
+import { isNameConflict } from '@/lib/name-conflict';
 
 export interface CreateBlankFileInput {
   workspaceId: string;
@@ -46,28 +48,19 @@ export async function folderHasName(input: Pick<CreateBlankFileInput, 'workspace
 export async function createBlankFile(input: CreateBlankFileInput): Promise<CreateBlankFileResult> {
   if (await folderHasName(input)) return { ok: false, conflict: true };
 
-  const spec = NEW_FILE_SPECS[input.kind];
-  const blob = blankFileBlob(input.kind);
-  const init = await api<{ ok: boolean; session_id?: string; error?: string }>('/api/upload/init', {
-    method: 'POST',
-    body: JSON.stringify({
-      workspace_id: input.workspaceId,
-      folder_id: input.folderId,
-      file_name: input.name,
-      file_size: blob.size,
-      mime_type: spec.mimeType,
-    }),
-  });
-  if (!init.ok || !init.session_id) return { ok: false, error: init.error ?? t('common.error.couldNotStartUpload') };
-
-  const put = await fetch(`${API_BASE}/api/upload/${init.session_id}`, {
-    method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': spec.mimeType },
-    body: blob,
-  });
-  if (!put.ok) return { ok: false, error: await responseErrorMessage(put, t('files.error.couldNotCreateTheFile')) };
-  const data = await put.json() as { ok: boolean; error?: string; file?: { id: string; name?: string } };
-  if (!data.ok || !data.file?.id) return { ok: false, error: data.error ?? t('files.error.couldNotCreateTheFile') };
-  return { ok: true, fileId: data.file.id, name: data.file.name ?? input.name };
+  const query = new URLSearchParams({ workspace_id: input.workspaceId, file_name: input.name, expected_version: '0' });
+  if (input.folderId) query.set('folder_id', input.folderId);
+  let file: { id: string; name?: string } | undefined;
+  try {
+    ({ file } = await api<{ file?: { id: string; name?: string } }>(`/api/upload/file?${query}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': NEW_FILE_SPECS[input.kind].mimeType },
+      body: blankFileBlob(input.kind),
+    }));
+  } catch (err) {
+    if (isNameConflict(apiErrorBody(err))) return { ok: false, conflict: true };
+    throw err;
+  }
+  if (!file?.id) return { ok: false, error: t('files.error.couldNotCreateTheFile') };
+  return { ok: true, fileId: file.id, name: file.name ?? input.name };
 }

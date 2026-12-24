@@ -1,4 +1,5 @@
 import { api, API_BASE, ApiError } from './client';
+import { retryAfterOf } from '@/lib/request-limit';
 import type { ChatAttachment, ChatMessage, ChatSummary, Conversation, Rating } from '@/lib/support-chat/types';
 
 export interface ChatSummaryResult {
@@ -49,8 +50,9 @@ export function fetchConversations(): Promise<ConversationListItem[]> {
 }
 
 /** One conversation's messages, read-only (the caller's own only). */
-export function fetchConversationMessages(id: string): Promise<ChatMessage[]> {
-  return api<{ ok: boolean; messages: ChatMessage[] }>(`/api/support/chat/messages?conversation=${encodeURIComponent(id)}`)
+export function fetchConversationMessages(id: string, after?: number): Promise<ChatMessage[]> {
+  const q = after ? `&after=${after}` : '';
+  return api<{ ok: boolean; messages: ChatMessage[] }>(`/api/support/chat/messages?conversation=${encodeURIComponent(id)}${q}`)
     .then((r) => r.messages);
 }
 
@@ -77,7 +79,7 @@ export async function uploadChatImages(files: File[]): Promise<ChatAttachment[]>
   const res = await fetch(`${API_BASE}/api/support/chat/attachments`, { method: 'POST', credentials: 'include', body: fd });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new ApiError(res.status, text || res.statusText);
+    throw new ApiError(res.status, text || res.statusText, retryAfterOf(res));
   }
   const json = (await res.json()) as { ok: boolean; attachments: ChatAttachment[] };
   return json.attachments;

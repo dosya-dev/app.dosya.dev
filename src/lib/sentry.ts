@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/react';
 import { useEffect } from 'react';
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from 'react-router-dom';
 import { isChunkLoadError } from '@/lib/chunk-reload';
+import { scrubAddresses } from '@/lib/scrub-addresses.generated';
 
 /**
  * Crash and error reporting (Sentry, org dosya-pty-ltd, project dosya-web).
@@ -17,10 +18,12 @@ import { isChunkLoadError } from '@/lib/chunk-reload';
  *
  * What is NOT sent: the account's email or name. `setSentryUser` records the
  * opaque user id only and `scrubEvent` strips anything an integration adds on
- * top (`dataCollection.userInfo` is off as well). Request bodies are never
- * collected. The DSN is a public write-only key, so a checked-in default is
- * fine; VITE_SENTRY_DSN overrides it for a different project and an EMPTY
- * value turns reporting off.
+ * top (`dataCollection.userInfo` is off as well). Nor the query or the
+ * fragment of any address: that is what somebody typed into the search box, a
+ * share token, the key of a Vault link, or the name of a small file on its way
+ * up. Request bodies are never collected. The DSN is a public write-only key,
+ * so a checked-in default is fine; VITE_SENTRY_DSN overrides it for a
+ * different project and an EMPTY value turns reporting off.
  *
  * Off in dev (`vite dev`) by default - the overlay already shows the error and
  * a dev session's crashes would drown the dashboard. VITE_SENTRY_DEV=1 turns
@@ -66,15 +69,38 @@ interface Scrubbable {
 }
 
 /**
- * Drops personal fields an integration may have attached. The user id set by
- * `setSentryUser` survives; email, username and IP do not.
+ * Drops personal fields an integration may have attached (the user id set by
+ * `setSentryUser` survives; email, username and IP do not) and the query and
+ * fragment of every address. For errors and for traces: the SDK asks
+ * `beforeSend` about errors only.
  */
 export function scrubEvent<E extends Scrubbable>(event: E): E {
   if (event.user) {
     const { id } = event.user;
     event.user = id === undefined ? undefined : { id };
   }
-  return event;
+  return scrubAddresses(event);
+}
+
+/**
+ * The SDK's own transport, cleaning what it is given once more. A slow click
+ * is measured in a span that is sent on its own and passes no hook.
+ */
+const cleanTransport: typeof Sentry.makeFetchTransport = (options) => {
+  const transport = Sentry.makeFetchTransport(options);
+  return { ...transport, send: (envelope) => transport.send(scrubAddresses(envelope)) };
+};
+
+/**
+ * Takes a file's name out of the address of a request, and keeps the rest of
+ * the address: which door was asked, and for which workspace and folder, is
+ * what the trail is read for. A new object, because the SDK goes on using its
+ * own.
+ */
+export function scrubBreadcrumb(crumb: Sentry.Breadcrumb): Sentry.Breadcrumb {
+  const url: unknown = crumb.data?.url;
+  if (typeof url !== 'string') return crumb;
+  return { ...crumb, data: { ...crumb.data, url: url.replace(/([?&]file_name=)[^&#]*/g, '$1[Filtered]') } };
 }
 
 /**
@@ -109,7 +135,7 @@ export function initSentry(env: SentryEnv = import.meta.env, dev: boolean = impo
     dsn: resolveDsn(env) ?? '',
     enabled: isSentryEnabled(env, dev),
     environment: dev ? 'development' : 'production',
-    dataCollection: { userInfo: false, httpBodies: [] },
+    dataCollection: { userInfo: false, httpBodies: [], urlQueryParams: { deny: ['file_name'] } },
     tracesSampleRate: TRACES_SAMPLE_RATE,
     integrations: [
       Sentry.reactRouterV7BrowserTracingIntegration({
@@ -122,6 +148,9 @@ export function initSentry(env: SentryEnv = import.meta.env, dev: boolean = impo
     ],
     ignoreErrors: IGNORED_ERRORS,
     beforeSend: scrubEvent,
+    beforeSendTransaction: scrubEvent,
+    transport: cleanTransport,
+    beforeBreadcrumb: scrubBreadcrumb,
   });
 }
 

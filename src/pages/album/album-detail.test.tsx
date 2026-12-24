@@ -311,20 +311,51 @@ describe('Album detail', () => {
         { principal_type: 'workspace', principal_id: 'ws_1', role: 'viewer' },
         { principal_type: 'user', principal_id: 'u_can', role: 'viewer' },
       ],
+      base: [],
     });
   });
 
-  it('drops a stored member who has left the workspace once the roster loaded', async () => {
+  it('a refresh that fails keeps the album on screen, with the open members dialog and its ticks', async () => {
+    const answer = apiMock.getMockImplementation()!;
+    let refusal: unknown = null;
+    apiMock.mockImplementation((p: string, init?: RequestInit) => refusal && p.startsWith('/api/albums/alb_1?')
+      ? Promise.reject(refusal) : answer(p, init));
+    // Coming back to the window reads the album again.
+    const comeBack = async () => {
+      const before = calls(/^\/api\/albums\/alb_1\?/).length;
+      await act(async () => { window.dispatchEvent(new Event('visibilitychange')); });
+      await flush();
+      expect(calls(/^\/api\/albums\/alb_1\?/).length).toBeGreaterThan(before);
+    };
+    await mount();
+    await click(q('[data-action="share"]'));
+    await click(q('[data-user="u_can"]'));
+
+    refusal = new ApiError(500, JSON.stringify({ error: 'Something broke on our side.' }));
+    await comeBack();
+    expect(q('[data-testid="error-state"]')).toBeNull();
+    expect(q('h1')!.textContent).toBe('Summer');
+    expect((q('[data-user="u_can"]') as HTMLInputElement).checked).toBe(true);
+
+    // An album that is gone, or no longer shared with the caller, still leaves the screen.
+    refusal = new ApiError(404, JSON.stringify({ error: 'not_found' }));
+    await comeBack();
+    expect(q('h1')).toBeNull();
+    expect(document.body.textContent).toContain("This album isn't available");
+  });
+
+  it('leaves the row of somebody it has no name for to the server, which knows who has left the workspace', async () => {
     detail = { ...detail, members: [
       { principal_type: 'user', principal_id: 'u_can', role: 'editor' },
       { principal_type: 'user', principal_id: 'u_gone', role: 'viewer' },
     ] };
     await mount();
     await click(q('[data-action="share"]'));
+    expect(q('[data-user="u_gone"]')).toBeNull();
     await click(q('[data-testid="album-members-save"]'));
     const put = calls('/api/albums/alb_1/members', 'PUT');
     expect(put).toHaveLength(1);
-    expect(bodyOf(put[0]).members).toEqual([{ principal_type: 'user', principal_id: 'u_can', role: 'editor' }]);
+    expect(bodyOf(put[0])).toMatchObject({ members: detail.members, base: detail.members });
   });
 
   it('stops ticking more members at 100 entries', async () => {

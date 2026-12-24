@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { LIBRARY_QUERY_ROOT } from '@/lib/library-request';
+import { patiently } from '@/lib/request-limit';
 import { useWorkspace } from '@/stores/workspace';
 
 export const FAVOURITES_CHANGED_EVENT = 'dosya:favourites-changed';
@@ -39,9 +40,10 @@ export function useFavouriteFiles() {
 
   const add = useCallback(async (fileIds: string[]) => {
     const fresh = fileIds.filter((id) => !ids.has(id));
+    const send = patiently();
     try {
       for (const id of fresh) {
-        await api('/api/favourites', { method: 'POST', body: JSON.stringify({ file_id: id, workspace_id: ws }) });
+        await send(() => api('/api/favourites', { method: 'POST', body: JSON.stringify({ file_id: id, workspace_id: ws }) }));
       }
     } finally {
       if (fresh.length > 0) settle();

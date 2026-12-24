@@ -10,11 +10,12 @@ import { resolve } from 'node:path';
 import { renderInLocale, type Rendered } from '../../tests/helpers/i18n-sweep';
 import { BookViewer } from '@/components/book-viewer';
 
+const URL_V2 = 'https://api.test/api/files/b1/raw?_t=2';
 let shown: Rendered | null = null;
 afterEach(() => { shown?.unmount(); shown = null; vi.restoreAllMocks(); });
 
 async function mount() {
-  shown = await renderInLocale(<BookViewer file={{ id: 'b1', name: 'Book.epub' }} />, 'en');
+  shown = await renderInLocale(<BookViewer file={{ id: 'b1', name: 'Book.epub' }} rawUrl={URL_V2} />, 'en');
   const frame = shown.container.querySelector('[data-testid="book-frame"]') as HTMLIFrameElement;
   return frame.contentWindow!;
 }
@@ -34,6 +35,16 @@ describe('BookViewer reader frame', () => {
     const frame = shown!.container.querySelector('[data-testid="book-frame"]') as HTMLIFrameElement;
     expect(frame.getAttribute('src')).toBe('/reader/index.html');
     expect(frame.getAttribute('sandbox')!.split(/\s+/).sort()).toEqual(['allow-same-origin', 'allow-scripts']);
+  });
+});
+
+describe('BookViewer', () => {
+  it('reads the version it is told to', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('book'));
+    const frame = await mount();
+    Object.assign(frame, { __dosyaInit: () => {}, __dosyaChunk: () => {}, __dosyaOpen: async () => {} });
+    send({ type: 'loaded' }, frame);
+    expect(fetchMock).toHaveBeenCalledWith(URL_V2, { credentials: 'include' });
   });
 });
 

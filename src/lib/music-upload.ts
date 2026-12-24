@@ -14,6 +14,7 @@ import { musicQueryKey } from '@/hooks/use-music';
 import { addItems, ensureMusicHomeFolder, listItems, reorderItems, updateMusicList } from '@/lib/music-api';
 import { isAudio } from '@/lib/helpers';
 import { t } from '@/lib/i18n';
+import { patiently } from '@/lib/request-limit';
 import { toast } from '@/lib/toast';
 import { uploadFromPicker } from '@/lib/upload-drop';
 import { useUploads } from '@/stores/uploads';
@@ -81,9 +82,10 @@ export async function uploadSongsToAlbum(args: {
 }): Promise<Array<string | null>> {
   const { workspaceId, listId, folderId, files, qc } = args;
   const refresh = () => { void qc?.invalidateQueries({ queryKey: musicQueryKey(workspaceId) }); };
+  const send = patiently();
   try {
     return await uploadToFolder(files, workspaceId, folderId, async (id) => {
-      await addItems(workspaceId, listId, [id]);
+      await send(() => addItems(workspaceId, listId, [id]));
       refresh();
     });
   } finally {

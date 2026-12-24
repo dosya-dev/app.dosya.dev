@@ -9,6 +9,14 @@ export function formatMs(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
+/**
+ * What to call the author, or null. An account can have an empty name; its
+ * address stands in, for a reader the server gives the address to.
+ */
+export function authorName(c: Pick<Comment, 'user_name' | 'user_email'>): string | null {
+  return c.user_name || c.user_email || null;
+}
+
 export function anchorLabel(c: Pick<Comment, 'anchor_ms' | 'anchor_page'>): string | null {
   if (c.anchor_ms != null) return formatMs(c.anchor_ms);
   if (c.anchor_page != null) return `p. ${c.anchor_page}`;

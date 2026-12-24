@@ -3,9 +3,11 @@
 // metadata starts ticked; Show places stays off and disabled while it is,
 // because the server never shows places on a link that strips metadata.
 // Revoking goes through POST /api/shares/:id/revoke after "Are you sure?".
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { Link2, Loader2, Pencil, Plus, QrCode } from 'lucide-react';
+import { Link2, Loader2, Lock, Pencil, Plus, QrCode } from 'lucide-react';
+import { api } from '@/api/client';
+import { FREE_MAX_EXPIRY_DAYS, isExpiryLockedOnFree } from '@/components/share-modal';
 import { Button } from '@/components/ui/button';
 import { CopyCheck } from '@/components/ui/copy-check';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,7 +16,11 @@ import { albumLinkErrorText, type AlbumLink, type AlbumLinkOptions } from '@/lib
 import { formatDate } from '@/lib/format-locale';
 import { useT } from '@/lib/i18n';
 import type { MessageKey } from '@/i18n/keys';
+import { readShareDefault, rememberShareDefault } from '@/lib/share-defaults';
 import { toast } from '@/lib/toast';
+import { LIMITS } from '@/lib/validation-policy.generated';
+import { useSession } from '@/stores/session';
+import { useWorkspace } from '@/stores/workspace';
 
 /** The server's soft cap on live links per album (ALBUM_LINKS_MAX_PER_ALBUM). */
 export const ALBUM_LINKS_MAX = 20;
@@ -22,7 +28,7 @@ export const ALBUM_LINKS_MAX = 20;
 const TITLE_MAX = 120;
 const MESSAGE_MAX = 500;
 
-/** Seconds from now, or 'never'; '' (editing only) keeps the link's current expiry. */
+/** Seconds from now, or 'never'; '' is nothing picked: the link's own end when editing, the start value on a new link. */
 const EXPIRY_OPTIONS: { value: string; labelKey: MessageKey }[] = [
   { value: 'never', labelKey: 'common.label.never' },
   { value: '3600', labelKey: 'common.label.oneHour' },
@@ -32,7 +38,7 @@ const EXPIRY_OPTIONS: { value: string; labelKey: MessageKey }[] = [
   { value: '7776000', labelKey: 'common.label.ninetyDays' },
 ];
 
-const INPUT = 'h-9 w-full min-w-0 rounded-lg border border-input-border bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50';
+const INPUT = 'h-9 w-full min-w-0 rounded-lg border border-input-border bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 aria-invalid:border-destructive';
 
 interface FormState {
   lock: 'none' | 'view_only';
@@ -50,7 +56,7 @@ interface FormState {
 }
 
 const NEW_LINK: FormState = {
-  lock: 'none', passwordOn: false, password: '', expiry: 'never', maxDownloads: '',
+  lock: 'none', passwordOn: false, password: '', expiry: '', maxDownloads: '',
   strip: true, places: false, comments: true, hearts: true, notify: true, title: '', message: '',
 };
 
@@ -64,19 +70,77 @@ function formOf(link: AlbumLink): FormState {
 }
 
 const nowSec = () => Math.floor(Date.now() / 1000);
+/** The limit in the field: null when it is empty (no limit), NaN when it is not a whole number of at least 1. */
 const capOf = (s: string): number | null => {
-  const n = Number.parseInt(s.trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (!s.trim()) return null;
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 1 ? n : NaN;
 };
 
-/** The create body: every switch, plus what was filled in. "Never" leaves expiry to the workspace's default. */
+/**
+ * Switched on with nothing typed. Such a link must be refused, not made
+ * without a password; one that has a password already keeps it.
+ */
+const lacksPassword = (link: AlbumLink | null, f: FormState): boolean =>
+  f.passwordOn && !f.password.trim() && !link?.password_protected;
+
+/** The workspace's rules for the life of a link, in days; null where it has none. */
+interface ExpiryRules { defaultDays: number | null; maxDays: number | null }
+
+/**
+ * What a new link starts on, which is what the server will give it: the
+ * shortest of the workspace's default, its longest expiry and the 7 days of the
+ * Free plan, or never without any of them. '' while the rules are not known:
+ * the form then claims nothing and names no end.
+ */
+function startExpiry(rules: ExpiryRules | undefined, isFree: boolean): string {
+  if (!rules) return '';
+  const limits = [rules.defaultDays, rules.maxDays, isFree ? FREE_MAX_EXPIRY_DAYS : null].filter((days): days is number => !!days);
+  if (limits.length === 0) return 'never';
+  // A day short of the server's own limit, which it counts by its own clock.
+  return String(Math.min(...limits, LIMITS.SHARE_MAX_EXPIRY_DAYS - 1) * 86400);
+}
+
+function rememberedRules(ws: string): ExpiryRules | undefined {
+  const known = readShareDefault(ws);
+  return known && known.maxDays !== undefined ? { defaultDays: known.days, maxDays: known.maxDays } : undefined;
+}
+
+/** The workspace's rules, undefined while they are not known. */
+function useExpiryRules(wanted: boolean): ExpiryRules | undefined {
+  const ws = useWorkspace((s) => s.activeId);
+  const [rules, setRules] = useState(() => rememberedRules(ws));
+  useEffect(() => {
+    if (!wanted || !ws) return;
+    const remembered = rememberedRules(ws);
+    setRules(remembered);
+    if (remembered) return;
+    let alive = true;
+    api<{ ok: boolean; settings: { default_share_expiry_days?: number | null; share_max_expiry_days?: number | null } | null }>(`/api/workspaces/${ws}/settings`)
+      .then((r) => {
+        const read = { defaultDays: r.settings?.default_share_expiry_days ?? null, maxDays: r.settings?.share_max_expiry_days ?? null };
+        rememberShareDefault(ws, read.defaultDays, read.maxDays);
+        if (alive) setRules(read);
+      })
+      .catch(() => { /* Stays unknown: the request then names no end, and the server applies the default. */ });
+    return () => { alive = false; };
+  }, [wanted, ws]);
+  return wanted ? rules : undefined;
+}
+
+/**
+ * The create body: every switch, plus what was filled in. "Never" is sent as
+ * null: a request without an expiry gets the workspace's default.
+ * LinkOptionsForm has refused what cannot be used.
+ */
 function createBody(f: FormState): AlbumLinkOptions {
   const out: AlbumLinkOptions = {
     lock_mode: f.lock, strip_metadata: f.strip, show_places: !f.strip && f.places,
     comments_on: f.comments, reactions_on: f.hearts, notify_owner: f.notify,
   };
-  if (f.passwordOn && f.password) out.password = f.password;
-  if (f.expiry !== 'never' && f.expiry !== '') out.expires_at = nowSec() + Number(f.expiry);
+  if (f.passwordOn && f.password.trim()) out.password = f.password;
+  if (f.expiry === 'never') out.expires_at = null;
+  else if (f.expiry !== '') out.expires_at = nowSec() + Number(f.expiry);
   const cap = capOf(f.maxDownloads);
   if (cap !== null && f.lock === 'none') out.max_downloads = cap;
   if (f.title.trim()) out.title = f.title.trim();
@@ -88,12 +152,13 @@ function createBody(f: FormState): AlbumLinkOptions {
 function patchBody(link: AlbumLink, f: FormState): Partial<AlbumLinkOptions> {
   const out: Partial<AlbumLinkOptions> = {};
   if (f.lock !== link.lock_mode) out.lock_mode = f.lock;
-  if (f.passwordOn && f.password) out.password = f.password;
+  // Spaces alone are never sent: the server reads a blank password as "take it off".
+  if (f.passwordOn && f.password.trim()) out.password = f.password;
   else if (!f.passwordOn && link.password_protected) out.password = null;
   if (f.expiry === 'never') { if (link.expires_at !== null) out.expires_at = null; }
   else if (f.expiry !== '') out.expires_at = nowSec() + Number(f.expiry);
   const cap = capOf(f.maxDownloads);
-  if (cap !== link.max_downloads) out.max_downloads = cap;
+  if (f.lock === 'none' && cap !== link.max_downloads) out.max_downloads = cap;
   if (f.strip !== link.strip_metadata) out.strip_metadata = f.strip;
   const places = !f.strip && f.places;
   if (places !== link.show_places) out.show_places = places;
@@ -188,6 +253,7 @@ export function AlbumLinkDialog({ open, onOpenChange, albumId, albumTitle, links
               albumTitle={albumTitle}
               pending={create.isPending || update.isPending}
               error={error}
+              clearError={() => setError(null)}
               submitLabel={mode.kind === 'edit' ? t('common.save') : t('album.links.create')}
               onCancel={active.length > 0 || mode.kind === 'edit' ? () => { setError(null); setMode({ kind: 'list' }); } : () => onOpenChange(false)}
               onSubmit={(f) => (mode.kind === 'edit' ? onSave(mode.link, f) : onCreate(f))}
@@ -225,6 +291,20 @@ export function LinkCounts({ link }: { link: AlbumLink }) {
   );
 }
 
+/** When the link really ends. It can be sooner than what was picked: the workspace and the plan have limits of their own. */
+function LinkEnd({ link }: { link: AlbumLink }) {
+  const t = useT();
+  return (
+    <p className="text-xs text-muted-foreground tabular-nums" data-testid="album-link-end">
+      {t('album.links.expires')}{' '}
+      <span className="text-foreground">{endText(t, link)}</span>
+    </p>
+  );
+}
+
+const endText = (t: ReturnType<typeof useT>, link: AlbumLink): string =>
+  link.expires_at === null ? t('common.label.never') : formatDate(new Date(link.expires_at * 1000), 'datetime');
+
 /** Live or Revoked; a paused or expired link is neither and shows no tag. */
 export function LinkStatus({ link }: { link: AlbumLink }) {
   const t = useT();
@@ -260,11 +340,14 @@ function LinkCard({ link, onEdit, onRevoke }: { link: AlbumLink; onEdit: () => v
       <div className="flex items-center gap-2">
         <Link2 className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium" dir="auto">{link.title || t('album.links.title')}</span>
+        {/* The mark the Shared page puts on such a link. */}
+        {link.password_protected && <Lock role="img" className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('common.error.passwordRequired')} />}
         <LinkStatus link={link} />
       </div>
       {link.can.see_token && link.url && (
         <input readOnly value={link.url} dir="ltr" aria-label={t('album.links.copy')} className={`${INPUT} font-mono text-xs`} onFocus={(e) => e.currentTarget.select()} data-testid="album-link-url" />
       )}
+      {!link.revoked && <LinkEnd link={link} />}
       <LinkCounts link={link} />
       {!link.revoked && (
         <div className="flex flex-wrap items-center gap-2">
@@ -349,12 +432,19 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
   );
 }
 
-function LinkOptionsForm({ initial, editing, albumTitle, pending, error, submitLabel, onCancel, onSubmit }: {
+/** Why a field was refused, right under it. The field names it with aria-describedby. */
+function FieldError({ id, children }: { id: string; children: ReactNode }) {
+  return <p id={id} role="alert" className="text-xs text-destructive">{children}</p>;
+}
+
+function LinkOptionsForm({ initial, editing, albumTitle, pending, error, clearError, submitLabel, onCancel, onSubmit }: {
   initial: FormState;
   editing: AlbumLink | null;
   albumTitle: string;
   pending: boolean;
+  /** What the server said about the last try. */
   error: string | null;
+  clearError: () => void;
   submitLabel: string;
   onCancel: () => void;
   onSubmit: (f: FormState) => void;
@@ -363,63 +453,109 @@ function LinkOptionsForm({ initial, editing, albumTitle, pending, error, submitL
   const fid = useId();
   const [f, setF] = useState<FormState>(initial);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((prev) => ({ ...prev, [k]: v }));
+  const isFree = useSession((s) => s.user?.plan?.id === 'free');
+  const me = useSession((s) => s.user?.id);
+  // The server goes by the plan of whoever made the link, so ours says nothing about somebody else's.
+  const capped = isFree && (editing === null || editing.created_by === me);
+  const rules = useExpiryRules(editing === null);
+  // Worked out while rendering, so rules that arrive late never change a choice.
+  const start = editing ? '' : startExpiry(rules, isFree);
+  // What the last Create or Save refused; each goes away when its field changes.
+  const [passwordRefused, setPasswordRefused] = useState(false);
+  const [capRefused, setCapRefused] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const capRef = useRef<HTMLInputElement>(null);
 
-  const keepLabel = editing
-    ? (editing.expires_at === null ? t('common.label.never') : formatDate(new Date(editing.expires_at * 1000), 'datetime'))
-    : null;
+  // A setting we cannot use is refused at its field. Left out of the request
+  // it would make a link that is more open than the one that was asked for.
+  const submit = () => {
+    if (pending) return;
+    clearError();
+    const noPassword = lacksPassword(editing, f);
+    // A number field hands over "" for text it cannot read, which would pass for "no limit".
+    const badCap = f.lock === 'none' && (Number.isNaN(capOf(f.maxDownloads)) || capRef.current?.validity.badInput === true);
+    setPasswordRefused(noPassword);
+    setCapRefused(badCap);
+    if (noPassword) passwordRef.current?.focus();
+    else if (badCap) capRef.current?.focus();
+    else onSubmit({ ...f, expiry: f.expiry || start });
+  };
+
+  // What picking nothing means: the link keeps its end, or a new one gets the workspace's default.
+  const blankLabel = editing ? endText(t, editing) : start === '' ? t('settings.label.defaultShareLinkExpiry') : null;
+  const ownDefault = start !== '' && !EXPIRY_OPTIONS.some((o) => o.value === start);
 
   return (
     <form
       className="flex flex-col gap-4"
       data-testid="album-link-form"
-      onSubmit={(e) => { e.preventDefault(); if (!pending) onSubmit(f); }}
+      // Our own errors, in the app's language, instead of the browser's bubble.
+      noValidate
+      onSubmit={(e) => { e.preventDefault(); submit(); }}
     >
       <div className="grid grid-cols-2 gap-2">
         {(['none', 'view_only'] as const).map((v) => (
           <label key={v} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${f.lock === v ? 'border-primary bg-primary/5 font-medium' : ''}`}>
-            <input type="radio" name={`${fid}-lock`} checked={f.lock === v} onChange={() => set('lock', v)} className="accent-[var(--primary)]" data-testid={`lock-${v}`} />
+            <input type="radio" name={`${fid}-lock`} checked={f.lock === v} onChange={() => { set('lock', v); setCapRefused(false); }} className="accent-[var(--primary)]" data-testid={`lock-${v}`} />
             {v === 'none' ? t('album.links.downloads') : t('album.links.viewOnly')}
           </label>
         ))}
       </div>
 
       <div className="flex flex-col gap-2">
-        <Switch checked={f.passwordOn} onChange={(v) => set('passwordOn', v)} label={t('album.links.password')} testId="password-switch" />
+        <Switch checked={f.passwordOn} onChange={(v) => { set('passwordOn', v); setPasswordRefused(false); }} label={t('album.links.password')} testId="password-switch" />
         {f.passwordOn && (
           <input
+            ref={passwordRef}
             type="password"
             dir="ltr"
             autoComplete="new-password"
             aria-label={t('album.links.password')}
+            aria-invalid={passwordRefused || undefined}
+            aria-describedby={passwordRefused ? `${fid}-password-error` : undefined}
             value={f.password}
-            onChange={(e) => set('password', e.target.value)}
+            onChange={(e) => { set('password', e.target.value); setPasswordRefused(false); }}
             className={INPUT}
             data-testid="password-input"
           />
         )}
+        {passwordRefused && <FieldError id={`${fid}-password-error`}>{t('common.error.passwordRequired')}</FieldError>}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('album.links.expires')} htmlFor={`${fid}-exp`}>
-          <select id={`${fid}-exp`} value={f.expiry} onChange={(e) => set('expiry', e.target.value)} className={`${INPUT} bg-background`} data-testid="expiry-select">
-            {keepLabel !== null && <option value="">{keepLabel}</option>}
-            {EXPIRY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{t(o.labelKey)}</option>)}
+          <select id={`${fid}-exp`} value={f.expiry || start} onChange={(e) => set('expiry', e.target.value)} aria-describedby={capped ? `${fid}-exp-hint` : undefined} className={`${INPUT} bg-background`} data-testid="expiry-select">
+            {blankLabel !== null && <option value="">{blankLabel}</option>}
+            {ownDefault && <option value={start}>{t('profile.label.days', { count: Number(start) / 86400 })}</option>}
+            {EXPIRY_OPTIONS.map((o) => <option key={o.value} value={o.value} disabled={capped && isExpiryLockedOnFree(o.value)}>{t(o.labelKey)}</option>)}
           </select>
+          {capped && (
+            <p id={`${fid}-exp-hint`} className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Lock className="size-3 shrink-0" aria-hidden="true" />
+              {t('sharing.label.freePlanLinksLastUpTo7Days')}
+            </p>
+          )}
         </Field>
         {f.lock === 'none' && (
           <Field label={t('album.links.maxDownloads')} htmlFor={`${fid}-cap`}>
             <input
+              ref={capRef}
               id={`${fid}-cap`}
               type="number"
               inputMode="numeric"
               min={1}
               dir="ltr"
               placeholder={t('common.placeholder.unlimited')}
+              aria-invalid={capRefused || undefined}
+              aria-describedby={capRefused ? `${fid}-cap-error` : undefined}
               value={f.maxDownloads}
               onChange={(e) => set('maxDownloads', e.target.value)}
+              // Not in onChange: text that is not a number reads as "", so taking it out changes no value.
+              onInput={() => setCapRefused(false)}
               className={INPUT}
               data-testid="max-downloads"
             />
+            {capRefused && <FieldError id={`${fid}-cap-error`}>{t('files.error.downloadLimitMustBeAWholeNumberOfAtLeast1')}</FieldError>}
           </Field>
         )}
       </div>

@@ -28,4 +28,21 @@ describe('collectMatchRanges', () => {
     expect(ranges.length).toBe(1);
     expect(ranges[0].toString()).toBe('bcde');
   });
+
+  it('marks the word that was asked for in a Turkish text', () => {
+    const box = el('İİİ İstanbul raporu: tutar 100 TL. İstanbul');
+    const marked = (q: string) => collectMatchRanges(box, q).map((r) => r.toString());
+    expect(marked('tutar')).toEqual(['tutar']);
+    expect(marked('100 TL')).toEqual(['100 TL']);
+    expect(marked('istanbul')).toEqual(['İstanbul', 'İstanbul']);
+    expect(marked('ISTANBUL')).toHaveLength(2);
+  });
+
+  it('marks a word that a Mac stored in another spelling, with its accents', () => {
+    const box = el('é <b>İzmir</b> ve <i>Üsküdar</i> é'.normalize('NFD'));
+    const marked = (q: string) => collectMatchRanges(box, q).map((r) => r.toString().normalize('NFC'));
+    expect(marked('izmir')).toEqual(['İzmir']);
+    expect(marked('ÜSKÜDAR')).toEqual(['Üsküdar']);
+    expect(marked('izmir ve üsk')).toEqual(['İzmir ve Üsk']);
+  });
 });

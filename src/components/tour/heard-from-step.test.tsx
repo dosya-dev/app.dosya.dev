@@ -97,4 +97,24 @@ describe('HeardFromStep', () => {
     await choose('ai');
     expect(onAnswered).toHaveBeenCalledTimes(2);
   });
+
+  it('takes Other without a text: the box is optional', async () => {
+    apiMock.mockResolvedValue({ ok: true });
+    const onAnswered = vi.fn();
+    await render({ onAnswered });
+    await choose('other');
+    await act(async () => { q('heard-from-save').click(); });
+    expect(bodies()).toEqual([{ heard_from: 'other' }]);
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends Other again on Save when the first try was lost', async () => {
+    apiMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ok: true });
+    const onAnswered = vi.fn();
+    await render({ onAnswered });
+    await choose('other');
+    await act(async () => { q('heard-from-save').click(); });
+    expect(bodies()).toEqual([{ heard_from: 'other' }, { heard_from: 'other' }]);
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
 });

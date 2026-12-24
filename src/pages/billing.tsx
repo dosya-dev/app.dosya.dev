@@ -1,5 +1,5 @@
 import { formatDateWith } from '@/lib/format-locale';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getBillingStatus, syncBilling, createPortalSession, type BillingStatus, resumeSubscription } from '@/api/billing';
@@ -79,9 +79,13 @@ export default function BillingPage() {
     () => new URLSearchParams(window.location.search).get('upgrade') === '1' || !!intent.promo,
   );
   // "Add storage" must not be able to swap the plan: it opens the chooser with
-  // the plan cards hidden. See the 2026-09-16 downgrade incident.
+  // the plan cards hidden, and the chooser takes back a plan or billing period
+  // clicked before. See the 2026-09-16 downgrade incident.
   const [chooserMode, setChooserMode] = useState<'plan' | 'addons'>('plan');
-  const openChooser = (mode: 'plan' | 'addons') => { setChooserMode(mode); setShowChooser(true); };
+  const openChooser = (mode: 'plan' | 'addons') => {
+    setChooserMode(mode);
+    setShowChooser(true);
+  };
   const [portalOpening, setPortalOpening] = useState(false);
   const [portalError, setPortalError] = useState<string | null>(null);
   const [showCancel, setShowCancel] = useState(false);
@@ -103,6 +107,24 @@ export default function BillingPage() {
 
   const reload = () => getBillingStatus().then((d) => setData(d)).catch(() => {});
 
+  // A change that got no answer may be stored and paid for. The next cart starts
+  // from `data`, so it must know, and our own copy trails the payment provider by
+  // some seconds: ask there first. No page without that answer, or the next
+  // change could take back what was just bought.
+  const unsure = useRef(false);
+  const settleUnsure = async () => {
+    unsure.current = true;
+    try {
+      await syncBilling();
+      const now = await getBillingStatus();
+      unsure.current = false;
+      setData(now);
+    } catch (err) {
+      setLoadError(apiErrorMessage(err));
+      setData(null);
+    }
+  };
+
   const onResume = async () => {
     setResuming(true);
     setCancelError(null);
@@ -118,8 +140,9 @@ export default function BillingPage() {
   const load = () => {
     setLoading(true);
     setLoadError(null);
-    return getBillingStatus()
-      .then((d) => setData(d))
+    return (unsure.current ? syncBilling() : Promise.resolve())
+      .then(() => getBillingStatus())
+      .then((d) => { unsure.current = false; setData(d); })
       .catch((err) => setLoadError(apiErrorMessage(err)))
       .finally(() => setLoading(false));
   };
@@ -342,7 +365,8 @@ export default function BillingPage() {
           bar={<><span className="h-full bg-primary" style={{ width: '96%' }} /><span className="h-full bg-destructive" style={{ width: '4%' }} /></>}
           actions={(
             <>
-              {!isFamilyMember && layout === 'none' && <Button size="sm" onClick={() => openChooser('addons')}>{t('billing.action.addStorage')}</Button>}
+              {/* Extras stack on a plan. Without a subscription there is none yet, so the sizes come first. */}
+              {!isFamilyMember && layout === 'none' && <Button size="sm" onClick={() => openChooser(hasSubscription ? 'addons' : 'plan')}>{t('billing.action.addStorage')}</Button>}
               <Link to="/files" className="text-sm font-medium text-muted-foreground underline underline-offset-2">{t('billing.action.freeUpSpace')}</Link>
             </>
           )}
@@ -494,6 +518,7 @@ export default function BillingPage() {
           }}
           onUpdated={() => navigate('/checkout/success?change=1')}
           onClose={() => setShowChooser(false)}
+          onUnsure={settleUnsure}
           onEditReservations={() => {
             // The chooser sits above the Family card: unmount it first, or the
             // scroll is aimed at where the card was and lands past it.
@@ -504,7 +529,7 @@ export default function BillingPage() {
         />
       )}
 
-      {layout === 'none' && <FamilyCard onChanged={reload} billing={data} />}
+      {layout === 'none' && <FamilyCard onChanged={reload} onUnsure={settleUnsure} billing={data} />}
 
       {!storeLocked && invoicesCard}
 

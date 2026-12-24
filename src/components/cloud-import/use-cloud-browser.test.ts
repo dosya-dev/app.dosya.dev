@@ -118,6 +118,26 @@ describe('useCloudBrowser - loading and navigation', () => {
     expect(h.api.crumbs).toEqual([{ id: '', name: 'Home' }]);
   });
 
+  it('does not leave the last folder on screen while the next one loads, or when it fails', async () => {
+    browseMock.mockResolvedValueOnce({ entries: [cloudEntry({ id: 'root-file' })], cursor: 'more' });
+    const h = await renderBrowser('acc1');
+    let fail!: (e: Error) => void;
+    browseMock.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await run(() => h.api.enter(cloudEntry({ id: 'folder-1', name: 'Photos', kind: 'folder' })));
+    expect(h.api).toMatchObject({ entries: [], cursor: null, loading: true });
+    await run(() => fail(new Error('offline')));
+    expect(h.api).toMatchObject({ entries: [], cursor: null, loading: false });
+    expect(h.api.error).not.toBeNull();
+  });
+
+  it('keeps the list while the same folder is read again', async () => {
+    browseMock.mockResolvedValueOnce({ entries: [cloudEntry({ id: 'root-file' })], cursor: null });
+    const h = await renderBrowser('acc1');
+    browseMock.mockReturnValueOnce(new Promise(() => {}));
+    await run(() => h.api.reload());
+    expect(h.api.entries.map((e) => e.id)).toEqual(['root-file']);
+  });
+
   it('entering a folder loads its id, and the breadcrumb trail grows', async () => {
     browseMock.mockResolvedValueOnce({ entries: [cloudEntry({ id: 'root-file' })], cursor: null });
     const h = await renderBrowser('acc1');

@@ -50,6 +50,9 @@ const GROUP_TITLE: Record<GroupKey, MessageKey | null> = {
   help: 'common.description.help',
 };
 
+/** Two letters, or one of a script in which a single character is a word. */
+const longEnough = (text: string) => text.length >= 2 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
+
 export function GlobalSearch() {
   const t = useT();
   // Rebuilt when the language changes: the list holds translated titles.
@@ -213,7 +216,7 @@ export function GlobalSearch() {
     setFileResults(null);
     setPersonHits(null);
     scheduleContent(text);
-    const names = text.length >= 2;
+    const names = longEnough(text);
     if (!wsId || !text) { setFileState('idle'); return; }
     const ws = wsId;
     setFileState(names ? 'loading' : 'idle');
@@ -378,7 +381,7 @@ export function GlobalSearch() {
               className="mx-3.5 my-2"
               title={t('common.error.couldnTSearchFiles')}
               description={fileError ?? undefined}
-              onRetry={() => { if (q.length >= 2) void searchFiles(q); }}
+              onRetry={() => { if (longEnough(q)) void searchFiles(q); }}
             />
           )}
           {q && contentState === 'busy' && <p data-content-busy className="px-3.5 py-2 text-xs text-muted-foreground">{t('search.status.contentSearchIsBusyRetrying')}</p>}

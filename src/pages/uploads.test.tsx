@@ -201,6 +201,17 @@ describe('Uploads page without upload_files', () => {
     expect(container!.textContent).not.toContain('Drop files or folders here to upload');
   });
 
+  // jsdom has no layout, so this asserts the class that breaks the name.
+  it('breaks a folder name of 255 characters in the line that says where files go', () => {
+    const name = 'n'.repeat(255);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => { root!.render(<MemoryRouter initialEntries={[`/uploads?folder=d1&folder_name=${name}`]}><UploadsPage /></MemoryRouter>); });
+    const line = [...container.querySelectorAll('p')].find((p) => p.textContent?.includes(name))!;
+    expect(line.className).toContain('break-words');
+  });
+
   it('keeps the dropzone while the map is still loading (fails open, like the hook)', () => {
     perms = { can: () => true, isResolved: false };
     renderPage();

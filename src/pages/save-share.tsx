@@ -301,7 +301,7 @@ export default function SaveSharePage() {
               </Button>
             </div>
             {d.folder && (
-              <p className="text-xs text-muted-foreground">{t('save-share.description.newFolderCreatedHere', { name: d.folder.root_name })}</p>
+              <p className="text-xs break-words text-muted-foreground">{t('save-share.description.newFolderCreatedHere', { name: d.folder.root_name })}</p>
             )}
           </div>
         </div>

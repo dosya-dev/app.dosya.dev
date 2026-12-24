@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plug } from 'lucide-react';
+import { Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { apiErrorMessage } from '@/api/client';
-import { disconnectAccount, listAccounts, type CloudAccount } from '@/api/cloud-import';
+import { listAccounts, type CloudAccount } from '@/api/cloud-import';
+import { DisconnectAccountDialog } from '@/components/cloud-import/disconnect-account-dialog';
 import { PROVIDER_ICONS, PROVIDER_LABELS } from '@/lib/cloud-providers';
 import { timeAgo } from '@/lib/helpers';
-import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
 
 /**
@@ -29,7 +29,7 @@ export function ConnectedAccountsCard({ provider, onImport }: {
   // failed first load used to leave it hidden for good, as if nothing was
   // connected. It now shows a compact error with Try again.
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [asking, setAsking] = useState<CloudAccount | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -46,19 +46,6 @@ export function ConnectedAccountsCard({ provider, onImport }: {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const disconnect = async (id: string) => {
-    setDisconnecting(id);
-    try {
-      await disconnectAccount(id);
-      toast.success(t('common.feedback.accountDisconnected'), t('common.feedback.theAccountHasBeenRemoved'));
-      await load();
-    } catch {
-      toast.error(t('common.error.disconnectFailed'), t('common.error.theAccountCouldNotBeDisconnected'));
-    } finally {
-      setDisconnecting(null);
-    }
-  };
 
   if (!loaded && loadError !== null) {
     return (
@@ -100,15 +87,15 @@ export function ConnectedAccountsCard({ provider, onImport }: {
                 variant="outline"
                 size="sm"
                 className="text-xs text-destructive border-destructive/30"
-                onClick={() => disconnect(acc.id)}
-                disabled={disconnecting === acc.id}
+                onClick={() => setAsking(acc)}
               >
-                {disconnecting === acc.id ? <Loader2 className="size-3 animate-spin" /> : t('common.action.disconnect')}
+                {t('common.action.disconnect')}
               </Button>
             </div>
           </div>
         ))
       )}
+      <DisconnectAccountDialog account={asking} onClose={() => setAsking(null)} onDisconnected={() => { void load(); }} />
     </div>
   );
 }

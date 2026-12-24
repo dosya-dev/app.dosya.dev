@@ -16,12 +16,16 @@ const plan = (id: string, name: string, bytes: number, monthly: number, ai: [num
 const addon = (id: string, name: string, kind: string, extra: Record<string, unknown>) => ({
   id, name, kind, storage_bytes: 0, storage_label: '0 MB', price_monthly: 200, price_yearly: 2000, max_quantity: 10, has_monthly: true, has_yearly: true, ...extra,
 });
+let extraAddons: ReturnType<typeof addon>[] = [];
 vi.mock('@/api/billing', () => ({
   getCatalog: async () => ({
     currency: 'usd', currencies: ['usd'],
     plans: [plan('starter', 'Starter', 100 * GB, 399, [10000, 2000]), plan('plus', 'Plus', 500 * GB, 999, [50000, 10000]), plan('legacy', 'Legacy', 300 * GB, 799, null)],
     addons: [
       addon('addon_100gb', '+100 GB', 'storage', { storage_bytes: 100 * GB, storage_label: '100 GB', max_quantity: 50 }),
+      // Off sale: the API lists it for an account that still has some, capped at that number.
+      addon('addon_1tb', '+1 TB', 'storage', { storage_bytes: 1024 * GB, storage_label: '1 TB', max_quantity: 2, price_monthly: 1500, price_yearly: 15000, retired: true }),
+      ...extraAddons,
       addon('family_places', 'Extra family places', 'family_places', { price_monthly: 100, price_yearly: 1000 }),
       addon('ai_photos', '+10,000 photos', 'ai_photos', { ai_units: 10000 }),
       addon('ai_documents', '+2,000 documents', 'ai_documents', { ai_units: 2000 }),
@@ -37,7 +41,7 @@ import { PlanChooser } from './plan-chooser';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 let root: Root | null = null; let container: HTMLDivElement | null = null;
-afterEach(() => { if (root) act(() => root!.unmount()); container?.remove(); root = null; container = null; updateSubscription.mockReset(); });
+afterEach(() => { if (root) act(() => root!.unmount()); container?.remove(); root = null; container = null; updateSubscription.mockReset(); extraAddons = []; });
 
 async function render(planId = 'plus', addonQty: Record<string, number> = {}) {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
@@ -80,5 +84,53 @@ describe('add-on groups', () => {
     expect(q('[data-testid="addon-group-family"]')).not.toBeNull();
     expect(container!.querySelectorAll('[data-kind="addon"]')).toHaveLength(1);
     expect(q('[data-testid="storage-composition"]')!.textContent).toContain('400 GB total');
+  });
+
+  it('counts and prices only what the chosen billing period sells', async () => {
+    // Kept by an account that pays them monthly; there is no yearly price to move them to.
+    extraAddons = [
+      addon('places_kept', 'Extra family places', 'family_places', { price_yearly: null, has_yearly: false, max_quantity: 3, retired: true }),
+      addon('photos_kept', '+10,000 photos', 'ai_photos', { ai_units: 10000, price_yearly: null, has_yearly: false, max_quantity: 2, retired: true }),
+    ];
+    await render('plus', { places_kept: 3, photos_kept: 2 });
+    expect(q('[data-testid="family-summary"]')!.textContent).toBe('5 included · 3 extra · 8 people');
+    expect(q('[data-addon-id="places_kept"]')!.textContent).toContain('$6/mo');
+
+    await act(async () => { [...container!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((b) => b.textContent?.startsWith('Yearly'))!.click(); });
+    expect(q('[data-testid="family-summary"]')!.textContent).toBe('5 people included');
+    expect(q('[data-testid="smart-search-summary"]')!.textContent).toContain('50,000 photos');
+    for (const id of ['places_kept', 'photos_kept']) {
+      expect(q(`[data-addon-id="${id}"]`)!.textContent, id).not.toContain('$');
+      expect(q(`[data-addon-id="${id}"]`)!.textContent, id).not.toContain('You can keep');
+    }
+    expect(container!.textContent).toContain("Not available with annual billing at the moment, and won't be included: Extra family places, +10,000 photos.");
+  });
+
+  it('says why an add-on can only be kept or lowered, before it is lowered', async () => {
+    await render('plus', { addon_1tb: 2 });
+    const why = "You can keep this number or lower it. We can't sell more at the moment, so a lower number can't go back up.";
+    expect(q('[data-addon-id="addon_1tb"]')!.textContent).toContain(why);
+    expect(q('[data-addon-id="addon_100gb"]')!.textContent).not.toContain(why);
+  });
+
+  it('keeps an add-on that is off sale at the number the account has, lets it go down, and never above', async () => {
+    await render('plus', { addon_1tb: 2 });
+    const add = () => q('[data-addon-id="addon_1tb"] button[aria-label^="Add"]') as HTMLButtonElement;
+    const remove = () => q('[data-addon-id="addon_1tb"] button[aria-label^="Remove"]') as HTMLButtonElement;
+    const update = async () => {
+      await act(async () => { [...container!.querySelectorAll('button')].find((b) => b.textContent === 'Update subscription')!.click(); });
+      for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+    };
+    expect(q('[data-addon-id="addon_1tb"]')!.textContent).toContain('2 TB added');
+    expect(q('[data-addon-id="addon_1tb"]')!.textContent).toContain('$30/mo');
+    expect(add().disabled).toBe(true);
+    await clickPlus('family_places');
+    await update();
+    expect(updateSubscription.mock.calls[0][0]).toMatchObject({ plan_id: 'plus', addons: [{ id: 'addon_1tb', qty: 2 }, { id: 'family_places', qty: 1 }] });
+    await act(async () => { remove().click(); });
+    expect(add().disabled).toBe(false);
+    await act(async () => { add().click(); });
+    expect(add().disabled).toBe(true);
+    expect(q('[data-addon-id="addon_1tb"] output')!.textContent).toBe('2');
   });
 });

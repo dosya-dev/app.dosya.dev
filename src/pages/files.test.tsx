@@ -718,7 +718,7 @@ describe('FilesPage viewer deep link', () => {
     const confirm = ([...document.querySelectorAll('[role="dialog"] button')] as HTMLElement[]).find((b) => b.textContent?.trim() === 'Delete');
     expect(confirm).toBeTruthy();
     await act(async () => { confirm!.click(); await new Promise((r) => setTimeout(r, 50)); });
-    expect(apiMock).toHaveBeenCalledWith('/api/files/f9', { method: 'DELETE' });
+    expect(apiMock).toHaveBeenCalledWith('/api/files/f9?trash_only=1', { method: 'DELETE' });
     expect(container!.querySelector('[data-testid="viewer"]')).toBeNull();
   });
 

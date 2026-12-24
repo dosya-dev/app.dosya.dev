@@ -120,7 +120,7 @@ export default function UploadsPage() {
     <div className="p-6 overflow-y-auto">
       <div className="mb-6">
         <h1 className="text-xl font-bold tracking-tight">{t('common.heading.uploadFiles')}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-sm text-muted-foreground mt-1 break-words">
           {folderId
             ? richText(t('upload.description.uploadingToSelectedFolderNameEncryptedInTransit'), {
                 selectedFolderName: <span className="font-semibold text-foreground">{folderName}</span>,

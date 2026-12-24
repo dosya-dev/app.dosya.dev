@@ -209,6 +209,24 @@ describe('CommentsPanel', () => {
       expect(thread.reload).toHaveBeenCalled();
     });
 
+    // An account can have an empty name. Its address stands in where the reader
+    // may see addresses; a role without the team list gets null for it.
+    it.each([
+      ['their address, for a reader who may see it', 'ada@example.test', 'ada@example.test', 'Block ada@example.test'],
+      ['"Unknown", for a reader who may not', null, 'Unknown', 'Block this person'],
+    ])('names an author without a name by %s', async (_what, email, name, label) => {
+      await setup([c({ id: 'theirs', user_id: 'u_ada', user_name: '', user_email: email, anchor_ms: null })]);
+      await settle();
+      expect(el!.querySelector('li .font-medium')!.textContent).toBe(name);
+      expect(buttons()).toContain(label);
+      const block = [...el!.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+      await act(async () => { block.click(); });
+      await settle();
+      const dialog = document.querySelector<HTMLElement>('[data-testid="block-dialog"]')!;
+      expect(dialog.textContent).toContain(email ? `You are blocking ${email}.` : 'You are blocking this person.');
+      expect(document.body.textContent).not.toMatch(/null|undefined/);
+    });
+
     it('Report opens the form on that comment', async () => {
       await setup([c({ id: 'theirs', user_id: 'u_ada', user_name: 'Ada', body: 'rude words', anchor_ms: null })]);
       await settle();

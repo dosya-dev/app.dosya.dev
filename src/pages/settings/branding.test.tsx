@@ -131,11 +131,12 @@ describe('branding page', () => {
     await flush();
     expect(byValue('Acme')).toBeTruthy();
 
+    await type(byValue('Acme')!, 'Acme Ltd');
     await click(button(/save branding/i));
     const puts = putCalls();
     expect(puts).toHaveLength(1);
     expect(puts[0][0]).toBe('/api/workspaces/ws2/branding');
-    expect(JSON.parse((puts[0][1] as RequestInit).body as string)).toMatchObject({ brand_name: 'Acme', brand_color: null });
+    expect(JSON.parse((puts[0][1] as RequestInit).body as string)).toEqual({ brand_name: 'Acme Ltd' });
   });
 
   it('ignores a late answer for the workspace that was switched away from', async () => {
@@ -191,7 +192,7 @@ describe('branding page', () => {
 });
 
 describe('saving', () => {
-  it('sends the switches as real booleans and the trimmed values', async () => {
+  it('sends only what was changed here, the switches as real booleans and the name trimmed', async () => {
     await page();
     await type(byValue('Kaya Studio')!, '  Northbank  ');
     await click(q('button[aria-label="Brand email"]'));
@@ -199,9 +200,23 @@ describe('saving', () => {
     expect(putCalls()).toHaveLength(1);
     const [path, init] = putCalls()[0] as [string, RequestInit];
     expect(path).toBe('/api/workspaces/ws1/branding');
-    expect(JSON.parse(init.body as string)).toEqual({
-      brand_name: 'Northbank', brand_color: '#B4472E', apply_share: true, apply_email: false, hide_save_cta: true,
-    });
+    expect(JSON.parse(init.body as string)).toEqual({ brand_name: 'Northbank', apply_email: false });
+
+    // What was saved is what the next change is measured against.
+    await click(button(/save branding/i));
+    expect(putCalls()).toHaveLength(1);
+    await type(byValue('#B4472E')!, '');
+    await click(button(/save branding/i));
+    expect(JSON.parse((putCalls()[1][1] as RequestInit).body as string)).toEqual({ brand_color: null });
+  });
+
+  it('sends the same change again after a save that failed', async () => {
+    await page();
+    await type(byValue('Kaya Studio')!, 'Northbank');
+    apiMock.mockRejectedValueOnce(new Error('offline'));
+    await click(button(/save branding/i));
+    await click(button(/save branding/i));
+    expect(putCalls().map(([, init]) => JSON.parse((init as RequestInit).body as string))).toEqual([{ brand_name: 'Northbank' }, { brand_name: 'Northbank' }]);
   });
 
   it('shows the server refusal when it disagrees with the advisory check', async () => {
@@ -210,6 +225,7 @@ describe('saving', () => {
       return PAID;
     });
     await page();
+    await type(byValue('Kaya Studio')!, 'Northbank');
     await click(button(/save branding/i));
     expect(container!.querySelector('[role="alert"]')?.textContent).toMatch(/control characters/);
   });

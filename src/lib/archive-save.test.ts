@@ -94,6 +94,23 @@ describe('runFolderSave', () => {
     expect(out.failed).toEqual([{ name: '2026/notes.md', message: 'Storage limit reached' }]);
   });
 
+  it('asks for nothing more once the version it reads from is gone, and lists every file that is left', async () => {
+    const d = makeDeps();
+    d.saveEntry.mockImplementation(async (index: number, _folderId: string | null, name: string) => {
+      if (index !== 3) throw new Error('Version not found');
+      return { file_id: `file_${index}`, name };
+    });
+    const out = await runFolderSave(plan, 'dest', d);
+    expect(d.saveEntry).toHaveBeenCalledTimes(2);
+    expect(out.saved).toBe(1);
+    expect(out.failed).toEqual([
+      { name: '2026/notes.md', message: 'Version not found' },
+      { name: 'readme.md', message: 'Version not found' },
+    ]);
+    // Every file was accounted for: progress reaches the total.
+    expect(d.progress.at(-1)).toEqual([3, 3]);
+  });
+
   it('stops after the current file when cancelled', async () => {
     const d = makeDeps();
     let calls = 0;

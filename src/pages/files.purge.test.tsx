@@ -68,7 +68,7 @@ const TRASHED_FILE = {
 
 /** DELETEs against the folder, in call order. */
 const deleteCalls = () => apiMock.mock.calls.filter(
-  ([path, init]) => path === '/api/folders/fld_1' && (init as RequestInit | undefined)?.method === 'DELETE',
+  ([path, init]) => path === '/api/folders/fld_1?if_trashed=1' && (init as RequestInit | undefined)?.method === 'DELETE',
 );
 
 async function render(onDelete: () => unknown, opts: { withFile?: boolean } = {}) {
@@ -79,8 +79,8 @@ async function render(onDelete: () => unknown, opts: { withFile?: boolean } = {}
   };
   apiMock.mockImplementation((path: unknown, init?: RequestInit) => {
     if (typeof path === 'string' && path.startsWith('/api/cloud/imports')) return Promise.resolve({ ok: true, jobs: [] });
-    if (path === '/api/folders/fld_1' && init?.method === 'DELETE') return Promise.resolve(onDelete());
-    if (path === '/api/files/file_1' && init?.method === 'DELETE') return Promise.resolve({ ok: true });
+    if (path === '/api/folders/fld_1?if_trashed=1' && init?.method === 'DELETE') return Promise.resolve(onDelete());
+    if (path === '/api/files/file_1?if_trashed=1' && init?.method === 'DELETE') return Promise.resolve({ ok: true });
     return Promise.resolve(listing);
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -162,6 +162,19 @@ describe('FilesPage permanent folder purge', () => {
 
     expect(deleteCalls()).toHaveLength(1);
     expect(toasts.at(-1)?.kind).toBe('success');
+  });
+
+  it('erases nothing that somebody has put back, says so and reads the list again', async () => {
+    await render(() => Promise.reject(new ApiError(409, JSON.stringify({ error: 'This folder was restored', code: 'not_in_trash' }))));
+    const listings = () => apiMock.mock.calls.filter(([path]) => String(path).startsWith('/api/files?')).length;
+    const before = listings();
+
+    await purgeViaContextMenu();
+
+    expect(deleteCalls()).toHaveLength(1);
+    expect(toasts).toEqual([{ kind: 'error', title: 'Delete failed', body: 'This folder was restored' }]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(listings()).toBeGreaterThan(before);
   });
 });
 

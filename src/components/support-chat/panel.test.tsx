@@ -123,6 +123,20 @@ describe('SupportChatPanel', () => {
     expect(dialog()!.textContent).toContain('<b>x</b>');
   });
 
+  it('says of an own message what is known: on its way until the server has it, sent after that', async () => {
+    const mine = msg({ id: 'mine', author_type: 'user', body: 'did this arrive?' });
+    const label = () => dialog()!.querySelector('[role="log"]')!.textContent;
+    await mount({ messages: [mine] });
+    expect(label()).toBe('Todaydid this arrive?Sent');
+    unmount();
+    await mount({ messages: [{ ...mine, chat_id: '' }], pending: { mine: 'sending' } });
+    expect(label()).toBe('Todaydid this arrive?Sending');
+    unmount();
+    // Left on a connection that is gone: the next list says whether it arrived.
+    await mount({ messages: [{ ...mine, chat_id: '' }], staffSeenAt: mine.created_at + 60 });
+    expect(label()).toBe('Todaydid this arrive?Sending');
+  });
+
   describe('persona and conversation flow', () => {
     const ADA = { id: 'p1', name: 'Ada', title: null, avatar_url: null, active: true };
     const conv = (p: Record<string, unknown> = {}) => ({

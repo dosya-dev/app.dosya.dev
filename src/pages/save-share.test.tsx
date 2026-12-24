@@ -145,6 +145,15 @@ describe('SaveSharePage preview', () => {
     expect(c.textContent).toContain('A new folder named Holiday is created here');
   });
 
+  // jsdom has no layout, so this asserts the class that breaks the name.
+  it('a folder with a name of 255 characters: the sentence about it breaks the name', async () => {
+    const name = 'n'.repeat(255);
+    routes['/api/share/tok'] = { ...FOLDER_SHARE, folder: { ...FOLDER_SHARE.folder, root_name: name, current_name: name } };
+    const c = await render();
+    const sentence = [...c.querySelectorAll('p')].find((p) => p.textContent?.includes(`A new folder named ${name}`))!;
+    expect(sentence.className).toContain('break-words');
+  });
+
   it('a selection made on the share page is named as such', async () => {
     routes['/api/share/tok'] = BUNDLE_SHARE;
     const c = await render('/save/tok?ids=f1,f3');

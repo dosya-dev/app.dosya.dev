@@ -1,5 +1,7 @@
+import { foldForMatch } from '@/lib/fold';
 import { formatDateWith } from '@/lib/format-locale';
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '@/api/client';
 import { FilesSidebar } from '@/components/files-sidebar';
@@ -25,6 +27,9 @@ import { Plus, ArrowLeft, Mail, Copy, Check, Send, Trash2, Loader2, ChevronDown,
 import { timeAgo } from '@/lib/helpers';
 import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
+import { minSizeMb, refuseBadNumber } from '@/lib/refuse-bad-number';
+import { splitEmails } from '@/lib/split-emails';
+import { LIMITS, visiblePasswordLength } from '@/lib/validation-policy.generated';
 import type { MessageKey } from '@/i18n/keys';
 import { toast } from '@/lib/toast';
 import { FolderPickerDialog } from '@/components/folder-picker-dialog';
@@ -94,7 +99,7 @@ export default function FileRequestsPage() {
   const retryLoad = () => { setLoading(true); setLoadError(null); void loadRequests(); };
 
   const filtered = search
-    ? requests.filter((r) => (r.title ?? '').toLowerCase().includes(search.toLowerCase()))
+    ? requests.filter((r) => foldForMatch(r.title ?? '').includes(foldForMatch(search)))
     : requests;
 
   const now = Math.floor(Date.now() / 1000);
@@ -338,44 +343,77 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  /** The field the error is about, when it is about one. */
+  const [badField, setBadField] = useState<'emails' | 'password' | null>(null);
   const [resultUrl, setResultUrl] = useState('');
+  const emailsRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const maxSizeRef = useRef<HTMLInputElement>(null);
+  const maxFilesRef = useRef<HTMLInputElement>(null);
   const fid = useId();
 
   // Folder picker
   const [folderName, setFolderName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const addEmail = (raw: string) => {
-    const e = raw.trim().toLowerCase();
-    if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || emails.includes(e)) return;
-    setEmails((prev) => [...prev, e]);
+  const refuse = (field: 'emails' | 'password', message: string) => {
+    setBadField(field);
+    setError(message);
+    (field === 'emails' ? emailsRef : passwordRef).current?.focus();
+  };
+  const clearError = () => { setBadField(null); setError(''); };
+
+  /** Moves the addresses in `text` to the list and leaves the rest in the field. */
+  const takeEmails = (text: string): string => {
+    const { found, rest } = splitEmails(text);
+    setEmails((prev) => [...new Set([...prev, ...found])]);
+    setEmailInput(rest);
+    return rest;
   };
 
   const handleEmailKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ',' || e.key === ' ') {
       e.preventDefault();
-      addEmail(emailInput);
-      setEmailInput('');
+      if (takeEmails(emailInput)) refuse('emails', t('file-requests.error.enterAValidEmailAddress'));
+      else clearError();
     } else if (e.key === 'Backspace' && !emailInput && emails.length) {
       setEmails((prev) => prev.slice(0, -1));
     }
   };
 
+  // Pasted text is read back from the field, where the browser has put it in
+  // place: over a selection, or on to the end of a half typed address.
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (badField === 'emails') clearError();
+    if ((e.nativeEvent as InputEvent).inputType === 'insertFromPaste') takeEmails(e.target.value);
+    else setEmailInput(e.target.value);
+  };
+
   const handleSubmit = async () => {
-    setError('');
-    if (tab === 'email' && emails.length === 0) {
-      setError(t('common.error.addAtLeastOneEmailAddress'));
+    clearError();
+    // What is still in the field counts as typed.
+    const typed = splitEmails(emailInput);
+    const recipients = [...new Set([...emails, ...typed.found])];
+    if (tab === 'email' && (typed.rest || recipients.length === 0)) {
+      refuse('emails', typed.rest ? t('file-requests.error.enterAValidEmailAddress') : t('common.error.addAtLeastOneEmailAddress'));
+      return;
+    }
+    // Asked of what was typed, not of what trimming leaves: whoever typed
+    // spaces believes the page asks for a password, and it would take files
+    // from anyone.
+    if (password && visiblePasswordLength(password) < LIMITS.SHARE_PASSWORD_MIN) {
+      refuse('password', t('file-requests.error.passwordMustBeAtLeastMinCharactersFullStop', { min: String(LIMITS.SHARE_PASSWORD_MIN) }));
       return;
     }
     const pw = password.trim();
-    if (pw && pw.length < 8) { setError(t('file-requests.error.passwordMustBeAtLeastMinCharactersFullStop', { min: '8' })); return; }
+    if (refuseBadNumber([maxSizeRef.current, maxFilesRef.current], () => flushSync(() => setShowAdvanced(true)))) return;
 
     setSubmitting(true);
     try {
       const body: Record<string, unknown> = { workspace_id: workspaceId };
       if (title.trim()) body.title = title.trim();
       if (message.trim()) body.message = message.trim();
-      if (tab === 'email' && emails.length > 0) body.emails = emails;
+      if (tab === 'email') body.emails = recipients;
       if (pw) body.password = pw;
       if (folderId) body.folder_id = folderId;
       body.uploader_folders = uploaderFolders;
@@ -385,14 +423,16 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
       if (maxSizeMb.trim()) body.max_file_size_mb = Number(maxSizeMb);
       if (maxFiles.trim()) body.max_files = Number(maxFiles);
 
-      const res = await api<{ ok: boolean; request?: { url: string }; url?: string; error?: string }>('/api/file-requests/create', {
+      const res = await api<{ ok: boolean; invited?: number; not_mailed?: string[]; request?: { url: string }; url?: string; error?: string }>('/api/file-requests/create', {
         method: 'POST',
         body: JSON.stringify(body),
       });
       if (res.ok) {
         const url = res.url ?? res.request?.url ?? '';
         if (tab === 'email') {
-          toast.success(t('file-requests.feedback.requestSent'), t('file-requests.feedback.requestSentToEmailscountPluralOneRecipientOtherRecipients', { emailsCount: emails.length }));
+          const missed = res.not_mailed ?? [];
+          if (missed.length) toast.error(t('sharing.error.sentToSentOfEmailCountCouldNotReachFailed', { sent: String(recipients.length - missed.length), emailCount: String(recipients.length), failed: missed.join(', ') }));
+          else toast.success(t('file-requests.feedback.requestSent'), t('file-requests.feedback.requestSentToEmailscountPluralOneRecipientOtherRecipients', { emailsCount: res.invited ?? recipients.length }));
           onCreated();
         } else {
           // Link mode: show the URL inline
@@ -425,7 +465,7 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
         {/* Tabs */}
         <Tabs
           value={tab}
-          onValueChange={(v) => { setTab(v as 'email' | 'link'); setResultUrl(''); setError(''); }}
+          onValueChange={(v) => { setTab(v as 'email' | 'link'); setResultUrl(''); clearError(); }}
           className="-mx-4"
         >
           <TabsList variant="line" className="w-full gap-0 border-b p-0 group-data-horizontal/tabs:h-auto">
@@ -451,11 +491,14 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
                   </span>
                 ))}
                 <input
+                  ref={emailsRef}
                   id={`${fid}-emails`}
+                  aria-invalid={badField === 'emails' || undefined}
+                  aria-describedby={badField === 'emails' ? `${fid}-error` : undefined}
                   value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
+                  onChange={handleEmailChange}
                   onKeyDown={handleEmailKeyDown}
-                  onBlur={() => { if (emailInput.trim()) { addEmail(emailInput); setEmailInput(''); } }}
+                  onBlur={() => { if (emailInput.trim()) takeEmails(emailInput); }}
                   placeholder={emails.length === 0 ? t('file-requests.placeholder.nameExampleComPressEnterToAdd') : ''}
                   className="flex-1 min-w-24 bg-transparent outline-none text-xs"
                 />
@@ -487,7 +530,18 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
               <div className="flex gap-3">
                 <div className="flex-1">
                   <Label htmlFor={`${fid}-password`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('file-requests.label.passwordOpt')}</Label>
-                  <Input id={`${fid}-password`} type="password" value={password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} placeholder={t('file-requests.placeholder.min8Chars')} className="h-8 text-xs" autoComplete="off" />
+                  <Input
+                    ref={passwordRef}
+                    id={`${fid}-password`}
+                    type="password"
+                    aria-invalid={badField === 'password' || undefined}
+                    aria-describedby={badField === 'password' ? `${fid}-error` : undefined}
+                    value={password}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setPassword(e.target.value); if (badField === 'password') clearError(); }}
+                    placeholder={t('file-requests.placeholder.min8Chars')}
+                    className="h-8 text-xs"
+                    autoComplete="off"
+                  />
                 </div>
                 <div className="flex-1">
                   <Label id={`${fid}-expires`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.expires')}</Label>
@@ -553,24 +607,23 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
                 <button type="button" aria-expanded={showAdvanced} className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => setShowAdvanced(!showAdvanced)}>
                   <ChevronDown className={`size-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} /> {t('common.action.advancedOptions')}
                 </button>
-                {showAdvanced && (
-                  <div className="mt-2 space-y-3">
-                    <div>
-                      <Label htmlFor={`${fid}-exts`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
-                      <Input id={`${fid}-exts`} value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
+                {/* Hidden, not taken out: text in a number field is only in the field itself. */}
+                <div className="mt-2 space-y-3" hidden={!showAdvanced}>
+                  <div>
+                    <Label htmlFor={`${fid}-exts`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.allowedExtensions')}</Label>
+                    <Input id={`${fid}-exts`} value={allowedExts} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAllowedExts(e.target.value)} placeholder={t('common.placeholder.pdfDocxJpg')} className="h-8 text-xs" />
+                  </div>
+                  <div className="flex gap-3">
+                    <div className="flex-1">
+                      <Label htmlFor={`${fid}-max-size`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
+                      <Input ref={maxSizeRef} id={`${fid}-max-size`} type="number" min={minSizeMb(maxSizeMb)} step="any" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
                     </div>
-                    <div className="flex gap-3">
-                      <div className="flex-1">
-                        <Label htmlFor={`${fid}-max-size`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFileSizeMb')}</Label>
-                        <Input id={`${fid}-max-size`} type="number" value={maxSizeMb} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxSizeMb(e.target.value)} placeholder={t('common.placeholder.noLimit')} className="h-8 text-xs" />
-                      </div>
-                      <div className="flex-1">
-                        <Label htmlFor={`${fid}-max-files`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
-                        <Input id={`${fid}-max-files`} type="number" value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
-                      </div>
+                    <div className="flex-1">
+                      <Label htmlFor={`${fid}-max-files`} className="text-xs font-medium text-muted-foreground mb-1 block">{t('common.label.maxFiles')}</Label>
+                      <Input ref={maxFilesRef} id={`${fid}-max-files`} type="number" min={1} value={maxFiles} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMaxFiles(e.target.value)} placeholder={t('common.placeholder.unlimited')} className="h-8 text-xs" />
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             </>
           )}
@@ -586,7 +639,7 @@ function CreateRequestDialog({ workspaceId, onClose, onCreated }: {
             </div>
           )}
 
-          {error && <p role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
+          {error && <p id={`${fid}-error`} role="alert" dir="auto" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">{error}</p>}
         </div>
 
         <DialogFooter>
@@ -660,10 +713,13 @@ function RecipientsDialog({ requestId, onClose }: { requestId: string; onClose: 
     setError('');
     setAdding(true);
     try {
-      const data = await api<{ ok: boolean; error?: string }>(`/api/file-requests/${requestId}/recipients`, {
+      const data = await api<{ ok: boolean; email_sent?: boolean; error?: string }>(`/api/file-requests/${requestId}/recipients`, {
         method: 'POST', body: JSON.stringify({ email: trimmed }),
       });
-      if (data.ok) { setEmail(''); load(); } else setError(data.error ?? t('common.error.failed'));
+      if (data.ok) {
+        if (data.email_sent === false) toast.error(t('sharing.error.sentToSentOfEmailCountCouldNotReachFailed', { sent: '0', emailCount: '1', failed: trimmed }));
+        setEmail(''); load();
+      } else setError(data.error ?? t('common.error.failed'));
     } catch (err) { setError(apiErrorMessage(err)); }
     setAdding(false);
   };

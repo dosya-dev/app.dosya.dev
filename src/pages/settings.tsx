@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useId, Fragment } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { api, apiErrorMessage, API_BASE } from '@/api/client';
+import { api, ApiError, apiErrorMessage, responseErrorMessage, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -148,10 +148,19 @@ const PERM_GROUPS: { groupKey: MessageKey; perms: [string, MessageKey][] }[] = [
 
 // ── Page ───────────────────────────────────────────────────
 
+/**
+ * The sections copy the stored values into their own state once, so the page
+ * starts over for another workspace: one workspace's values must never be
+ * shown for, or saved into, another.
+ */
 export default function SettingsPage() {
+  const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
+  return <WorkspaceSettings key={wsId} wsId={wsId} />;
+}
+
+function WorkspaceSettings({ wsId }: { wsId: string }) {
   const t = useT();
   const navigate = useNavigate();
-  const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
   const [data, setData] = useState<WsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState('info');
@@ -253,6 +262,18 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
   const [iconColor, setIconColor] = useState(data.workspace.icon_color);
   const [iconUrl, setIconUrl] = useState(data.workspace.icon_image_url);
   const [iconVersion, setIconVersion] = useState(0);
+  // Which of the two the person changed and has not saved. Only those are
+  // sent; the other one follows the server, where somebody else may have
+  // picked a new one in the meantime.
+  const [picked, setPicked] = useState({ initials: false, color: false });
+  const [known, setKnown] = useState({ initials: data.workspace.icon_initials, color: data.workspace.icon_color });
+  const [read, setRead] = useState(data.workspace);
+  if (read !== data.workspace) {
+    setRead(data.workspace);
+    setKnown({ initials: data.workspace.icon_initials, color: data.workspace.icon_color });
+    if (!picked.initials) setInitials(data.workspace.icon_initials);
+    if (!picked.color) setIconColor(data.workspace.icon_color);
+  }
   const [saving, setSaving] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const { can } = usePermissions();
@@ -272,13 +293,49 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
     window.dispatchEvent(new Event('dosya:workspace-changed'));
   };
 
-  const save = async (body: Record<string, unknown>, field: string) => {
+  /** True when the server stored it. */
+  const save = async (body: Record<string, unknown>, field: string): Promise<boolean> => {
     setSaving(field);
+    let stored = false;
     try {
       const res = await api<{ ok: boolean; error?: string }>(`/api/workspaces/${wsId}`, { method: 'PUT', body: JSON.stringify(body) });
+      stored = res.ok;
       if (res.ok) { toast.success(t('common.feedback.saved'), t('settings.feedback.yourWorkspaceSettingsHaveBeenUpdated')); saved(); } else toast.error(t('common.error.couldnTSave'), res.error ?? t('settings.error.yourWorkspaceSettingsWereNotUpdated'));
     } catch (err) { toast.error(t('common.error.couldnTSave'), apiErrorMessage(err, t('settings.error.couldNotReachTheServerPleaseTryAgain'))); }
     setSaving(null);
+    return stored;
+  };
+
+  const pickInitials = (value: string) => {
+    setInitials(value);
+    setPicked((p) => ({ ...p, initials: value !== known.initials }));
+  };
+  const pickColor = (value: string) => {
+    setIconColor(value);
+    setPicked((p) => ({ ...p, color: value !== known.color }));
+  };
+
+  // Initials and colour share one Save. What is changed again while it runs
+  // stays unsaved.
+  const latest = useRef({ initials, iconColor });
+  useEffect(() => { latest.current = { initials, iconColor }; }, [initials, iconColor]);
+  const saveIconText = async () => {
+    // Nothing to write, but the page shows what the server has now.
+    if (!picked.initials && !picked.color) {
+      toast.success(t('common.feedback.saved'), t('settings.feedback.yourWorkspaceSettingsHaveBeenUpdated'));
+      saved();
+      return;
+    }
+    const stored = await save({
+      ...(picked.initials ? { icon_initials: initials } : {}),
+      ...(picked.color ? { icon_color: iconColor } : {}),
+    }, 'initials');
+    if (!stored) return;
+    setKnown((k) => ({ initials: picked.initials ? initials : k.initials, color: picked.color ? iconColor : k.color }));
+    setPicked((p) => ({
+      initials: picked.initials ? latest.current.initials !== initials : p.initials,
+      color: picked.color ? latest.current.iconColor !== iconColor : p.color,
+    }));
   };
 
   const uploadIcon = async (file: File) => {
@@ -301,8 +358,10 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
   const removeIcon = async () => {
     setSaving('icon');
     try {
-      await fetch(`${API_BASE}/api/workspaces/${wsId}/icon`, { method: 'DELETE', credentials: 'include' });
-      setIconUrl(null); toast.success(t('settings.feedback.iconRemoved'), t('settings.feedback.yourWorkspaceIconHasBeenRemoved')); saved();
+      const res = await fetch(`${API_BASE}/api/workspaces/${wsId}/icon`, { method: 'DELETE', credentials: 'include' });
+      if (res.ok) {
+        setIconUrl(null); toast.success(t('settings.feedback.iconRemoved'), t('settings.feedback.yourWorkspaceIconHasBeenRemoved')); saved();
+      } else toast.error(t('settings.error.couldnTRemoveIcon'), await responseErrorMessage(res, t('settings.error.theWorkspaceIconCouldNotBeRemoved')));
     } catch { toast.error(t('settings.error.couldnTRemoveIcon'), t('settings.error.theWorkspaceIconCouldNotBeRemoved')); }
     setSaving(null);
   };
@@ -337,9 +396,9 @@ export function WorkspaceInfoSection({ data, wsId, onSaved }: { data: WsData; ws
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { if (e.target.files?.[0]) uploadIcon(e.target.files[0]); e.target.value = ''; }} />
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Input {...row.field} value={initials} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setInitials(e.target.value.slice(0, 3).toUpperCase())} className="h-7 text-xs w-14" maxLength={3} placeholder={t('settings.placeholder.ab')} />
-                  <SwatchPicker value={iconColor} onChange={setIconColor} size="sm" disabled={!canIcon} label={t('common.label.workspaceColour')} />
-                  <SaveBtn loading={saving === 'initials'} onClick={() => save({ icon_initials: initials, icon_color: iconColor }, 'initials')} disabled={!canIcon} disabledReason={NO_PERM(t('settings.tooltip.theWorkspaceIcon'))} />
+                  <Input {...row.field} value={initials} onChange={(e: React.ChangeEvent<HTMLInputElement>) => pickInitials(e.target.value.slice(0, 3).toUpperCase())} className="h-7 text-xs w-14" maxLength={3} placeholder={t('settings.placeholder.ab')} />
+                  <SwatchPicker value={iconColor} onChange={pickColor} size="sm" disabled={!canIcon} label={t('common.label.workspaceColour')} />
+                  <SaveBtn loading={saving === 'initials'} onClick={saveIconText} disabled={!canIcon} disabledReason={NO_PERM(t('settings.tooltip.theWorkspaceIcon'))} />
                 </div>
               </div>
             </div>
@@ -425,8 +484,10 @@ function HardLimitsSection({ data, wsId, onSaved }: { data: WsData; wsId: string
     allowed_extensions: s?.allowed_extensions ?? '', blocked_extensions: s?.blocked_extensions ?? '',
   });
   const [saving, setSaving] = useState<string | null>(null);
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const saveLimit = async (field: string) => {
+    if (hasNoNumber(inputs.current[field])) return;
     setSaving(field);
     try {
       const val = (limits as Record<string, unknown>)[field];
@@ -475,7 +536,7 @@ function HardLimitsSection({ data, wsId, onSaved }: { data: WsData; wsId: string
             <SettingRow key={row.field} label={row.label} desc={row.desc}>
               {(ids) => (
               <div className="flex items-center gap-2">
-                <Input {...ids.field} value={String((limits as Record<string, unknown>)[row.field] ?? '')}
+                <Input {...ids.field} ref={(el) => { inputs.current[row.field] = el; }} value={String((limits as Record<string, unknown>)[row.field] ?? '')}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLimits((prev) => ({ ...prev, [row.field]: e.target.value }))}
                   className="h-8 text-xs w-24" type={row.unit ? 'number' : 'text'} placeholder={row.unit ? '0' : t('settings.placeholder.eGExeBat')} />
                 {row.unit && <span className="text-[11px] text-muted-foreground">{row.unit}</span>}
@@ -513,6 +574,25 @@ const SHARE_DEFAULT_EXPIRY_OPTIONS: Opt[] = [
   { value: '30', labelKey: 'common.label.thirtyDays' }, { value: '90', labelKey: 'common.label.ninetyDays' }, { value: '365', labelKey: 'settings.label.1Year' },
 ];
 
+const SWITCHES = [
+  'require_2fa', 'disable_password_login', 'disable_share_links', 'force_share_password',
+  'auto_share_link', 'notify_on_upload', 'download_tracking', 'record_upload_origin',
+] as const;
+type SwitchField = (typeof SWITCHES)[number];
+
+/** Undefined when the server did not send the rule: then nothing is claimed about it. */
+const switchValue = (s: Partial<WsSettings> | null | undefined, field: SwitchField): boolean | undefined => {
+  const v = s?.[field];
+  if (v === undefined) return undefined;
+  return field === 'record_upload_origin' ? v !== 0 : v === 1;
+};
+
+/** The server said no, so nothing was stored. After any other failure it may have been. */
+const wasRefused = (err: unknown) => err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408;
+
+/** How long a switch waits to hear what the server has, before it offers "Try again". */
+const ASK_AGAIN_MS = 8_000;
+
 // Exported for its tests.
 export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: string; onSaved: () => void }) {
   const t = useT();
@@ -525,35 +605,97 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
   // `disable_password_login`, `auto_share_link`, `notify_on_upload` and
   // `download_tracking` (11-30) were stored for years with nothing behind
   // them, which is why they were hidden; they now each do what they say.
-  const [toggles, setToggles] = useState({
-    require_2fa: s?.require_2fa === 1, disable_password_login: s?.disable_password_login === 1,
-    disable_share_links: s?.disable_share_links === 1, force_share_password: s?.force_share_password === 1,
-    auto_share_link: s?.auto_share_link === 1, notify_on_upload: s?.notify_on_upload === 1,
-    download_tracking: s?.download_tracking === 1,
-    record_upload_origin: s?.record_upload_origin !== 0,
-  });
+  // Null: a save failed without a clear answer and the server could not be
+  // asked either, so neither on nor off would be true.
+  const [toggles, setToggles] = useState(() => Object.fromEntries(
+    SWITCHES.map((f) => [f, switchValue(s, f)]),
+  ) as Record<SwitchField, boolean | null | undefined>);
   const [sessionTimeout, setSessionTimeout] = useState(s?.session_timeout_minutes != null ? String(s.session_timeout_minutes) : '');
   const [shareExpiry, setShareExpiry] = useState(s?.share_max_expiry_days != null ? String(s.share_max_expiry_days) : '');
   const [shareDefaultExpiry, setShareDefaultExpiry] = useState(s?.default_share_expiry_days != null ? String(s.default_share_expiry_days) : '');
   const [downloadRate, setDownloadRate] = useState(s?.download_rate_limit != null ? String(s.download_rate_limit) : '');
-  const [saving, setSaving] = useState<string | null>(null);
+  const downloadRateRef = useRef<HTMLInputElement>(null);
+  // Two saves can run at once, and each control waits for its own only.
+  const [saving, setSaving] = useState<string[]>([]);
+  const saveStarted = (field: string) => setSaving((p) => [...p, field]);
+  const saveEnded = (field: string) => setSaving((p) => p.filter((f) => f !== field));
 
   // List modals
   const [listModal, setListModal] = useState<{ field: string; titleKey: MessageKey; placeholder: string } | null>(null);
   const [listItems, setListItems] = useState<string[]>([]);
   const [listInput, setListInput] = useState('');
 
+  const putSetting = async (field: string, value: unknown) => {
+    await api(`/api/workspaces/${wsId}/settings`, { method: 'PUT', body: JSON.stringify({ [field]: value }) });
+    // The share modal memoises this workspace's default expiry for the
+    // session; without this the admin who just changed it keeps sharing
+    // with the old pre-fill until they reload.
+    clearShareDefaultsCache();
+  };
+  const saySaved = () => toast.success(t('settings.feedback.settingsUpdated'), t('settings.feedback.yourSecuritySettingHasBeenSaved'));
+
   const saveSetting = async (field: string, value: unknown) => {
-    setSaving(field);
+    saveStarted(field);
     try {
-      await api(`/api/workspaces/${wsId}/settings`, { method: 'PUT', body: JSON.stringify({ [field]: value }) });
-      // The share modal memoises this workspace's default expiry for the
-      // session; without this the admin who just changed it keeps sharing
-      // with the old pre-fill until they reload.
-      clearShareDefaultsCache();
-      toast.success(t('settings.feedback.settingsUpdated'), t('settings.feedback.yourSecuritySettingHasBeenSaved'));
+      await putSetting(field, value);
+      saySaved();
     } catch (err) { toast.error(t('common.error.couldnTSave'), apiErrorMessage(err, t('settings.error.yourSecuritySettingWasNotUpdated'))); }
-    setSaving(null);
+    saveEnded(field);
+  };
+
+  /** What the server has now, or null when it does not say. */
+  const askServer = async (field: SwitchField): Promise<boolean | null> => {
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), ASK_AGAIN_MS);
+    try {
+      const now = await api<{ settings?: WsSettings | null }>(`/api/workspaces/${wsId}`, { signal: giveUp.signal });
+      return switchValue(now.settings, field) ?? null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // The switch moves at once and goes back when the server refuses. When the
+  // answer got lost the server is asked, and until it answers the switch is
+  // off: a protection must never look on when it may not be.
+  const flip = async (field: SwitchField) => {
+    if (saving.includes(field)) return;
+    const before = toggles[field] === true;
+    const show = (value: boolean | null) => setToggles((p) => ({ ...p, [field]: value }));
+    saveStarted(field);
+    show(!before);
+    try {
+      await putSetting(field, before ? 0 : 1);
+      saySaved();
+    } catch (err) {
+      let now: boolean | null = before;
+      if (!wasRefused(err)) {
+        show(false);
+        now = await askServer(field);
+      }
+      show(now);
+      if (now === !before) {
+        clearShareDefaultsCache();
+        saySaved();
+      } else {
+        toast.error(t('common.error.couldnTSave'), apiErrorMessage(err, now === null
+          ? t('settings.error.couldNotReachTheServerPleaseTryAgain')
+          : t('settings.error.yourSecuritySettingWasNotUpdated')));
+      }
+    }
+    saveEnded(field);
+  };
+
+  /** "Try again" on a switch whose value is not known. */
+  const readAgain = async (field: SwitchField) => {
+    if (saving.includes(field)) return;
+    saveStarted(field);
+    const now = await askServer(field);
+    setToggles((p) => ({ ...p, [field]: now }));
+    if (now === null) toast.error(t('settings.error.failedToLoadSettings'), t('settings.error.couldNotReachTheServerPleaseTryAgain'));
+    saveEnded(field);
   };
 
   const openListModal = (field: string, titleKey: MessageKey, placeholder: string) => {
@@ -574,19 +716,21 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
 
   const saveList = async () => {
     if (!listModal) return;
-    setSaving(listModal.field);
+    saveStarted(listModal.field);
     try {
       await api(`/api/workspaces/${wsId}/settings`, { method: 'PUT', body: JSON.stringify({ [listModal.field]: JSON.stringify(listItems) }) });
       toast.success(t('settings.feedback.listUpdated'), t('settings.feedback.yourAccessListHasBeenSaved')); onSaved(); setListModal(null);
     } catch (err) { toast.error(t('common.error.couldnTSave'), apiErrorMessage(err, t('settings.error.yourAccessListWasNotUpdated'))); }
-    setSaving(null);
+    saveEnded(listModal.field);
   };
+
+  const savingList = !!listModal && saving.includes(listModal.field);
 
   const getListCount = (field: string) => {
     try { return JSON.parse((s as unknown as Record<string, unknown>)?.[field] as string || '[]').length; } catch { return 0; }
   };
 
-  const toggleItems = [
+  const toggleItems: { field: SwitchField; label: string; desc: string }[] = [
     { field: 'require_2fa', label: t('settings.label.requireTwoFactorSignIn'), desc: t('settings.description.membersWithoutTwoFactorCantOpenThisWorkspace') },
     { field: 'disable_password_login', label: t('settings.label.blockPasswordSignIn'), desc: t('settings.description.membersMustSignInWithoutAPassword') },
     { field: 'disable_share_links', label: t('settings.label.disablePublicShareLinks'), desc: t('settings.description.blockAllShareLinkCreation') },
@@ -612,21 +756,27 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
       {/* Toggles */}
       <Card className="mb-4">
         <CardContent className="divide-y">
-          {toggleItems.map((item) => (
+          {toggleItems.filter((item) => toggles[item.field] !== undefined).map((item) => (
             <SettingRow key={item.field} label={item.label} desc={item.desc}>
-              {(row) => (
+              {(row) => (toggles[item.field] === null ? (
+              <Button id={row.controlId} aria-labelledby={`${row.controlId} ${row.labelId}`} variant="outline" size="sm" className="h-7 text-xs" aria-disabled={saving.includes(item.field) || undefined} onClick={() => readAgain(item.field)}>
+                {saving.includes(item.field) && <Loader2 className="size-3 animate-spin" />} {t('common.action.tryAgain')}
+              </Button>
+              ) : (
               <button
                 type="button"
                 role="switch"
-                aria-checked={Boolean((toggles as Record<string, boolean>)[item.field])}
+                aria-checked={toggles[item.field] === true}
                 {...row.field}
-                className={`relative w-9 h-5 rounded-full transition-colors ${(toggles as Record<string, boolean>)[item.field] ? 'bg-green-600' : 'bg-muted'} ${!canManageSec ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className={`relative w-9 h-5 rounded-full transition-colors ${toggles[item.field] ? 'bg-green-600' : 'bg-muted'} ${!canManageSec ? 'opacity-50 cursor-not-allowed' : ''}`}
                 disabled={!canManageSec}
+                // Not `disabled` while saving: that would drop the keyboard focus.
+                aria-disabled={saving.includes(item.field) || undefined}
                 title={!canManageSec ? NO_PERM(t('settings.action.securitySettings')) : undefined}
-                onClick={() => { const nv = !(toggles as Record<string, boolean>)[item.field]; setToggles((p) => ({ ...p, [item.field]: nv })); saveSetting(item.field, nv ? 1 : 0); }}>
-                <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${(toggles as Record<string, boolean>)[item.field] ? 'inset-s-4.5' : 'inset-s-0.5'}`} />
+                onClick={() => flip(item.field)}>
+                <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${toggles[item.field] ? 'inset-s-4.5' : 'inset-s-0.5'}`} />
               </button>
-              )}
+              ))}
             </SettingRow>
           ))}
         </CardContent>
@@ -644,7 +794,7 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
                   {SESSION_TIMEOUT_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <SaveBtn loading={saving === 'session_timeout'} onClick={() => saveSetting('session_timeout_minutes', sessionTimeout || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theSessionTimeout'))} />
+              <SaveBtn loading={saving.includes('session_timeout_minutes')} onClick={() => saveSetting('session_timeout_minutes', sessionTimeout || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theSessionTimeout'))} />
             </div>
                       )}
           </SettingRow>
@@ -657,7 +807,7 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
                   {SHARE_EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <SaveBtn loading={saving === 'share_max_expiry_days'} onClick={() => saveSetting('share_max_expiry_days', shareExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theShareLinkExpiryCap'))} />
+              <SaveBtn loading={saving.includes('share_max_expiry_days')} onClick={() => saveSetting('share_max_expiry_days', shareExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theShareLinkExpiryCap'))} />
             </div>
                       )}
           </SettingRow>
@@ -670,16 +820,16 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
                   {SHARE_DEFAULT_EXPIRY_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <SaveBtn loading={saving === 'default_share_expiry_days'} onClick={() => saveSetting('default_share_expiry_days', shareDefaultExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theDefaultShareLinkExpiry'))} />
+              <SaveBtn loading={saving.includes('default_share_expiry_days')} onClick={() => saveSetting('default_share_expiry_days', shareDefaultExpiry || null)} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.label.theDefaultShareLinkExpiry'))} />
             </div>
                       )}
           </SettingRow>
           <SettingRow label={t('settings.label.downloadRateLimit')} desc={t('settings.description.maxDownloadsPerUserPerHour')}>
             {(row) => (
             <div className="flex items-center gap-2">
-              <Input {...row.field} value={downloadRate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDownloadRate(e.target.value)} type="number" className="h-8 text-xs w-24" placeholder="100" />
+              <Input {...row.field} ref={downloadRateRef} value={downloadRate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDownloadRate(e.target.value)} type="number" className="h-8 text-xs w-24" placeholder="100" />
               <span className="text-[11px] text-muted-foreground">{t('settings.label.hour')}</span>
-              <SaveBtn loading={saving === 'download_rate'} onClick={() => saveSetting('download_rate_limit', downloadRate || null)} />
+              <SaveBtn loading={saving.includes('download_rate_limit')} onClick={() => { if (!hasNoNumber(downloadRateRef.current)) saveSetting('download_rate_limit', downloadRate || null); }} disabled={!canManageSec} disabledReason={NO_PERM(t('settings.action.securitySettings'))} />
             </div>
                       )}
           </SettingRow>
@@ -730,7 +880,7 @@ export function SecuritySection({ data, wsId, onSaved }: { data: WsData; wsId: s
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setListModal(null)}>{t('common.cancel')}</Button>
-            <Button onClick={saveList} disabled={saving === listModal?.field}>{saving === listModal?.field && <Loader2 className="size-4 animate-spin me-1.5" />}{t('common.save')}</Button>
+            <Button onClick={saveList} disabled={savingList}>{savingList && <Loader2 className="size-4 animate-spin me-1.5" />}{t('common.save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -945,6 +1095,16 @@ function SettingRow({ label, desc, children }: { label: string; desc: string; ch
     field: { 'aria-labelledby': `${id}-label`, 'aria-describedby': `${id}-desc` },
   };
   return <div className="flex items-center justify-between py-4 gap-4"><div className="min-w-0"><p id={row.labelId} className="text-sm font-medium">{label}</p><p id={`${id}-desc`} className="text-xs text-muted-foreground mt-0.5">{desc}</p></div><div className="shrink-0">{typeof children === 'function' ? children(row) : children}</div></div>;
+}
+
+/**
+ * A number field reports text such as "1e" as empty, and empty means "no
+ * limit" here. The browser says what is wrong, and nothing is saved.
+ */
+function hasNoNumber(input: HTMLInputElement | null): boolean {
+  if (!input?.validity.badInput) return false;
+  input.reportValidity();
+  return true;
 }
 
 function SaveBtn({ loading, onClick, disabled, disabledReason }: { loading: boolean; onClick: () => void; disabled?: boolean; disabledReason?: string }) {

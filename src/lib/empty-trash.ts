@@ -66,9 +66,11 @@ export async function collectTrash(
       else skippedIds.add(f.id);
     }
 
+    // The page count ends the run, never the length of a page: the server cuts
+    // the pages first and then leaves out what this member may not see, so any
+    // page can be short. Only an answer without a count is judged by its length.
     const totalPages = res.pagination?.total_pages;
-    const lastByCount = totalPages !== undefined && page >= totalPages;
-    if (res.files.length < TRASH_PAGE_SIZE || lastByCount) break;
+    if (totalPages !== undefined ? page >= totalPages : res.files.length < TRASH_PAGE_SIZE) break;
   }
 
   return { fileIds: [...fileIds], folderIds: [...folderIds], skipped: skippedIds.size };

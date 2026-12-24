@@ -40,6 +40,8 @@ interface Job {
   error_code: string | null;
   file_id: string | null;
   created_at: number;
+  /** False for a job somebody else started: only they can cancel, remove or repeat it. */
+  mine?: boolean;
 }
 
 const ERROR_MESSAGES: Record<string, MessageKey> = {
@@ -51,7 +53,7 @@ const ERROR_MESSAGES: Record<string, MessageKey> = {
   source_changed: 'integrations-remote-download.label.fileChangedOnTheSourceServer',
   network: 'integrations-remote-download.error.connectionToTheSourceFailed',
   backup_locked: 'integrations-remote-download.label.destinationIsALockedBackup',
-  // The server retires an active job nobody touched for an hour (api
+  // The server shows an active job nobody touched for an hour as failed (api
   // lib/remote-download/list.ts). Retry starts it again like any failure.
   stalled: 'common.label.interrupted',
 };
@@ -101,7 +103,7 @@ export default function RemoteDownloadPage() {
   useEffect(() => { load(); }, [load]);
 
   const hasActive = (jobs ?? []).some((j) => ACTIVE.has(j.status));
-  const failedJobs = (jobs ?? []).filter((j) => j.status === 'error');
+  const failedJobs = (jobs ?? []).filter((j) => j.status === 'error' && j.mine !== false);
   useEffect(() => {
     if (!hasActive) return;
     const id = setInterval(load, POLL_MS);
@@ -222,8 +224,8 @@ export default function RemoteDownloadPage() {
           <p id="remote-download-hint" className="text-xs text-muted-foreground sm:me-auto">
             {t('integrations-remote-download.description.oneLinkPerLine')}
           </p>
-          <Button variant="outline" onClick={() => setPickerOpen(true)}>
-            <Folder className="size-4" /> {folder.id ? folder.name : t('common.label.home')}
+          <Button variant="outline" className="max-w-full sm:max-w-64" onClick={() => setPickerOpen(true)}>
+            <Folder className="size-4" /> <span className="truncate">{folder.id ? folder.name : t('common.label.home')}</span>
           </Button>
           <Button onClick={submit} disabled={links.length === 0 || submitting || limitReached}>
             {submitting ? <Loader2 className="size-4 animate-spin" /> : <CloudDownload className="size-4" />}
@@ -283,17 +285,17 @@ export default function RemoteDownloadPage() {
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{timeAgo(job.created_at)}</TableCell>
                   <TableCell className="whitespace-nowrap text-end">
-                    {job.status === 'error' && (
+                    {job.status === 'error' && job.mine !== false && (
                       <Button variant="ghost" size="icon-xs" onClick={() => retry([job])} disabled={retrying.has(job.id)}
                         title={t('common.retry')} aria-label={t('common.retry')}>
                         {retrying.has(job.id) ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon-xs" onClick={() => removeJob(job)}
+                    {job.mine !== false && <Button variant="ghost" size="icon-xs" onClick={() => removeJob(job)}
                       title={ACTIVE.has(job.status) ? t('integrations-remote-download.action.cancelDownload') : t('common.action.removeFromList')}
                       aria-label={ACTIVE.has(job.status) ? t('integrations-remote-download.action.cancelDownload') : t('common.action.removeFromList')}>
                       <X className="size-3.5" />
-                    </Button>
+                    </Button>}
                   </TableCell>
                 </TableRow>
               );

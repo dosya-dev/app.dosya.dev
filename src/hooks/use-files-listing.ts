@@ -16,7 +16,7 @@
 import { t } from '@/lib/i18n';
 import { useCallback } from 'react';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { api, apiErrorCode, apiErrorMessage } from '@/api/client';
+import { api, apiErrorBody, apiErrorCode, apiErrorMessage } from '@/api/client';
 import { filesQueryKey, filesRequestPath, FILES_QUERY_ROOT, type FilesView } from '@/lib/files-request';
 import type { FileItem, FolderItem, Breadcrumb, Pagination } from '@/lib/file-types';
 
@@ -35,6 +35,9 @@ export interface FilesResponse {
    */
   can_lock?: boolean;
   can_hide?: boolean;
+  /** Sent only by the trash, and only when something was left out of it: items
+   *  deleted from a locked folder this member has not unlocked. */
+  locked_items_hidden?: boolean;
 }
 
 /**
@@ -63,6 +66,8 @@ export interface FilesListing {
    *  exact defect this replaced). */
   canLock: boolean;
   canHide: boolean;
+  /** The trash left out items from a locked folder (see `locked_items_hidden`). */
+  lockedItemsHidden: boolean;
   isLoading: boolean;
   isPlaceholder: boolean;
   error: string | null;
@@ -71,12 +76,25 @@ export interface FilesListing {
    * on `folder_locked` to offer an unlock prompt instead of a dead error panel.
    */
   errorCode: string | null;
+  /**
+   * Beside `folder_locked`, when the lock is not on the folder that was opened
+   * but on one above it: that one, whose password is the one to ask for. Its id
+   * is null when no password of a folder this member can reach opens it.
+   */
+  lockedAbove: { id: string | null; name: string | null } | null;
   refresh: () => void;
 }
 
 const EMPTY_FOLDERS: FolderItem[] = [];
 const EMPTY_FILES: FileItem[] = [];
 const EMPTY_CRUMBS: Breadcrumb[] = [];
+
+function lockedAbove(err: unknown): FilesListing['lockedAbove'] {
+  const body = apiErrorBody(err);
+  if (!body || !('locked_folder_id' in body)) return null;
+  const { locked_folder_id: id, locked_folder_name: name } = body;
+  return { id: typeof id === 'string' ? id : null, name: typeof name === 'string' ? name : null };
+}
 
 export function useFilesListing(view: FilesView | null): FilesListing {
   const queryClient = useQueryClient();
@@ -101,10 +119,12 @@ export function useFilesListing(view: FilesView | null): FilesListing {
     pagination: query.data?.pagination ?? null,
     canLock: query.data?.can_lock ?? false,
     canHide: query.data?.can_hide ?? false,
+    lockedItemsHidden: query.data?.locked_items_hidden ?? false,
     isLoading: query.isLoading,
     isPlaceholder: query.isPlaceholderData,
     error: query.isError ? apiErrorMessage(query.error, t('files.error.thisFolderCouldNotBeLoaded')) : null,
     errorCode: query.isError ? apiErrorCode(query.error) : null,
+    lockedAbove: query.isError ? lockedAbove(query.error) : null,
     refresh,
   };
 }

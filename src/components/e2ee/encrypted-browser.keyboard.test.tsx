@@ -27,7 +27,7 @@ const ENTRIES: EncryptedEntry[] = [
   { id: 'f1', name: 'passport.pdf', kind: 'file' },
 ];
 
-async function render() {
+async function render(entries = ENTRIES) {
   const refreshFolder = vi.fn(async () => {
     useE2ee.setState({ entries: [{ id: 'f9', name: 'return-2025.pdf', kind: 'file' }] });
   });
@@ -36,7 +36,7 @@ async function render() {
   useE2ee.setState({
     workspaces: [{ id: 'w1', name: 'Personal', selfFounded: true, globalWorkspaceId: 'gw1', shared: false }],
     activeWorkspaceId: 'w1',
-    entries: ENTRIES,
+    entries,
     busy: false,
     error: null,
     refreshMyWorkspaces: vi.fn(async () => {}),
@@ -90,5 +90,11 @@ describe('vault cards by keyboard', () => {
     expect(dl.className).toContain('focus-visible:opacity-100');
     await act(async () => { dl.click(); });
     expect(downloadEntry).toHaveBeenCalledWith('f1', 'passport.pdf', '');
+  });
+
+  it('downloads a file from the folder it is really in', async () => {
+    const { downloadEntry } = await render([{ ...ENTRIES[2], folderId: 'root' }]);
+    await act(async () => { card('passport.pdf').click(); });
+    expect(downloadEntry).toHaveBeenCalledWith('f1', 'passport.pdf', 'root');
   });
 });

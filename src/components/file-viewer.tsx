@@ -6,7 +6,7 @@ import { openedByKeyboard } from '@/lib/menu-point';
 import { currentDir, t as tNow, useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import { useState, useEffect, useCallback, useId, useMemo, useRef, Suspense, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { api, API_BASE } from '@/api/client';
+import { api, API_BASE, apiErrorCode } from '@/api/client';
 import {
   X, Download, ChevronLeft, ChevronRight, ChevronDown, Pencil, Clock, SquarePen, Loader2,
   Star, Share2, MoreHorizontal, PanelRight, Trash2, Move, Lock, LockOpen,
@@ -16,7 +16,7 @@ import { PeopleChips } from '@/components/personas/people-chips';
 import { humanSize, extOf, isImage, isVideo, isAudio, fileIconSrc, isOfficeFile, isArchive, colorFor, regionLabel, originLabel, timeAgo } from '@/lib/helpers';
 import { FilePreviewImage } from '@/components/file-preview-image';
 import { ViewerImageStage, MIN_ZOOM, MAX_ZOOM } from '@/components/viewer-image-stage';
-import { fileRawUrl } from '@/lib/file-url';
+import { fileDownloadUrl, fileRawUrl } from '@/lib/file-url';
 import { isHeic } from '@/lib/helpers';
 import { DecodedPreview } from '@/components/decoded-preview';
 import { ArchiveViewer } from '@/components/archive-viewer/archive-viewer';
@@ -316,9 +316,12 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
 
   // Images (and formats decoded in the browser) get the zoom group and fullscreen.
   const imageStage = isImage(file.name) || previewKindFor(file.name, file.mime_type) === 'decode';
+  // A locked file is read with the token its password bought, by every address
+  // built below: without it the server refuses what the password just opened.
+  const unlockQuery = unlockToken ? `ut=${encodeURIComponent(unlockToken)}` : undefined;
   // The original, for a tab of its own. Not for HEIC: most browsers cannot draw it.
   const newTabUrl = previewKindFor(file.name, file.mime_type) === 'image' && !isHeic(file.name)
-    ? fileRawUrl({ fileId: file.id, version: activeVersion > 0 && versions.length > 0 && activeVersion !== versions[0].version_number ? activeVersion : undefined })
+    ? fileRawUrl({ fileId: file.id, version: activeVersion > 0 && versions.length > 0 && activeVersion !== versions[0].version_number ? activeVersion : undefined, query: unlockQuery })
     : null;
 
   const enterImmersive = useCallback(() => {
@@ -384,22 +387,23 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     if (activeVersion > 0 && versions.length > 0 && activeVersion !== versions[0].version_number) {
       params.set('version', String(activeVersion));
     }
+    if (unlockToken) params.set('ut', unlockToken);
     params.set('_t', String(Date.now()));
     return `${API_BASE}/api/files/${file.id}/raw?${params}`;
-  }, [file.id, activeVersion, versions]);
+  }, [file.id, activeVersion, versions, unlockToken]);
 
   // Stable raw URL for consumers that hold live state off the source: the text
   // editor's EditorView, and the audio player's <audio> element plus its tag
   // read and waveform decode. Identity only changes when the file/version
   // actually changes, so an unrelated FileViewer re-render doesn't tear the
   // editor down or restart playback and re-download the track.
-  // Cache-bust with a deterministic value derived from state (latest version's
-  // created_at, falling back to the file's current_version) instead of
+  // Cache-bust with the number of the newest version known (the file's own until
+  // the list of versions is here, and the same one after that) instead of
   // Date.now() - calling Date.now() during a useMemo body is flagged as impure
   // by react-hooks/purity (unlike the rawUrl useCallback above, whose body only
   // runs when invoked, not synchronously during render).
   //
-  // The fallback is current_version, NOT updated_at: since migration 0105 the
+  // It is the version, NOT updated_at: since migration 0105 the
   // API returns the SOURCE modified date in updated_at for an untouched cloud
   // import, which is a date from the provider rather than a marker of when
   // these bytes appeared here. The version counter is the direct expression of
@@ -409,12 +413,10 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     if (activeVersion > 0 && versions.length > 0 && activeVersion !== versions[0].version_number) {
       params.set('version', String(activeVersion));
     }
-    const cacheBust = versions.length > 0 ? versions[0].created_at : file.current_version;
-    params.set('_t', String(cacheBust));
+    if (unlockToken) params.set('ut', unlockToken);
+    params.set('_t', String(Math.max(file.current_version ?? 0, versions[0]?.version_number ?? 0)));
     return `${API_BASE}/api/files/${file.id}/raw?${params}`;
-  }, [file.id, file.current_version, activeVersion, versions]);
-
-  const downloadUrl = `${API_BASE}/api/files/${file.id}/download`;
+  }, [file.id, file.current_version, activeVersion, versions, unlockToken]);
 
   // The version actually being shown - mirrors the logic inside rawUrl() above.
   const previewVersion =
@@ -422,10 +424,21 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
       ? activeVersion
       : undefined;
 
+  // Download hands over the version on show, like the preview beside it.
+  const downloadUrl = fileDownloadUrl({ fileId: file.id, version: previewVersion, query: unlockQuery });
+
   // Comments live at viewer level so players can draw markers (and a deep link
   // can seek) even while the Comments tab is closed.
   const thread = useFileComments(file.id, workspaceId);
   const currentVersion = versions[0]?.version_number ?? file.current_version ?? null;
+  const currentVersionRef = useRef(currentVersion);
+  currentVersionRef.current = currentVersion;
+  /** The picture editor's save was refused because somebody saved a newer version. */
+  const editOutdated = useRef(false);
+  // An archive's pane asks for its files by number, and a number only means
+  // something inside one version. So it is always told which one is on show,
+  // the newest included (previewVersion leaves that one unnamed).
+  const archiveVersion = previewVersion ?? currentVersion ?? undefined;
   const markers = useMemo(() => markersFrom(thread.comments, currentVersion), [thread.comments, currentVersion]);
   const [pendingAnchor, setPendingAnchor] = useState<PendingAnchor>(initialAnchor ?? null);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(initialCommentId ?? null);
@@ -472,7 +485,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
       // The PDF toolbar portals a page-number input into the header; typing
       // there (or in any future field) must not drive the viewer.
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       // A dialog, menu or popover opened over the viewer (Share, Rename,
       // Move...) owns the keyboard: I, the arrows and Escape must not reach
       // the viewer behind it (field report 2026-12-04).
@@ -529,6 +542,15 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
         if (cancelled || !editorContainerRef.current) return;
 
         const src = `${API_BASE}/api/files/${file.id}/raw`;
+        // The version the picture is read as. A save names it, and is refused
+        // when somebody else has made a newer one since. no-cache: /raw may be
+        // cached, and an edit must start from the current contents.
+        const startedFrom = currentVersionRef.current;
+        // What was drawn stays in the editor. Closing it brings in the newer version.
+        const refuseOutdated = () => {
+          editOutdated.current = true;
+          toast.error(tNow('common.error.saveFailed'), tNow('editor.description.thisFileChangedSinceYouOpenedIt'));
+        };
         const defaults = pintura.getEditorDefaults();
 
         if (isVideo(file.name)) {
@@ -546,7 +568,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
           );
           defaults.locale = { ...defaults.locale, ...pinturaVideo.plugin_trim_locale_en_gb };
 
-          const res = await fetch(src, { credentials: 'include' });
+          const res = await fetch(src, { credentials: 'include', cache: 'no-cache' });
           if (!res.ok) throw new Error(tNow('common.error.failedToLoadVideoHttpResstatus', { resStatus: res.status }));
           const blob = await res.blob();
           const ext = extOf(file.name);
@@ -564,7 +586,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
           // the browser CORS check on Pintura's XHR, so fetch the image here (the
           // app's own credentialed request works) and hand Pintura a local File -
           // same approach as the video branch above.
-          const res = await fetch(src, { credentials: 'include' });
+          const res = await fetch(src, { credentials: 'include', cache: 'no-cache' });
           if (!res.ok) throw new Error(tNow('common.error.failedToLoadImageHttpResstatus', { resStatus: res.status }));
           const blob = await res.blob();
           if (cancelled || !editorContainerRef.current) return;
@@ -588,6 +610,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                 file_name: file.name,
                 file_size: blob.size,
                 mime_type: blob.type || 'application/octet-stream',
+                expected_version: startedFrom || undefined,
               }),
             });
             if (!initRes.ok || !initRes.session_id) {
@@ -603,6 +626,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
               body: blob,
             });
             const uploadData = await uploadRes.json() as { ok: boolean; error?: string };
+            if (uploadData.error === 'version_conflict') { refuseOutdated(); return; }
             if (!uploadRes.ok || !uploadData.ok) {
               toast.error(tNow('common.error.saveFailed'), uploadData.error ?? tNow('common.error.failedToSave'));
               return;
@@ -611,7 +635,8 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
             closeEditor();
             onRefresh();
             loadVersions();
-          } catch {
+          } catch (err) {
+            if (apiErrorCode(err) === 'version_conflict') { refuseOutdated(); return; }
             toast.error(tNow('common.error.saveFailed'), tNow('common.error.failedToSaveEditedFile'));
           }
         });
@@ -635,7 +660,11 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
     editorInstanceRef.current = null;
     if (editorContainerRef.current) editorContainerRef.current.innerHTML = '';
     setEditingOpen(false);
-  }, []);
+    if (!editOutdated.current) return;
+    editOutdated.current = false;
+    onRefresh();
+    void loadVersions();
+  }, [onRefresh, loadVersions]);
 
   // The viewer and the photo editor are modal dialogs: focus moves in, Tab
   // stays inside, the page behind is inert and focus returns to the row
@@ -820,7 +849,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
             {/* A still image brings its own scroller (ViewerImageStage), so it
                 drops the centring and padding too. */}
             <div className={`absolute inset-0 flex ${isAudio(file.name) || isPdf(file.name) || isArchive(file.name) || usesImageStage(file) ? 'overflow-hidden' : 'items-center justify-center overflow-auto p-6'}`}>
-              <FileContent file={file} files={files} rawUrl={rawUrl()} stableRawUrl={stableRawUrl} downloadUrl={downloadUrl} version={previewVersion} workspaceId={workspaceId} pdfToolbarSlots={pdfSlots} zoom={zoom} immersive={immersive} onZoomChange={setZoom} onSaved={() => { onRefresh(); loadVersions(); }} onNavigate={onNavigate} />
+              <FileContent file={file} files={files} rawUrl={rawUrl()} stableRawUrl={stableRawUrl} downloadUrl={downloadUrl} version={previewVersion} currentVersion={currentVersion} archiveVersion={archiveVersion} unlockToken={unlockToken} workspaceId={workspaceId} pdfToolbarSlots={pdfSlots} zoom={zoom} immersive={immersive} onZoomChange={setZoom} onSaved={() => { onRefresh(); loadVersions(); }} onNavigate={onNavigate} />
             </div>
             {immersive && (
               <button
@@ -1102,6 +1131,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                   <FilePreviewImage
                     fileId={f.id}
                     fileName={f.name}
+                    version={isActive ? currentVersion ?? undefined : f.current_version}
                     size={128}
                     className="w-full h-full object-cover"
                     fallback={<img src={fileIconSrc(f.name)} alt="" className="size-6" />}
@@ -1152,6 +1182,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
           file={file}
           rawUrl={stableRawUrl}
           workspaceId={workspaceId}
+          currentVersion={currentVersion}
           onClose={closeTextEdit}
           onSaved={() => { onRefresh(); loadVersions(); }}
         />
@@ -1177,7 +1208,7 @@ function usesImageStage(file: FileItem): boolean {
   return previewKindFor(file.name, file.mime_type) === 'image' && !isLiveStill(file);
 }
 
-function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, workspaceId, pdfToolbarSlots, zoom, immersive, onZoomChange, onSaved, onNavigate }: { file: FileItem; files: FileItem[]; rawUrl: string; stableRawUrl: string; downloadUrl: string; version?: number; workspaceId: string; pdfToolbarSlots: { left: HTMLElement | null; center: HTMLElement | null }; zoom?: number; immersive?: boolean; onZoomChange?: (zoom: number) => void; onSaved: () => void; onNavigate: (f: FileItem) => void }) {
+function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, currentVersion, archiveVersion, unlockToken, workspaceId, pdfToolbarSlots, zoom, immersive, onZoomChange, onSaved, onNavigate }: { file: FileItem; files: FileItem[]; rawUrl: string; stableRawUrl: string; downloadUrl: string; version?: number; currentVersion: number | null; archiveVersion?: number; unlockToken?: string | null; workspaceId: string; pdfToolbarSlots: { left: HTMLElement | null; center: HTMLElement | null }; zoom?: number; immersive?: boolean; onZoomChange?: (zoom: number) => void; onSaved: () => void; onNavigate: (f: FileItem) => void }) {
   const t = useT();
   const ext = extOf(file.name);
   // The same question the share page asks (packages/shared/src/files/
@@ -1185,7 +1216,7 @@ function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, 
   const kind = previewKindFor(file.name, file.mime_type);
 
   if (kind === 'contact') {
-    return <VCardView file={file} rawUrl={rawUrl} workspaceId={workspaceId} onSaved={onSaved} />;
+    return <VCardView file={file} version={version} currentVersion={currentVersion} workspaceId={workspaceId} onSaved={onSaved} />;
   }
 
   if (kind === 'calendar') {
@@ -1201,9 +1232,11 @@ function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, 
 
   if (kind === 'image') {
     if (isLiveStill(file)) {
-      return <LivePhotoStage key={file.live_video_id!} file={file} twinId={file.live_video_id!} version={version} zoom={zoom} />;
+      return <LivePhotoStage key={file.live_video_id!} file={file} twinId={file.live_video_id!} version={archiveVersion} query={unlockToken ? `ut=${encodeURIComponent(unlockToken)}` : undefined} zoom={zoom} />;
     }
-    return <ViewerImageStage key={`${file.id}:${version ?? 0}`} fileId={file.id} fileName={file.name} version={version} zoom={zoom ?? 100} immersive={immersive} onZoomChange={onZoomChange} />;
+    // Named even when it is the current one: a picture made for a version is kept
+    // for good, so an address without it would show the old one.
+    return <ViewerImageStage key={`${file.id}:${archiveVersion ?? 0}`} fileId={file.id} fileName={file.name} version={archiveVersion} query={unlockToken ? `ut=${encodeURIComponent(unlockToken)}` : undefined} zoom={zoom ?? 100} immersive={immersive} onZoomChange={onZoomChange} />;
   }
 
   if (kind === 'video') {
@@ -1263,14 +1296,14 @@ function FileContent({ file, files, rawUrl, stableRawUrl, downloadUrl, version, 
   // Before the text check: an .epub is a zip so isTextReadable could not claim
   // it, but a .fb2 is XML and would otherwise render as markup instead of a book.
   if (kind === 'ebook') {
-    return <BookViewer file={file} />;
+    return <BookViewer key={stableRawUrl} file={file} rawUrl={stableRawUrl} />;
   }
 
   // An archive is browsed, not rendered: the pane lists its entries and points
   // the existing viewers at one entry at a time. After isBook on purpose -
   // .cbz and .epub are zips too, and they already have a better home.
   if (kind === 'archive') {
-    return <ArchiveViewer key={file.id} file={file} version={version} />;
+    return <ArchiveViewer key={file.id} file={file} version={archiveVersion} unlockToken={unlockToken} />;
   }
 
   // Ahead of the text check: these are text with a better shape available

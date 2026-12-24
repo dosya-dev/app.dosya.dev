@@ -11,7 +11,7 @@ import type { Comment } from '@/components/comments/types';
 import { CommentBody } from '@/components/comments/comment-body';
 import { MentionComposer } from '@/components/comments/mention-composer';
 import { listComments, postComment } from '@/components/comments/api';
-import { anchorLabel } from '@/components/comments/format';
+import { anchorLabel, authorName } from '@/components/comments/format';
 import { viewerHref } from '@/components/comments/deep-link';
 import {
   Ban, ChevronLeft, CornerDownRight, Flag, Pencil, Trash2, X,
@@ -269,7 +269,7 @@ export default function CommentsPage() {
                   type: 'comment', id: c.id, name: c.body.slice(0, REPORT_NAME_MAX),
                   workspaceId: wsId, reportedUserId: c.user_id,
                 })}
-                onBlock={(c) => setBlockRequest({ target: { userId: c.user_id }, name: c.user_name || c.user_email || null })}
+                onBlock={(c) => setBlockRequest({ target: { userId: c.user_id }, name: authorName(c) })}
               />
             )}
             <div ref={chatEndRef} />
@@ -392,7 +392,7 @@ export default function CommentsPage() {
 // and load the image through the API (cookie-authenticated), falling back to
 // initials if it's missing or fails to load. Same rule as the dashboard's
 // activity rows.
-function CommentAvatar({ comment, displayName, bgColor }: { comment: Comment; displayName: string; bgColor: string }) {
+function CommentAvatar({ comment, author, bgColor }: { comment: Comment; author: string | null; bgColor: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div
@@ -408,7 +408,7 @@ function CommentAvatar({ comment, displayName, bgColor }: { comment: Comment; di
           onError={() => setFailed(true)}
         />
       ) : (
-        initials(displayName)
+        initials(author)
       )}
     </div>
   );
@@ -460,7 +460,8 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
         // Reply parent
         const parent = c.parent_id ? allComments.find((x) => x.id === c.parent_id) : null;
 
-        const displayName = c.user_name || c.user_email;
+        const author = authorName(c);
+        const blockLabel = author ? t('moderation.action.blockName', { name: author }) : t('moderation.action.blockThisPerson');
         const bgColor = avatarColor(c.user_id);
         const isEditing = editId === c.id;
 
@@ -484,14 +485,14 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
               {/* Avatar */}
               <div className="w-8 shrink-0 flex items-end">
                 {showAvatar && (
-                  <CommentAvatar comment={c} displayName={displayName} bgColor={bgColor} />
+                  <CommentAvatar comment={c} author={author} bgColor={bgColor} />
                 )}
               </div>
 
               {/* Bubble */}
               <div className={`max-w-[70%] min-w-0 ${isMine ? 'items-end' : 'items-start'}`}>
                 {showName && (
-                  <p className="text-[11px] font-semibold text-muted-foreground mb-0.5 px-1"><bdi>{displayName}</bdi></p>
+                  <p className="text-[11px] font-semibold text-muted-foreground mb-0.5 px-1"><bdi>{author ?? t('common.label.unknown')}</bdi></p>
                 )}
 
                 {anchorLabel(c) && c.file_id && (
@@ -521,7 +522,7 @@ function ChatMessages({ comments, allComments, currentUser, highlightId, editId,
                         <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onReport(c)} title={t('moderation.action.report')} aria-label={t('moderation.action.report')}>
                           <Flag className="size-3 text-muted-foreground" />
                         </button>
-                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onBlock(c)} title={t('moderation.action.blockName', { name: displayName })} aria-label={t('moderation.action.blockName', { name: displayName })}>
+                        <button type="button" className="size-6 rounded flex items-center justify-center hover:bg-muted" onClick={() => onBlock(c)} title={blockLabel} aria-label={blockLabel}>
                           <Ban className="size-3 text-destructive" />
                         </button>
                       </>

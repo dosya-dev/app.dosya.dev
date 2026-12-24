@@ -38,16 +38,39 @@ export function duplicatesQueryKey(workspaceId: string): [string, string] {
 }
 
 /** `background`: a poll or refetch, not the person opening the page (see BACKGROUND_HEADERS). */
-export function fetchDuplicates(workspaceId: string, background = false): Promise<DuplicatesResponse> {
+export function fetchDuplicates(workspaceId: string, background = false, signal?: AbortSignal): Promise<DuplicatesResponse> {
   return api<DuplicatesResponse>(
     `/api/duplicates?workspace_id=${encodeURIComponent(workspaceId)}`,
-    background ? { headers: BACKGROUND_HEADERS } : {},
+    { ...(background ? { headers: BACKGROUND_HEADERS } : {}), ...(signal ? { signal } : {}) },
   );
 }
 
 /** Ids of every copy except the newest in each group (files arrive newest-first). */
 export function allButNewest(groups: DuplicateGroup[]): string[] {
   return groups.flatMap((g) => g.files.slice(1).map((f) => f.id));
+}
+
+/**
+ * The selected copies that are still in the list. A refresh can drop one that
+ * was trashed, moved or changed elsewhere while it sat selected here, and a file
+ * nobody can see on the page must not be counted, confirmed or sent.
+ */
+export function selectedIds(groups: DuplicateGroup[], selected: ReadonlySet<string>): string[] {
+  return groups.flatMap((g) => g.files.map((f) => f.id)).filter((id) => selected.has(id));
+}
+
+/**
+ * What the confirm dialog asks, as one comparable value: which copies go, from
+ * which group, and whether a copy of it stays. When it differs after a refresh,
+ * the person agreed to something else and has to be asked again.
+ */
+export function deletionPlan(groups: DuplicateGroup[], selected: ReadonlySet<string>): string {
+  return groups
+    .map((g) => ({ g, going: selectedIds([g], selected).sort() }))
+    .filter(({ going }) => going.length > 0)
+    .map(({ g, going }) => `${g.content_hash} ${going.length === g.files.length ? 'all' : 'some'} ${going.join(',')}`)
+    .sort()
+    .join('\n');
 }
 
 /** How many groups have EVERY copy selected - the confirm dialog calls this out. */
@@ -61,13 +84,4 @@ export function selectedBytes(groups: DuplicateGroup[], selected: Set<string>): 
     (sum, g) => sum + g.files.reduce((s, f) => s + (selected.has(f.id) ? g.size_bytes : 0), 0),
     0,
   );
-}
-
-/** POST /api/files/batch-delete caps file_ids at 500 per request. */
-export const DELETE_CHUNK = 500;
-
-export function chunk<T>(items: T[], size: number = DELETE_CHUNK): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
 }

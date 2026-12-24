@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, test } from 'vitest';
-import { bootDashboard, TOUR_DONE_KEY } from './boot';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { bootDashboard, TOUR_DONE_KEY, type BootDeps, type BootResult } from './boot';
+import { markPendingSignOut } from './pending-sign-out';
 
 type MeBody = Record<string, unknown>;
 
-const okRes = (body: MeBody) => ({ ok: true, status: 200, json: async () => body });
-const unauthorizedRes = () => ({ ok: false, status: 401, json: async () => ({ error: 'Not authenticated' }) });
-const nonJsonRes = () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('not json'); } });
+const okRes = (body: MeBody) => ({ ok: true, status: 200, retryAfter: null, json: async () => body });
+const failedRes = (status: number, retryAfter: number | null = null, body: MeBody = { ok: false }) =>
+  ({ ok: false, status, retryAfter, json: async () => body });
+const unauthorizedRes = () => failedRes(401, null, { error: 'Not authenticated' });
+const nonJsonRes = () => ({ ok: true, status: 200, retryAfter: null, json: async () => { throw new SyntaxError('not json'); } });
 
 const workspaces = (ids: string[]) => async () => ({ ok: true, workspaces: ids.map((id) => ({ id })) });
 
@@ -48,16 +51,6 @@ describe('bootDashboard', () => {
       currentActiveId: 'ws1',
     });
     expect(result).toMatchObject({ authed: true, redirect: null, activeWorkspaceId: null });
-  });
-
-  test('network failure on /api/me is treated as logged out', async () => {
-    const result = await bootDashboard({
-      fetchMe: () => Promise.reject(new TypeError('fetch failed')),
-      fetchWorkspaces: workspaces(['ws1']),
-      currentActiveId: 'ws1',
-    });
-    expect(result.authed).toBe(false);
-    expect(result.redirect).toBe('/login');
   });
 
   test('valid saved theme preference is returned', async () => {
@@ -142,7 +135,7 @@ describe('bootDashboard', () => {
 describe('bootDashboard - maintenance', () => {
   test('a 503 with code surface_disabled becomes a maintenance boot, not logged-out', async () => {
     const res = await bootDashboard({
-      fetchMe: async () => ({ ok: false, status: 503, json: async () => ({ ok: false, code: 'surface_disabled', surface: 'web', message: 'brb' }) }),
+      fetchMe: async () => failedRes(503, null, { ok: false, code: 'surface_disabled', surface: 'web', message: 'brb' }),
       fetchWorkspaces: async () => ({ ok: true, workspaces: [] }),
       currentActiveId: '',
     });
@@ -150,15 +143,187 @@ describe('bootDashboard - maintenance', () => {
     expect(res.redirect).toBeNull();
     expect(res.maintenance).toEqual({ surface: 'web', message: 'brb' });
   });
+});
 
-  test('a plain 503 is still logged-out', async () => {
-    const res = await bootDashboard({
-      fetchMe: async () => ({ ok: false, status: 503, json: async () => ({ ok: false }) }),
-      fetchWorkspaces: async () => ({ ok: true, workspaces: [] }),
-      currentActiveId: '',
+// Only a 401 says that nobody is signed in. Every other failure used to be
+// taken for one, and a person with a good session landed on /login.
+describe('bootDashboard - /api/me does not answer the question', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
+
+  type Me = Awaited<ReturnType<BootDeps['fetchMe']>>;
+  const signedIn = () => okRes({ ok: true, user: null });
+  const limited = (retryAfter: number | null) => failedRes(429, retryAfter, { ok: false, error: 'Too many requests' });
+  const noAnswer = () => new TypeError('Failed to fetch');
+
+  /**
+   * Boots against an /api/me with these answers in turn, the last one
+   * repeating. `asked` holds the seconds at which it was asked, `end` what
+   * boot came to and when.
+   */
+  function boot(answers: (Me | Error)[], fetchWorkspaces: BootDeps['fetchWorkspaces'] = workspaces(['ws1'])) {
+    const t0 = Date.now();
+    const asked: number[] = [];
+    const end: { result?: BootResult; at?: number } = {};
+    void bootDashboard({
+      fetchMe: async () => {
+        asked.push((Date.now() - t0) / 1000);
+        const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+      fetchWorkspaces,
+      currentActiveId: 'ws1',
+    }).then((result) => { end.result = result; end.at = (Date.now() - t0) / 1000; });
+    return { asked, end };
+  }
+  const ten = 10_000;
+  const tenMinutes = 600_000;
+  const OPEN = { authed: true, redirect: null };
+  const LOGIN = { authed: false, redirect: '/login', maintenance: null };
+
+  test('waits at the request limit for as long as the server says, then opens the app', async () => {
+    const { asked, end } = boot([limited(42), signedIn()]);
+    await vi.advanceTimersByTimeAsync(41_999);
+    expect(end).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toEqual([0, 42]);
+    expect(end).toMatchObject({ result: OPEN, at: 42 });
+  });
+
+  // The minute slides: right at its end there may be no room yet, and the
+  // answer then names a whole minute more.
+  test('a second refusal costs five seconds, not another minute', async () => {
+    const { asked, end } = boot([limited(42), limited(60), limited(60), signedIn()]);
+    await vi.advanceTimersByTimeAsync(tenMinutes);
+    expect(asked).toEqual([0, 42, 47, 52]);
+    expect(end.result).toMatchObject(OPEN);
+  });
+
+  test('a limit that does not end leads to /login after a minute and a half', async () => {
+    const { asked, end } = boot([limited(60)]);
+    await vi.advanceTimersByTimeAsync(tenMinutes);
+    expect(asked).toEqual([0, 60, 65, 70, 75, 80, 85, 90]);
+    expect(end).toMatchObject({ result: LOGIN, at: 90 });
+  });
+
+  test('is not in a hurry when the server says at once', async () => {
+    const { asked } = boot([limited(0)]);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(asked).toEqual([0, 1, 6, 11]);
+  });
+
+  test.each([
+    ['a 500', failedRes(500)],
+    ['a 502', failedRes(502)],
+    ['a 503 that is not the switched-off app', failedRes(503)],
+    ['no answer', noAnswer()],
+  ])('asks again after %s', async (_name, failure) => {
+    const { asked, end } = boot([failure, signedIn()]);
+    await vi.advanceTimersByTimeAsync(ten);
+    expect(asked).toEqual([0, 1]);
+    expect(end).toMatchObject({ result: OPEN, at: 1 });
+  });
+
+  test('no answer three times: the fourth try opens the app', async () => {
+    const { asked, end } = boot([noAnswer(), noAnswer(), noAnswer(), signedIn()]);
+    await vi.advanceTimersByTimeAsync(ten);
+    expect(asked).toEqual([0, 1, 4, 10]);
+    expect(end).toMatchObject({ result: OPEN, at: 10 });
+  });
+
+  test.each([
+    ['a server that stays broken', failedRes(503)],
+    ['a line that stays dead', noAnswer()],
+  ])('%s leads to /login after ten seconds', async (_name, failure) => {
+    const { asked, end } = boot([failure]);
+    await vi.advanceTimersByTimeAsync(tenMinutes);
+    expect(asked).toEqual([0, 1, 4, 10]);
+    expect(end).toMatchObject({ result: LOGIN, at: 10 });
+  });
+
+  test.each([
+    ['a 401', unauthorizedRes()],
+    ['a 403', failedRes(403)],
+    ['a 429 that does not say when to come back', limited(null)],
+    ['a 429 that lasts longer than a minute', limited(61)],
+  ])('%s leads to /login at once', async (_name, answer) => {
+    const { asked, end } = boot([answer]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(end).toMatchObject({ result: LOGIN, at: 0 });
+    expect(asked).toEqual([0]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a 401 is believed at once after a wait too', async () => {
+    const { asked, end } = boot([failedRes(500), unauthorizedRes()]);
+    await vi.advanceTimersByTimeAsync(ten);
+    expect(asked).toEqual([0, 1]);
+    expect(end).toMatchObject({ result: LOGIN, at: 1 });
+  });
+
+  test('so is the app being switched off, at once and after a wait', async () => {
+    const off = () => failedRes(503, null, { code: 'surface_disabled', surface: 'web', message: 'brb' });
+    const maintenance = { surface: 'web', message: 'brb' };
+    const now = boot([off()]);
+    const later = boot([noAnswer(), off()]);
+    await vi.advanceTimersByTimeAsync(ten);
+    expect(now.end).toMatchObject({ result: { redirect: null, maintenance }, at: 0 });
+    expect(later.end).toMatchObject({ result: { redirect: null, maintenance }, at: 1 });
+  });
+
+  // No answer could open the app then: the person signed out.
+  test('does not wait while a sign-out is owed to the server', async () => {
+    markPendingSignOut();
+    const { asked, end } = boot([noAnswer(), signedIn()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(end).toMatchObject({ result: LOGIN, at: 0 });
+    expect(asked).toEqual([0]);
+  });
+
+  describe('and neither does /api/workspaces', () => {
+    /** Fails the given number of times, then hands on the list. */
+    const failing = (times: number, ids: string[]) => {
+      const fetchWorkspaces = vi.fn(async () => {
+        if (fetchWorkspaces.mock.calls.length <= times) throw new Error('429');
+        return { ok: true, workspaces: ids.map((id) => ({ id })) };
+      });
+      return fetchWorkspaces;
+    };
+
+    test('asks for the list again once the session is confirmed', async () => {
+      const list = failing(1, ['ws7']);
+      const { end } = boot([limited(30), signedIn()], list);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(list).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(end.result).toMatchObject({ ...OPEN, activeWorkspaceId: 'ws7' });
     });
-    expect(res.redirect).toBe('/login');
-    expect(res.maintenance).toBeNull();
+
+    test('opens the app without a list rather than asking for a first workspace', async () => {
+      const list = failing(9, []);
+      const { end } = boot([limited(30), signedIn()], list);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(end).toMatchObject({ result: { ...OPEN, activeWorkspaceId: null }, at: 30 });
+    });
+
+    test('keeps a list that came the first time', async () => {
+      const list = failing(0, ['ws1']);
+      const { end } = boot([limited(30), signedIn()], list);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(end.result).toMatchObject(OPEN);
+    });
+
+    test('does not hold the app back for it when /api/me answered at once', async () => {
+      const list = failing(1, ['ws1']);
+      const { end } = boot([signedIn()], list);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(end).toMatchObject({ result: OPEN, at: 0 });
+    });
   });
 });
 

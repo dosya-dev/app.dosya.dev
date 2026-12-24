@@ -126,6 +126,12 @@ function RetryCard({ error, onRetry }: { error: string; onRetry: () => void }) {
   );
 }
 
+/**
+ * Only for a new Vault, and the same on every app. Never check it where a Vault
+ * is opened: one with a shorter passphrase has to open as before.
+ */
+const MIN_PASSPHRASE = 8;
+
 /** First-time Vault setup (also embedded by the Personas first run). */
 export function SetupCard({ error }: { error: string | null }) {
   const t = useT();
@@ -136,7 +142,9 @@ export function SetupCard({ error }: { error: string | null }) {
   const [confirmTouched, setConfirmTouched] = useState(false);
 
   const mismatch = confirmTouched && confirm.length > 0 && pass !== confirm;
-  const canSubmit = pass.length > 0 && pass === confirm && !busy;
+  const [passTouched, setPassTouched] = useState(false);
+  const long = [...pass].length >= MIN_PASSPHRASE;
+  const canSubmit = long && pass === confirm && !busy;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,9 +175,13 @@ export function SetupCard({ error }: { error: string | null }) {
               autoComplete="new-password"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
+              onBlur={() => setPassTouched(true)}
               placeholder={t('vault.placeholder.enterAStrongPassphrase')}
               disabled={busy}
             />
+            {passTouched && pass.length > 0 && !long && (
+              <p className="text-xs text-destructive">{t('common.description.useAtLeastMinLockPasswordLengthCharacters', { minLockPasswordLength: MIN_PASSPHRASE })}</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="e2ee-setup-pass-confirm">{t('vault.label.confirmPassphrase')}</Label>

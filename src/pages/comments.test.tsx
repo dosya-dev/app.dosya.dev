@@ -170,6 +170,26 @@ describe('CommentsPage', () => {
     expect(commentsApi.listComments).toHaveBeenCalled();
   });
 
+  // An account can have an empty name. Its address stands in where the reader
+  // may see addresses; a role without the team list gets null for it.
+  it.each([
+    ['their address, for a reader who may see it', 'bob@example.test', 'bob@example.test', 'B', 'Block bob@example.test'],
+    ['"Unknown", for a reader who may not', null, 'Unknown', '?', 'Block this person'],
+  ])('names an author without a name by %s', async (_what, email, name, letter, label) => {
+    vi.mocked(commentsApi.listComments).mockResolvedValueOnce([{ ...comment, user_name: '', user_email: email }]);
+    await renderAs('u1');
+    const row = container!.querySelector('#comment-c1')!;
+    expect(row.querySelector('p > bdi')!.textContent).toBe(name);
+    expect(row.querySelector('.size-8')!.textContent).toBe(letter);
+    const block = row.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(block.title).toBe(label);
+    await act(async () => { block.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(document.querySelector('[data-testid="block-dialog"]')!.textContent)
+      .toContain(email ? `You are blocking ${email}.` : 'You are blocking this person.');
+    expect(document.body.textContent).not.toMatch(/null|undefined/);
+  });
+
   it('offers neither on your own message', async () => {
     await renderAs('u2');
     expect(container!.querySelector('button[aria-label="Report"]')).toBeNull();

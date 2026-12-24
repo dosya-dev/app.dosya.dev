@@ -1,3 +1,4 @@
+import { foldForMatch } from '@/lib/fold';
 import { formatDateWith } from '@/lib/format-locale';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -26,6 +27,7 @@ import { useT } from '@/lib/i18n';
 import { richText } from '@/lib/rich-text';
 import type { MessageKey } from '@/i18n/keys';
 import { startArchiveDownload } from '@/lib/archive-download';
+import { leftBehind, moveFilesToTrash } from '@/lib/batch-trash';
 import { FileViewer } from '@/components/file-viewer';
 import { FileRequestEditDialog } from '@/components/file-request-edit-dialog';
 
@@ -133,6 +135,7 @@ export default function FileRequestDetailPage() {
   const [renameName, setRenameName] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [zipping, setZipping] = useState(false);
 
   const queryClient = useQueryClient();
@@ -213,26 +216,31 @@ export default function FileRequestDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await api(`/api/files/${deleteTarget.id}`, { method: 'DELETE' });
+      // trash_only: a plain DELETE on a file already in the trash erases it, and
+      // a double click or another device can send this one second.
+      await api(`/api/files/${deleteTarget.id}?trash_only=1`, { method: 'DELETE' });
       toast.success(t('common.feedback.deleted'), t('common.feedback.deletetargetnameWasDeleted', { deleteTargetName: deleteTarget.name }));
       setSelected((prev) => { const next = new Set(prev); next.delete(deleteTarget.id); return next; });
       setDeleteTarget(null);
       load(); invalidateFilesCache();
     } catch { toast.error(t('common.error.deleteFailed'), t('file-request-detail.error.theFileCouldNotBeDeleted')); }
+    setDeleting(false);
   };
 
   const bulkDelete = async () => {
-    if (!request || selected.size === 0) return;
-    try {
-      await api('/api/files/batch-delete', {
-        method: 'POST',
-        body: JSON.stringify({ workspace_id: request.workspace_id, file_ids: Array.from(selected), folder_ids: [] }),
-      });
-      toast.success(t('common.feedback.deleted'), t('file-request-detail.feedback.selectedsizePluralOneFileOtherFilesDeleted', { selectedSize: selected.size }));
-      setSelected(new Set()); setBulkDeleteOpen(false); load(); invalidateFilesCache();
-    } catch { toast.error(t('common.error.deleteFailed'), t('file-request-detail.error.theSelectedFilesCouldNotBeDeleted')); }
+    if (!request || selected.size === 0 || deleting) return;
+    setDeleting(true);
+    const asked = selected.size;
+    const outcome = await moveFilesToTrash(request.workspace_id, Array.from(selected));
+    if (outcome.moved === asked) toast.success(t('common.feedback.deleted'), t('file-request-detail.feedback.selectedsizePluralOneFileOtherFilesDeleted', { selectedSize: asked }));
+    else toast.error(...leftBehind(outcome, asked, t('file-request-detail.error.theSelectedFilesCouldNotBeDeleted')));
+    // After a failed request the question stays open, so it can be sent again.
+    if (!outcome.error) { setSelected(new Set()); setBulkDeleteOpen(false); }
+    setDeleting(false);
+    load(); invalidateFilesCache();
   };
 
   // Streams through the shared helper rather than buffering the archive into a
@@ -244,7 +252,7 @@ export default function FileRequestDetailPage() {
     setZipping(true);
     const { parts } = await startArchiveDownload(
       { fileIds: Array.from(selected) },
-      { onError: (message) => toast.error(t('common.error.downloadProblem'), message) },
+      { onError: (message, note) => toast.error(t('common.error.downloadProblem'), message, note) },
     );
     if (parts > 1) toast.info(t('common.feedback.downloadStarted'), t('file-request-detail.feedback.tooManyFilesForOneZipArrivingAsPartsDownloads', { parts: String(parts) }));
     setZipping(false);
@@ -261,11 +269,11 @@ export default function FileRequestDetailPage() {
   const visible = useMemo(() => {
     let list = uploads;
     if (search.trim()) {
-      const q = search.trim().toLowerCase();
+      const q = foldForMatch(search.trim());
       list = list.filter((u) =>
-        u.file_name.toLowerCase().includes(q) ||
-        (u.uploader_name ?? '').toLowerCase().includes(q) ||
-        (u.uploader_email ?? '').toLowerCase().includes(q));
+        foldForMatch(u.file_name).includes(q) ||
+        foldForMatch(u.uploader_name ?? '').includes(q) ||
+        foldForMatch(u.uploader_email ?? '').includes(q));
     }
     const sorted = [...list];
     switch (sort) {
@@ -573,7 +581,7 @@ export default function FileRequestDetailPage() {
             </p>
             <DialogFooter>
               <Button variant="outline" onClick={() => setDeleteTarget(null)}>{t('common.cancel')}</Button>
-              <Button variant="destructive" onClick={handleDelete}>{t('common.delete')}</Button>
+              <Button variant="destructive" onClick={handleDelete} disabled={deleting}>{t('common.delete')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -587,7 +595,7 @@ export default function FileRequestDetailPage() {
             <p className="text-sm text-muted-foreground">{t('file-request-detail.description.theSelectedFilesWillBeMovedToTrash')}</p>
             <DialogFooter>
               <Button variant="outline" onClick={() => setBulkDeleteOpen(false)}>{t('common.cancel')}</Button>
-              <Button variant="destructive" onClick={bulkDelete}>{t('common.delete')}</Button>
+              <Button variant="destructive" onClick={bulkDelete} disabled={deleting}>{t('common.delete')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DosyaVideo, useSidecarCaptions, type DosyaVideoHandle } from '@dosya-dev/video-player/react';
 import type { PlayerMarker, ReportConfig } from '@dosya-dev/video-player';
 import '@dosya-dev/video-player/skin.css';
-import { api, API_BASE, apiErrorMessage } from '@/api/client';
+import { api, apiErrorMessage } from '@/api/client';
+import { fileRawUrl } from '@/lib/file-url';
 import { useAnchorMarkers, useRegisterAnchorTarget, type AnchorTarget } from '@/components/comments/anchor-context';
 import type { FileItem } from '@/lib/file-types';
 import { useLocale, useT } from '@/lib/i18n';
@@ -117,7 +118,7 @@ function prefersReducedMotion(): boolean {
 
 /** A caption file's text, through the same cookie-authenticated raw path as the viewer's text previews. */
 async function readCaptionText(f: FileItem, signal: AbortSignal): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/files/${f.id}/raw`, { credentials: 'include', signal });
+  const res = await fetch(fileRawUrl({ fileId: f.id, newest: f.current_version }), { credentials: 'include', signal });
   if (!res.ok) throw new Error(`caption ${res.status}`);
   return res.text();
 }

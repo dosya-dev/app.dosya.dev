@@ -10,6 +10,7 @@ import { router } from './router';
 import { queryClient } from '@/lib/query-client';
 import { installPreloadRecovery } from '@/lib/preload-recovery';
 import { installTranslateGuard } from '@/lib/translate-guard';
+import { installImeEnterGuard } from '@/lib/ime-enter-guard';
 import { logConsoleGreeting } from '@/lib/console-greeting';
 import { installPendingSignOutRetry } from '@/lib/pending-sign-out';
 import { I18nProvider, bootI18n } from '@/lib/i18n';
@@ -18,6 +19,7 @@ import './index.css';
 installPreloadRecovery();
 // Before the first render: browser page translation must not crash a screen.
 installTranslateGuard();
+installImeEnterGuard();
 // A sign-out that failed (offline, server error) is finished before anything
 // asks who is signed in.
 installPendingSignOutRetry();

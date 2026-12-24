@@ -8,16 +8,22 @@
  * never theirs. So it lives here rather than inside the modal, where the
  * settings save path and logout can both reach it.
  */
-const cache = new Map<string, number | null>();
+interface ShareDefault { days: number | null; maxDays?: number | null }
 
-/** `days` is the workspace's default, or null for "no default" (the client falls back to 7). */
-export function rememberShareDefault(workspaceId: string, days: number | null): void {
-  cache.set(workspaceId, days);
+const cache = new Map<string, ShareDefault>();
+
+/**
+ * `days` is the workspace's default, or null for "no default" (the client
+ * falls back to 7). `maxDays` is the longest a link may live there, null for
+ * no limit; whoever did not read it leaves it out, and it stays unknown.
+ */
+export function rememberShareDefault(workspaceId: string, days: number | null, maxDays?: number | null): void {
+  cache.set(workspaceId, { days, maxDays });
 }
 
 /** Null when nothing is remembered for this workspace - distinct from a remembered `null`. */
-export function readShareDefault(workspaceId: string): { days: number | null } | null {
-  return cache.has(workspaceId) ? { days: cache.get(workspaceId) ?? null } : null;
+export function readShareDefault(workspaceId: string): ShareDefault | null {
+  return cache.get(workspaceId) ?? null;
 }
 
 export function clearShareDefaultsCache(): void {

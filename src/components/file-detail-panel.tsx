@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api, API_BASE, ApiError, apiErrorMessage } from '@/api/client';
+import { fileRawUrl } from '@/lib/file-url';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -452,16 +453,18 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
   const [previewError, setPreviewError] = useState(false);
   const [textContent, setTextContent] = useState<string | null>(null);
 
+  const src = fileRawUrl({ fileId: file.id, newest: file.current_version, query: utSuffix.replace(/^\?/, '') });
+
   useEffect(() => {
     setPreviewError(false);
     setTextContent(null);
     if (isText(file.name)) {
-      fetch(`${API_BASE}/api/files/${file.id}/raw${utSuffix}`, { credentials: 'include' })
+      fetch(src, { credentials: 'include' })
         .then((r) => r.ok ? r.text() : Promise.reject())
         .then((body) => setTextContent(body.slice(0, 2000)))
         .catch(() => setPreviewError(true));
     }
-  }, [file.id, file.name, utSuffix]);
+  }, [file.name, src]);
 
   if (previewError || (!isImage(file.name) && !isVideo(file.name) && !file.name.toLowerCase().endsWith('.pdf') && !isText(file.name) && !isAudio(file.name) && !isOfficeFile(file.name))) {
     const ext = extOf(file.name).toUpperCase() || t('files.alternative.file');
@@ -478,6 +481,7 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
         <FilePreviewImage
           fileId={file.id}
           fileName={file.name}
+          version={file.current_version}
           query={utSuffix.replace(/^\?/, '')}
           size={512}
           className="w-full h-full object-contain"
@@ -499,8 +503,8 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
             it never takes arrows or Space from the file list. A failure shows
             the panel's own icon fallback below instead of the player's card. */}
         <DosyaVideo
-          identity={`${file.id}:${utSuffix}`}
-          src={`${API_BASE}/api/files/${file.id}/raw${utSuffix}`}
+          identity={src}
+          src={src}
           className="flex h-full w-full items-center justify-center"
           compact
           preload="metadata"
@@ -519,7 +523,7 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
     return (
       <div className="w-full h-48 bg-muted/50 overflow-hidden">
         <iframe
-          src={`${API_BASE}/api/files/${file.id}/raw${utSuffix}#toolbar=0&navpanes=0`}
+          src={`${src}#toolbar=0&navpanes=0`}
           className="w-full h-full border-none"
           title={t('files.tooltip.pdfPreviewOfFileName', { fileName: file.name })}
         />
@@ -532,7 +536,7 @@ function FilePreview({ file, utSuffix }: { file: FileItem; utSuffix: string }) {
       <div className="w-full h-20 bg-muted/30 flex items-center justify-center px-4">
         {/* A stored audio file: there is no caption track to offer. */}
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-        <audio src={`${API_BASE}/api/files/${file.id}/raw${utSuffix}`} controls className="w-full h-10" preload="metadata" />
+        <audio src={src} controls className="w-full h-10" preload="metadata" />
       </div>
     );
   }

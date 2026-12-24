@@ -69,7 +69,7 @@ describe('ViewerImageStage', () => {
     vi.unstubAllGlobals();
   });
 
-  function mount(zoom: number, onZoomChange?: (z: number) => void) {
+  function mount(zoom: number, onZoomChange?: (z: number) => void, query?: string) {
     // A 1000x800 stage: 952x752 inside the 24px inset.
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 1000 });
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 800 });
@@ -81,7 +81,7 @@ describe('ViewerImageStage', () => {
     document.body.appendChild(host);
     root = createRoot(host);
     const render = (z: number) => act(() => {
-      root!.render(createElement(ViewerImageStage, { fileId: 'f1', fileName: 'photo.jpg', zoom: z, onZoomChange }));
+      root!.render(createElement(ViewerImageStage, { fileId: 'f1', fileName: 'photo.jpg', query, zoom: z, onZoomChange }));
     });
     render(zoom);
     return render;
@@ -126,6 +126,16 @@ describe('ViewerImageStage', () => {
     expect(shown.getAttribute('src')).toMatch(/\/api\/files\/f1\/raw$/);
     const box = host!.querySelector<HTMLElement>('[data-testid="viewer-image-box"]')!;
     expect(box.style.width).toBe('2856px');  // same on-screen size as before the swap
+  });
+
+  // A locked file is served only to an address that carries its unlock token.
+  it('asks for the preview and for the original with the query it is given', () => {
+    const made: { src: string }[] = [];
+    vi.stubGlobal('Image', class { src = ''; constructor() { made.push(this); } });
+    const render = mount(100, undefined, 'ut=tok');
+    expect(loadPreview(1600, 1200).getAttribute('src')).toMatch(/\/api\/files\/f1\/thumb\?(.*&)?ut=tok(&|$)/);
+    render(300);
+    expect(made.map((i) => i.src)).toEqual([expect.stringMatching(/\/api\/files\/f1\/raw\?ut=tok$/)]);
   });
 
   it('the wheel over the image zooms (and keeps the page still); with no handler it just scrolls', () => {

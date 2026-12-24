@@ -1,8 +1,11 @@
 import { create } from 'zustand';
-import { api, API_BASE } from '@/api/client';
+import { api, API_BASE, BACKGROUND_HEADERS } from '@/api/client';
 import { onMaintenance, type MaintenanceInfo } from '@/lib/maintenance-signal';
+import { retryAfterOf } from '@/lib/request-limit';
 import { setSentryUser } from '@/lib/sentry';
 import { finishPendingSignOut, hasPendingSignOut } from '@/lib/pending-sign-out';
+import { draftStorage, dropDraftsOfOthers } from '@/lib/text-drafts';
+import { signOutOfVault } from '@/lib/vault-sign-out';
 
 /**
  * The signed-in user and their workspace list, fetched once at boot.
@@ -85,12 +88,14 @@ export interface MeResponse { ok: boolean; user?: SessionUser | null }
 export interface WorkspacesResponse { ok: boolean; workspaces: SessionWorkspace[] }
 
 /**
- * What the boot gate reads off GET /api/me: the status, and the body parsed
- * exactly once. Shaped like the slice of a Response bootDashboard consumes.
+ * What the boot gate reads off GET /api/me: the status, the Retry-After header
+ * in seconds, and the body parsed exactly once. Shaped like the slice of a
+ * Response bootDashboard consumes.
  */
 export interface MeFetchResult {
   ok: boolean;
   status: number;
+  retryAfter: number | null;
   json: () => Promise<unknown>;
 }
 
@@ -99,7 +104,7 @@ interface SessionState {
   /**
    * Null until the first successful list. The sidebar fetches on its own only
    * in that state (the boot's list failed, or the sidebar is rendered without
-   * the boot, as in tests).
+   * the boot, as in tests), and goes on until there is one.
    */
   workspaces: SessionWorkspace[] | null;
   /**
@@ -111,10 +116,13 @@ interface SessionState {
    */
   maintenance: MaintenanceInfo | null;
   setMaintenance: (m: MaintenanceInfo | null) => void;
-  /** GET /api/me. Stores the user on success, clears it on a 401. */
+  /** GET /api/me, once. Stores the user on success, clears it on a 401. */
   fetchMe: () => Promise<MeFetchResult>;
-  /** GET /api/workspaces. Concurrent callers share one request. */
-  fetchWorkspaces: () => Promise<WorkspacesResponse>;
+  /**
+   * GET /api/workspaces. Concurrent callers share one request. `background`: a
+   * repeat, not the person opening the app (see BACKGROUND_HEADERS).
+   */
+  fetchWorkspaces: (background?: boolean) => Promise<WorkspacesResponse>;
 }
 
 let workspacesInFlight: Promise<WorkspacesResponse> | null = null;
@@ -146,25 +154,31 @@ export const useSession = create<SessionState>((set) => ({
     if (res.ok && hasPendingSignOut()) {
       set({ user: null });
       setSentryUser(null);
-      return { ok: false, status: 401, json: async () => null };
+      signOutOfVault();
+      return { ok: false, status: 401, retryAfter: null, json: async () => null };
     }
     // Crash reports carry the opaque account id (never the email or name);
     // a 401 clears it so a shared machine's next user is not tagged.
     if (res.ok && me?.ok && me.user) {
       set({ user: me.user });
       setSentryUser(me.user.id);
+      // Unsaved editor text outlives a session that expired, for the person
+      // who wrote it and nobody else.
+      dropDraftsOfOthers(draftStorage(), me.user.id);
     } else if (res.status === 401) {
       set({ user: null });
       setSentryUser(null);
+      // A session can run out while no tab is open: then this is the first to know.
+      signOutOfVault();
     }
-    return { ok: res.ok, status: res.status, json: async () => body };
+    return { ok: res.ok, status: res.status, retryAfter: retryAfterOf(res), json: async () => body };
   },
 
-  fetchWorkspaces: () => {
+  fetchWorkspaces: (background = false) => {
     if (workspacesInFlight) return workspacesInFlight;
     const p = (async () => {
       try {
-        const data = await api<WorkspacesResponse>('/api/workspaces');
+        const data = await api<WorkspacesResponse>('/api/workspaces', background ? { headers: BACKGROUND_HEADERS } : {});
         // Only a real list is stored: an `ok` answer without one would put
         // `undefined` where every reader expects null or an array (Sentry
         // DOSYA-WEB-J).

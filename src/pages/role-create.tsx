@@ -4,6 +4,7 @@ import { api, apiErrorMessage } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { usePermissions } from '@/hooks/use-permissions';
 import { permissionsNamedInRefusal } from '@/lib/role-grant';
+import { isRefusal } from '@/lib/is-refusal';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -16,7 +17,8 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { ChevronLeft, Loader2, Check, X, Pencil, Trash2, Eye } from 'lucide-react';
+import { ErrorState } from '@/components/ui/error-state';
+import { ChevronLeft, Loader2, Check, X, Pencil, Trash2, Eye, Shield } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { richText } from '@/lib/rich-text';
 import { gbToBytes, mbToBytes, bytesToGb, bytesToMb } from '@/lib/usage-units';
@@ -106,25 +108,128 @@ interface ExistingRole {
   max_concurrent_transfers: number | null;
 }
 
+// ── What a save sends ─────────────────────────────────────
+
+/** The fields as they stand in the form, unconverted. */
+interface RoleForm {
+  name: string; permissions: Record<string, boolean>;
+  allowedIps: string;
+  hoursEnabled: boolean; tz: string; days: Set<number>; from: string; to: string;
+  requestsPerMinute: string; egressGbPerDay: string; maxFileSizeMb: string; maxConcurrentTransfers: string;
+}
+
+const noPermissions = (): Record<string, boolean> => Object.fromEntries(PERM_INFO.map((p) => [p.key, false]));
+
+/** Office hours in the reader's own time zone, for when the restriction is first switched on. */
+const defaultHours = () => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, days: new Set([1, 2, 3, 4, 5]), from: '09:00', to: '17:00' });
+
+function formFromRole(role: ExistingRole): RoleForm {
+  let hours: ReturnType<typeof defaultHours> | null = null;
+  if (role.active_hours) {
+    try {
+      const parsed = JSON.parse(role.active_hours) as { tz: string; days: number[]; from: string; to: string };
+      hours = { tz: parsed.tz, days: new Set(parsed.days), from: parsed.from, to: parsed.to };
+    } catch { /* leave the active-hours fields at their defaults */ }
+  }
+  return {
+    name: role.name,
+    permissions: { ...noPermissions(), ...role.permissions },
+    allowedIps: role.allowed_ips ?? '',
+    hoursEnabled: hours !== null,
+    ...(hours ?? defaultHours()),
+    requestsPerMinute: role.requests_per_minute !== null ? String(role.requests_per_minute) : '',
+    egressGbPerDay: role.egress_bytes_per_day !== null ? bytesToGb(role.egress_bytes_per_day) : '',
+    maxFileSizeMb: role.max_file_size_bytes !== null ? bytesToMb(role.max_file_size_bytes) : '',
+    maxConcurrentTransfers: role.max_concurrent_transfers !== null ? String(role.max_concurrent_transfers) : '',
+  };
+}
+
+/**
+ * The form in the API's wire format. A blank field is written out ("" or
+ * null), which is what the server's validators read as "no restriction".
+ * Egress (GB) and max file size (MB) convert to bytes via the shared
+ * lib/usage-units.ts helpers (also used by profile.tsx - see that module's
+ * doc), which already return `null` for blank input.
+ */
+function requestFromForm(form: RoleForm) {
+  return {
+    name: form.name.trim(),
+    permissions: form.permissions,
+    allowed_ips: form.allowedIps.trim(),
+    active_hours: form.hoursEnabled
+      ? { tz: form.tz, days: [...form.days].sort(), from: form.from, to: form.to }
+      : null,
+    requests_per_minute: form.requestsPerMinute.trim() ? Math.round(Number(form.requestsPerMinute)) : null,
+    egress_bytes_per_day: gbToBytes(form.egressGbPerDay),
+    max_file_size_bytes: mbToBytes(form.maxFileSizeMb),
+    max_concurrent_transfers: form.maxConcurrentTransfers.trim() ? Math.round(Number(form.maxConcurrentTransfers)) : null,
+  };
+}
+type RoleRequest = ReturnType<typeof requestFromForm>;
+/** The role as the server holds it, as far as this page can tell. Undefined: it cannot. */
+type KnownRole = Partial<Omit<RoleRequest, 'permissions'>> & { permissions: Record<string, boolean | undefined> };
+
+/**
+ * Only what the admin changed. The editor can stay open while somebody else
+ * edits the same role, and PUT /api/roles/:id leaves a missing field as it is,
+ * so sending an untouched one back would undo the other person's change.
+ */
+function changedFields(known: KnownRole, now: RoleRequest): Partial<RoleRequest> {
+  const changed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(now)) {
+    if (key === 'permissions') continue;
+    if (JSON.stringify(value) !== JSON.stringify(known[key as keyof RoleRequest])) changed[key] = value;
+  }
+  const switched = Object.entries(now.permissions).filter(([key, on]) => on !== known.permissions[key]);
+  if (switched.length > 0) changed.permissions = Object.fromEntries(switched);
+  return changed as Partial<RoleRequest>;
+}
+
+/**
+ * The page can stay after a save (an upload keeps it open, Back, a lost
+ * connection), and the next save compares with this. One that was never
+ * answered may have been stored or not, so all it carried has to go again,
+ * even if it is changed back by then.
+ */
+function knownAfterSave(known: KnownRole, sent: Partial<RoleRequest>, stored: boolean): KnownRole {
+  const { permissions = {}, ...fields } = sent;
+  const settle = (part: object) => (stored ? part : Object.fromEntries(Object.keys(part).map((key) => [key, undefined])));
+  return { ...known, ...settle(fields), permissions: { ...known.permissions, ...settle(permissions) } };
+}
+
+/**
+ * The save that is still running for a role, by role id. A form opened again
+ * for the same role waits for it: filled before the save is stored, it would
+ * show the old permissions and take them for the ones to compare with.
+ */
+const runningSaves = new Map<string, Promise<unknown>>();
+
 // ── Page ──────────────────────────────────────────────────
 
 export default function RoleCreatePage() {
-  const t = useT();
-  const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
   const [searchParams] = useSearchParams();
-
   const editId = searchParams.get('edit');
   const viewId = searchParams.get('view');
+  // A click on Edit in the list below the form, or Back, moves on to another
+  // role on the same page. It gets a form of its own: nothing typed, refused or
+  // still being saved for the first one belongs to it.
+  const [savesEnded, setSavesEnded] = useState(0);
+  return <RoleEditor key={`${editId}:${viewId}`} editId={editId} viewId={viewId} savesEnded={savesEnded} onSaveEnded={() => setSavesEnded((n) => n + 1)} />;
+}
+
+function RoleEditor({ editId, viewId, savesEnded, onSaveEnded }: {
+  editId: string | null; viewId: string | null;
+  /** Goes up when a save ends, also one from a role that was open before: the list below is loaded again. */
+  savesEnded: number; onSaveEnded: () => void;
+}) {
+  const t = useT();
+  const wsId = useWorkspace((s: { activeId: string }) => s.activeId);
   const isViewMode = !!viewId;
   const roleId = editId || viewId;
 
   const [roleName, setRoleName] = useState('');
   const fid = useId();
-  const [permState, setPermState] = useState<Record<string, boolean>>(() => {
-    const s: Record<string, boolean> = {};
-    PERM_INFO.forEach((p) => { s[p.key] = false; });
-    return s;
-  });
+  const [permState, setPermState] = useState<Record<string, boolean>>(noPermissions);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   // The rows a ceiling refusal named, so they can be marked in a form long
@@ -138,27 +243,35 @@ export default function RoleCreatePage() {
   const { can, roleId: myRoleId } = usePermissions();
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null);
 
-  // Access conditions (migration 0097). Blank/disabled means unrestricted -
-  // sent as an absent field on save, same rule as profile.tsx's identical
-  // API-key fields (see handleSave below).
+  // Access conditions (migration 0097). Blank/disabled means unrestricted.
   const [roleAllowedIps, setRoleAllowedIps] = useState('');
   const [roleHoursEnabled, setRoleHoursEnabled] = useState(false);
-  const [roleTz, setRoleTz] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const [roleDays, setRoleDays] = useState<Set<number>>(new Set([1, 2, 3, 4, 5]));
-  const [roleFrom, setRoleFrom] = useState('09:00');
-  const [roleTo, setRoleTo] = useState('17:00');
+  const [roleTz, setRoleTz] = useState(() => defaultHours().tz);
+  const [roleDays, setRoleDays] = useState<Set<number>>(() => defaultHours().days);
+  const [roleFrom, setRoleFrom] = useState(() => defaultHours().from);
+  const [roleTo, setRoleTo] = useState(() => defaultHours().to);
 
   // Usage limits (migration 0098). Blank means unlimited. Kept as strings
   // (not numbers) so the input can be legitimately empty without coercing to
-  // 0 - see handleSave's Math.round(Number(...)) conversion, same pattern as
-  // profile.tsx's identical API-key fields.
+  // 0 - see requestFromForm's Math.round(Number(...)) conversion, same
+  // pattern as profile.tsx's identical API-key fields.
   const [roleRequestsPerMinute, setRoleRequestsPerMinute] = useState('');
   const [roleEgressGbPerDay, setRoleEgressGbPerDay] = useState('');
   const [roleMaxFileSizeMb, setRoleMaxFileSizeMb] = useState('');
   const [roleMaxConcurrentTransfers, setRoleMaxConcurrentTransfers] = useState('');
 
+  // What the next save compares the form with, and why the role could not be
+  // loaded.
+  const [known, setKnown] = useState<KnownRole | null>(null);
+  const [loadError, setLoadError] = useState<{ reason: string } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // Until the role is there the form shows "nothing allowed, no limits".
+  // Saving that would take every permission from everybody holding the role.
+  const ready = !roleId || known !== null;
+  const readOnly = isViewMode || !ready;
+
   const toggleRoleDay = (value: number) => {
-    if (isViewMode) return;
+    if (readOnly) return;
     setRoleDays((prev) => {
       const next = new Set(prev);
       if (next.has(value)) next.delete(value); else next.add(value);
@@ -169,52 +282,46 @@ export default function RoleCreatePage() {
   const title = isViewMode ? t('role-create.label.viewRolePermissions') : editId ? t('role-create.label.editCustomRole') : t('role-create.label.createCustomRole');
 
   // Load existing roles
+  const newestList = useRef(0);
   const loadRoles = useCallback(async () => {
     if (!wsId) return;
+    const mine = ++newestList.current;
     try {
       const data = await api<{ ok: boolean; roles: ExistingRole[] }>(`/api/roles?workspace_id=${wsId}`);
-      if (data.ok) setExistingRoles(data.roles);
+      if (data.ok && mine === newestList.current) setExistingRoles(data.roles);
     } catch {}
   }, [wsId]);
 
-  useEffect(() => { loadRoles(); }, [loadRoles]);
+  useEffect(() => { loadRoles(); }, [loadRoles, savesEnded]);
 
   // Load role data if editing or viewing
   useEffect(() => {
     if (!roleId || !wsId) return;
-    api<{ ok: boolean; roles: ExistingRole[] }>(`/api/roles?workspace_id=${wsId}`).then((data) => {
-      if (!data.ok) return;
-      const role = data.roles.find((r) => r.id === roleId);
-      if (!role) return;
-      setRoleName(role.name);
-      setPermState((prev) => {
-        const next = { ...prev };
-        Object.entries(role.permissions).forEach(([k, v]) => { next[k] = v; });
-        return next;
-      });
-      setRoleAllowedIps(role.allowed_ips ?? '');
-      if (role.active_hours) {
-        try {
-          const parsed = JSON.parse(role.active_hours) as { tz: string; days: number[]; from: string; to: string };
-          setRoleHoursEnabled(true);
-          setRoleTz(parsed.tz);
-          setRoleDays(new Set(parsed.days));
-          setRoleFrom(parsed.from);
-          setRoleTo(parsed.to);
-        } catch { /* leave the active-hours fields at their defaults */ }
-      } else {
-        setRoleHoursEnabled(false);
-      }
-      // Usage limits (migration 0098) - loaded the same way as the two
-      // conditions fields above, and for the SAME reason: without this, a
-      // save that only touches permissions would re-submit blank limit
-      // fields and silently clear a restriction nobody meant to touch.
-      setRoleRequestsPerMinute(role.requests_per_minute !== null ? String(role.requests_per_minute) : '');
-      setRoleEgressGbPerDay(role.egress_bytes_per_day !== null ? bytesToGb(role.egress_bytes_per_day) : '');
-      setRoleMaxFileSizeMb(role.max_file_size_bytes !== null ? bytesToMb(role.max_file_size_bytes) : '');
-      setRoleMaxConcurrentTransfers(role.max_concurrent_transfers !== null ? String(role.max_concurrent_transfers) : '');
-    }).catch(() => {});
-  }, [roleId, wsId]);
+    let stale = false;
+    const ask = () => api<{ ok: boolean; roles: ExistingRole[]; error?: string }>(`/api/roles?workspace_id=${wsId}`);
+    const running = runningSaves.get(roleId);
+    (running ? running.then(ask, ask) : ask()).then((data) => {
+      if (stale) return;
+      const role = data.ok ? data.roles.find((r) => r.id === roleId) : undefined;
+      if (!role) { setLoadError({ reason: data.error ?? '' }); return; }
+      const form = formFromRole(role);
+      setRoleName(form.name);
+      setPermState(form.permissions);
+      setRoleAllowedIps(form.allowedIps);
+      setRoleHoursEnabled(form.hoursEnabled);
+      setRoleTz(form.tz);
+      setRoleDays(form.days);
+      setRoleFrom(form.from);
+      setRoleTo(form.to);
+      setRoleRequestsPerMinute(form.requestsPerMinute);
+      setRoleEgressGbPerDay(form.egressGbPerDay);
+      setRoleMaxFileSizeMb(form.maxFileSizeMb);
+      setRoleMaxConcurrentTransfers(form.maxConcurrentTransfers);
+      setKnown(requestFromForm(form));
+      setLoadError(null);
+    }).catch((err) => { if (!stale) setLoadError({ reason: apiErrorMessage(err) }); });
+    return () => { stale = true; };
+  }, [roleId, wsId, loadAttempt]);
 
   /**
    * A permission the caller lacks may be switched OFF if the role already has
@@ -224,7 +331,7 @@ export default function RoleCreatePage() {
   const isLocked = (key: string) => !can(key) && !permState[key];
 
   const togglePerm = (key: string) => {
-    if (isViewMode || isLocked(key)) return;
+    if (readOnly || isLocked(key)) return;
     setPermState((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -234,60 +341,63 @@ export default function RoleCreatePage() {
     if (error) errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }, [error]);
 
-  const failSave = (msg: string) => {
+  // The answer to a save can come when the person is on another role or another
+  // page by now. It is a toast then, and does not take them away from there.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => { onScreen.current = false; };
+  }, []);
+
+  /** With the role's name when another one is on screen by now. */
+  const aboutRole = (name: string, msg: string) => (onScreen.current ? msg : `${name}: ${msg}`);
+  const failSave = (name: string, msg: string) => {
+    if (!onScreen.current) { toast.error(t('common.error.saveFailed'), aboutRole(name, msg)); return; }
     setError(msg);
     setOffending(new Set(permissionsNamedInRefusal(msg)));
   };
+  const backToRoles = () => { if (onScreen.current) window.location.href = '/settings#roles'; };
 
   const handleSave = async () => {
+    if (!ready) return;
     if (!roleName.trim()) { setError(t('role-create.error.roleNameIsRequired')); return; }
     setError('');
     setOffending(new Set());
+    const request = requestFromForm({
+      name: roleName, permissions: permState, allowedIps: roleAllowedIps,
+      hoursEnabled: roleHoursEnabled, tz: roleTz, days: roleDays, from: roleFrom, to: roleTo,
+      requestsPerMinute: roleRequestsPerMinute, egressGbPerDay: roleEgressGbPerDay,
+      maxFileSizeMb: roleMaxFileSizeMb, maxConcurrentTransfers: roleMaxConcurrentTransfers,
+    });
+    const changes = known && changedFields(known, request);
+    // Nothing to send: back to the roles, where a save ends as well.
+    if (changes && Object.keys(changes).length === 0) { backToRoles(); return; }
+    const settle = (stored: boolean) => { if (known && changes) setKnown(knownAfterSave(known, changes, stored)); };
+    // A new name is not in the list until it is stored, so a failure goes by the old one.
+    const nameNow = known?.name ?? request.name;
     setSaving(true);
-    // Access conditions. Unlike the API-key create form (profile.tsx), this
-    // page ALSO edits an existing role - so blank must be sent EXPLICITLY,
-    // not omitted: an absent field means "leave role_conditions untouched"
-    // on the server (see roles/[id].ts's PUT), which would make clearing a
-    // previously-set restriction impossible from this form. Sending "" /
-    // null here is exactly what the server's own validators already
-    // normalise to "no restriction" (validateAllowedIps("") and
-    // validateActiveHours(null) both -> null), so always sending concrete
-    // values works identically for create and for a genuine clear-on-edit.
-    const conditions = {
-      allowed_ips: roleAllowedIps.trim(),
-      active_hours: roleHoursEnabled
-        ? { tz: roleTz, days: [...roleDays].sort(), from: roleFrom, to: roleTo }
-        : null,
-      // Usage limits (migration 0098). Same "always send a concrete value,
-      // never omit" reasoning as the two conditions fields above: this form
-      // also EDITS an existing role, so a blank field must be sent as
-      // explicit `null` to clear a previously-set limit, not omitted (which
-      // the PUT endpoint reads as "leave it untouched"). Egress (GB) and max
-      // file size (MB) convert to bytes via the shared lib/usage-units.ts
-      // helpers (also used by profile.tsx - see that module's doc), which
-      // already return `null` for blank input, matching this form's own
-      // null-not-omitted rule for free.
-      requests_per_minute: roleRequestsPerMinute.trim() ? Math.round(Number(roleRequestsPerMinute)) : null,
-      egress_bytes_per_day: gbToBytes(roleEgressGbPerDay),
-      max_file_size_bytes: mbToBytes(roleMaxFileSizeMb),
-      max_concurrent_transfers: roleMaxConcurrentTransfers.trim() ? Math.round(Number(roleMaxConcurrentTransfers)) : null,
-    };
     try {
       if (editId) {
-        const res = await api<{ ok: boolean; error?: string }>(`/api/roles/${editId}`, {
-          method: 'PUT', body: JSON.stringify({ name: roleName.trim(), permissions: permState, ...conditions }),
+        const save = api<{ ok: boolean; error?: string }>(`/api/roles/${editId}`, {
+          method: 'PUT', body: JSON.stringify(changes),
         });
-        if (res.ok) { toast.success(t('common.feedback.roleUpdated'), t('role-create.feedback.theRoleAndItsPermissionsHaveBeenSaved')); window.location.href = '/settings#roles'; }
-        else failSave(res.error ?? t('common.label.failed'));
+        runningSaves.set(editId, save);
+        const res = await save.finally(() => { if (runningSaves.get(editId) === save) runningSaves.delete(editId); });
+        if (res.ok) { settle(true); toast.success(t('common.feedback.roleUpdated'), aboutRole(request.name, t('role-create.feedback.theRoleAndItsPermissionsHaveBeenSaved'))); backToRoles(); }
+        else failSave(nameNow, res.error ?? t('common.label.failed'));
       } else {
         const res = await api<{ ok: boolean; error?: string }>('/api/roles', {
-          method: 'POST', body: JSON.stringify({ workspace_id: wsId, name: roleName.trim(), permissions: permState, ...conditions }),
+          method: 'POST', body: JSON.stringify({ workspace_id: wsId, ...request }),
         });
-        if (res.ok) { toast.success(t('role-create.feedback.roleCreated'), t('role-create.feedback.yourNewRoleIsReadyToAssign')); window.location.href = '/settings#roles'; }
-        else failSave(res.error ?? t('common.label.failed'));
+        if (res.ok) { toast.success(t('role-create.feedback.roleCreated'), aboutRole(request.name, t('role-create.feedback.yourNewRoleIsReadyToAssign'))); backToRoles(); }
+        else failSave(nameNow, res.error ?? t('common.label.failed'));
       }
-    } catch (err) { failSave(apiErrorMessage(err, t('common.error.canTReachTheServerCheckYourConnectionAnd'))); }
+    } catch (err) {
+      if (!isRefusal(err)) settle(false);
+      failSave(nameNow, apiErrorMessage(err, t('common.error.canTReachTheServerCheckYourConnectionAnd')));
+    }
     setSaving(false);
+    onSaveEnded();
   };
 
   const handleDeleteRole = async (id: string) => {
@@ -301,16 +411,34 @@ export default function RoleCreatePage() {
   // Group permissions by category
   const categories = [...new Set(PERM_INFO.map((p) => p.categoryKey))];
 
+  const header = (
+    <>
+      <Link to="/settings" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground mb-4">
+        <ChevronLeft className="size-3.5 rtl:-scale-x-100" /> {t('common.action.backToSettings')}
+      </Link>
+      <h1 className="text-xl font-bold mb-1">{title}</h1>
+      <p className="text-sm text-muted-foreground mb-6">{t('role-create.description.configureExactlyWhatThisRoleCanDoInYourWorkspace')}</p>
+    </>
+  );
+
+  // No form without its role: every switch would read "off".
+  if (loadError) {
+    return (
+      <div className="h-full overflow-y-auto px-8 py-6">
+        <div className="max-w-2xl mx-auto">
+          {header}
+          {/* The list below the form failed with it, so it is loaded again too. */}
+          <ErrorState icon={Shield} description={loadError.reason} onRetry={() => { setLoadError(null); setLoadAttempt((n) => n + 1); void loadRoles(); }} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <div className="flex-1 overflow-y-auto px-8 py-6">
         <div className="max-w-2xl mx-auto">
-          {/* Header */}
-          <Link to="/settings" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground mb-4">
-            <ChevronLeft className="size-3.5 rtl:-scale-x-100" /> {t('common.action.backToSettings')}
-          </Link>
-          <h1 className="text-xl font-bold mb-1">{title}</h1>
-          <p className="text-sm text-muted-foreground mb-6">{t('role-create.description.configureExactlyWhatThisRoleCanDoInYourWorkspace')}</p>
+          {header}
 
           {/* Role name */}
           <Card className="gap-0 py-0 mb-5">
@@ -328,7 +456,7 @@ export default function RoleCreatePage() {
                 placeholder={t('role-create.placeholder.eGExternalReviewer')}
                 className="h-9 text-sm max-w-xs"
                 maxLength={50}
-                disabled={isViewMode}
+                disabled={readOnly}
               />
             </div>
           </Card>
@@ -371,7 +499,7 @@ export default function RoleCreatePage() {
                         <button
                           className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${permState[p.key] ? 'bg-green-600' : 'bg-muted'} disabled:opacity-40 disabled:cursor-not-allowed`}
                           onClick={() => togglePerm(p.key)}
-                          disabled={locked}
+                          disabled={locked || readOnly}
                           aria-disabled={locked || undefined}
                           title={locked ? t('role-create.action.youDonTHoldThisPermission') : undefined}
                         >
@@ -406,7 +534,7 @@ export default function RoleCreatePage() {
                   value={roleAllowedIps}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRoleAllowedIps(e.target.value)}
                   className="text-sm min-h-[3.5rem] max-w-md"
-                  disabled={isViewMode}
+                  disabled={readOnly}
                 />
               </div>
               <div>
@@ -414,8 +542,8 @@ export default function RoleCreatePage() {
                   <Checkbox
                     className="size-4"
                     checked={roleHoursEnabled}
-                    onCheckedChange={() => !isViewMode && setRoleHoursEnabled((v) => !v)}
-                    disabled={isViewMode}
+                    onCheckedChange={() => !readOnly && setRoleHoursEnabled((v) => !v)}
+                    disabled={readOnly}
                   />
                   {t('role-create.label.restrictToActiveHours')}
                 </label>
@@ -429,7 +557,7 @@ export default function RoleCreatePage() {
                       onValueChange={(v) => setRoleTz(v as string)}
                       items={timezoneOptions().map((tz) => ({ value: tz, label: tz }))}
                     >
-                      <SelectTrigger aria-label={t('common.label.timeZone')} className="w-full h-8 text-xs" disabled={isViewMode}><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={t('common.label.timeZone')} className="w-full h-8 text-xs" disabled={readOnly}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {timezoneOptions().map((tz) => <SelectItem key={tz} value={tz}>{tz}</SelectItem>)}
                       </SelectContent>
@@ -437,15 +565,15 @@ export default function RoleCreatePage() {
                     <div className="flex flex-wrap gap-2">
                       {DAY_OPTIONS.map((d) => (
                         <label key={d.value} className="flex items-center gap-1 text-[11px] cursor-pointer">
-                          <Checkbox className="size-3.5" checked={roleDays.has(d.value)} onCheckedChange={() => toggleRoleDay(d.value)} disabled={isViewMode} />
+                          <Checkbox className="size-3.5" checked={roleDays.has(d.value)} onCheckedChange={() => toggleRoleDay(d.value)} disabled={readOnly} />
                           {t(d.labelKey)}
                         </label>
                       ))}
                     </div>
                     <div className="flex items-center gap-2">
-                      <Input type="time" aria-label={t('map.label.from')} value={roleFrom} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleFrom(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
+                      <Input type="time" aria-label={t('map.label.from')} value={roleFrom} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleFrom(e.target.value)} className="h-8 text-xs flex-1" disabled={readOnly} />
                       <span className="text-[11px] text-muted-foreground">{t('common.label.to')}</span>
-                      <Input type="time" aria-label={t('map.label.to')} value={roleTo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleTo(e.target.value)} className="h-8 text-xs flex-1" disabled={isViewMode} />
+                      <Input type="time" aria-label={t('map.label.to')} value={roleTo} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleTo(e.target.value)} className="h-8 text-xs flex-1" disabled={readOnly} />
                     </div>
                   </div>
                 )}
@@ -473,7 +601,7 @@ export default function RoleCreatePage() {
                     type="number" min="1" step="1" placeholder={t('role-create.placeholder.requestsPerMinute')}
                     value={roleRequestsPerMinute}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleRequestsPerMinute(e.target.value)}
-                    className="h-9 text-sm" disabled={isViewMode}
+                    className="h-9 text-sm" disabled={readOnly}
                   />
                 </div>
                 <div>
@@ -483,7 +611,7 @@ export default function RoleCreatePage() {
                     type="number" min="1" step="any" placeholder={t('role-create.placeholder.gbPerDay')}
                     value={roleEgressGbPerDay}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleEgressGbPerDay(e.target.value)}
-                    className="h-9 text-sm" disabled={isViewMode}
+                    className="h-9 text-sm" disabled={readOnly}
                   />
                 </div>
                 <div>
@@ -493,7 +621,7 @@ export default function RoleCreatePage() {
                     type="number" min="1" step="any" placeholder="MB"
                     value={roleMaxFileSizeMb}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleMaxFileSizeMb(e.target.value)}
-                    className="h-9 text-sm" disabled={isViewMode}
+                    className="h-9 text-sm" disabled={readOnly}
                   />
                 </div>
                 <div>
@@ -503,7 +631,7 @@ export default function RoleCreatePage() {
                     type="number" min="1" step="1" placeholder={t('role-create.placeholder.count')}
                     value={roleMaxConcurrentTransfers}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRoleMaxConcurrentTransfers(e.target.value)}
-                    className="h-9 text-sm" disabled={isViewMode}
+                    className="h-9 text-sm" disabled={readOnly}
                   />
                 </div>
               </div>
@@ -514,7 +642,7 @@ export default function RoleCreatePage() {
           {!isViewMode && (
             <div className="flex items-center gap-3 mb-8">
               <Button variant="outline" render={<Link to="/settings" />} nativeButton={false} role={undefined}>{t('common.cancel')}</Button>
-              <Button onClick={handleSave} disabled={saving}>
+              <Button onClick={handleSave} disabled={saving || !ready}>
                 {saving && <Loader2 className="size-4 animate-spin me-1.5" />}
                 {editId ? t('common.action.saveChanges') : t('role-create.action.createRole')}
               </Button>

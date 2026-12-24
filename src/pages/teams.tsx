@@ -1,12 +1,15 @@
 import { formatDateWith, localDigits } from '@/lib/format-locale';
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiErrorMessage, ApiError, API_BASE } from '@/api/client';
 import { useWorkspace } from '@/stores/workspace';
 import { usePermissions, permissionsQueryKey } from '@/hooks/use-permissions';
 import { useQueryClient } from '@tanstack/react-query';
 import { canGrantRole } from '@/lib/role-grant';
+import { isRefusal } from '@/lib/is-refusal';
 import { summarizeInviteFailures } from '@/lib/invite-failures';
+import { splitEmails, splitPasted, type SplitEmails } from '@/lib/share-recipients';
+import { validateEmail } from '@/lib/validation-policy.generated';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,14 +77,20 @@ interface TeamMember {
   // way there's nothing sensible to show but "Folder" as a fallback.
   root_folder_id: string | null;
   root_folder_name: string | null;
+  // Set by this page, never by the server: a save of the folder got no answer,
+  // so the two fields above may not be what is stored any more.
+  root_folder_unsure?: boolean;
 }
 interface Invite {
   id: string; email: string; role_id: string;
   created_at: number; expires_at: number; invited_by_name: string | null;
-  invite_url: string;
+  // null when the server withholds the link: the caller may not invite, or the
+  // invited role grants more than theirs.
+  invite_url: string | null;
 }
 interface InviteLink {
-  id: string; url: string; role_id: string; role_name: string;
+  // No url when the link's role grants more than the caller's own.
+  id: string; url?: string; role_id: string; role_name: string;
   max_uses: number | null; use_count: number;
   expires_at: number | null; created_by_name: string | null;
 }
@@ -150,18 +159,29 @@ export default function TeamsPage() {
   const [anchorFolderId, setAnchorFolderId] = useState<string | null>(null);
   const [anchorFolderName, setAnchorFolderName] = useState('');
   const [anchorPickerOpen, setAnchorPickerOpen] = useState(false);
-  const [savingAnchor, setSavingAnchor] = useState(false);
+  /** The opening of the dialog whose save is running. */
+  const [savingAnchor, setSavingAnchor] = useState<TeamMember | null>(null);
+  // What the dialog shows when the answer to a save comes.
+  const anchorNow = useRef<{ target: TeamMember | null; folderId: string | null }>({ target: null, folderId: null });
+  useEffect(() => { anchorNow.current = { target: anchorTarget, folderId: anchorFolderId }; }, [anchorTarget, anchorFolderId]);
 
+  // Only the newest request may fill the page: an answer asked for before a
+  // save can arrive after it, and would show what the save has changed.
+  const newestLoad = useRef(0);
   const load = useCallback(async () => {
-    if (!wsId) return;
+    // A save can end after a switch to another workspace, whose list this is not.
+    if (!wsId || useWorkspace.getState().activeId !== wsId) return;
+    const mine = ++newestLoad.current;
+    const isNewest = () => mine === newestLoad.current;
     setLoadError(null);
     setLinksError(null);
     // Separate from the team load: a member without invite_members gets a 403
     // here (reading a live invite token is as good as issuing one), which only
     // means there are no links for them to see - it is not a failed page.
     const linksLoad = api<{ ok: boolean; links: InviteLink[] }>(`/api/team/invite-link?workspace_id=${wsId}`)
-      .then((linksRes) => { if (linksRes.ok) setLinks(linksRes.links); })
+      .then((linksRes) => { if (linksRes.ok && isNewest()) setLinks(linksRes.links); })
       .catch((err) => {
+        if (!isNewest()) return;
         if (err instanceof ApiError && err.status === 403) { setLinks([]); return; }
         setLinksError(apiErrorMessage(err));
       });
@@ -170,6 +190,7 @@ export default function TeamsPage() {
         api<{ ok: boolean; members: TeamMember[]; invites: Invite[]; activity: Activity[]; stats: TeamStats; workspace?: { name: string } }>(`/api/team?workspace_id=${wsId}`),
         api<{ ok: boolean; roles: Role[] }>(`/api/roles?workspace_id=${wsId}`),
       ]);
+      if (!isNewest()) return;
       if (teamRes.ok) {
         setMembers(teamRes.members); setInvites(teamRes.invites);
         setActivity(teamRes.activity); setStats(teamRes.stats);
@@ -177,13 +198,14 @@ export default function TeamsPage() {
       }
       if (rolesRes.ok) setRoles(rolesRes.roles);
     } catch (err) {
+      if (!isNewest()) return;
       // `/api/team` always returns at least the caller's own owner row, so
       // `members` staying empty here means the request failed, not that the
       // workspace is solo. Distinct from the empty state on purpose.
       setLoadError(apiErrorMessage(err, t('teams.error.teamMembersCouldNotBeLoaded')));
     }
     await linksLoad;
-    setLoading(false);
+    if (isNewest()) setLoading(false);
   }, [wsId, t]);
 
   useEffect(() => { load(); }, [load]);
@@ -197,15 +219,37 @@ export default function TeamsPage() {
     } catch { toast.error(t('common.error.removeFailed'), t('teams.error.theMemberCouldNotBeRemoved')); }
   };
 
+  // A saved change shows at once. The list is loaded again after it, but until
+  // that answer comes the old value would pass for the one to change from.
+  const updateMember = (id: string, change: Partial<TeamMember>) =>
+    setMembers((all) => all.map((m) => (m.membership_id === id ? { ...m, ...change } : m)));
+
+  const savingThisAnchor = !!savingAnchor && savingAnchor === anchorTarget;
   const openAnchorDialog = (m: TeamMember) => {
-    setAnchorTarget(m);
+    setAnchorTarget({ ...m }); // each opening is one of its own, also for the same member
     setAnchorFolderId(m.root_folder_id);
     setAnchorFolderName(m.root_folder_name ?? '');
   };
 
   const saveAnchor = async () => {
     if (!anchorTarget) return;
-    setSavingAnchor(true);
+    // Nothing picked and nothing cleared. Sending the folder shown here back
+    // would lift a restriction somebody else added since this page loaded.
+    if (anchorFolderId === anchorTarget.root_folder_id && !anchorTarget.root_folder_unsure) { setAnchorTarget(null); return; }
+    // When the answer comes the dialog can be closed, open for the next member,
+    // or opened again for this one. The last keeps what was picked in it, and
+    // learns what it has to compare with.
+    const settleDialog = (change: Partial<TeamMember>, close: boolean) => {
+      const { target, folderId } = anchorNow.current;
+      if (target?.membership_id !== anchorTarget.membership_id) return;
+      if (close && target === anchorTarget) { setAnchorTarget(null); return; }
+      setAnchorTarget({ ...target, ...change });
+      if (change.root_folder_id !== undefined && folderId === target.root_folder_id) {
+        setAnchorFolderId(change.root_folder_id);
+        setAnchorFolderName(change.root_folder_name ?? '');
+      }
+    };
+    setSavingAnchor(anchorTarget);
     try {
       const res = await api<{ ok: boolean; error?: string }>(`/api/team/members/${anchorTarget.membership_id}`, {
         method: 'PUT', body: JSON.stringify({ root_folder_id: anchorFolderId }),
@@ -217,13 +261,24 @@ export default function TeamsPage() {
             ? t('teams.feedback.anchortargetnameIsNowConfinedToTheSelectedFolder', { anchorTargetName: anchorTarget.name })
             : t('teams.feedback.anchortargetnameCanNowSeeTheWholeWorkspace', { anchorTargetName: anchorTarget.name }),
         );
-        setAnchorTarget(null);
+        const saved = { root_folder_id: anchorFolderId, root_folder_name: anchorFolderId && anchorFolderName, root_folder_unsure: false };
+        updateMember(anchorTarget.membership_id, saved);
+        settleDialog(saved, true);
         load();
       } else {
         toast.error(t('common.error.updateFailed'), res.error ?? t('teams.error.theFolderRestrictionCouldNotBeSaved'));
       }
-    } catch (err) { toast.error(t('common.error.updateFailed'), apiErrorMessage(err, t('teams.error.theFolderRestrictionCouldNotBeSaved'))); }
-    setSavingAnchor(false);
+    } catch (err) {
+      toast.error(t('common.error.updateFailed'), apiErrorMessage(err, t('teams.error.theFolderRestrictionCouldNotBeSaved')));
+      // It may be stored all the same: ask for the list again, and let the next
+      // Save send what the dialog shows, even the folder it started with.
+      if (!isRefusal(err)) {
+        updateMember(anchorTarget.membership_id, { root_folder_unsure: true });
+        settleDialog({ root_folder_unsure: true }, false);
+        load();
+      }
+    }
+    setSavingAnchor(null);
   };
 
   /**
@@ -251,13 +306,17 @@ export default function TeamsPage() {
       });
       if (res.ok) {
         toast.success(t('common.feedback.roleUpdated'), t('teams.feedback.mnameIsNowRoleid', { mName: m.name, roleId: roleName(roleId) }));
+        updateMember(m.membership_id, { role_id: roleId });
         load();
         // Not our own row (the endpoint refuses that), but the map is
         // 60s-stale and this is the one moment we know roles moved.
         void queryClient.invalidateQueries({ queryKey: permissionsQueryKey(wsId) });
       }
       else toast.error(t('common.error.updateFailed'), res.error ?? t('teams.error.theRoleCouldNotBeChanged'));
-    } catch (err) { toast.error(t('common.error.updateFailed'), apiErrorMessage(err, t('teams.error.theRoleCouldNotBeChanged'))); }
+    } catch (err) {
+      toast.error(t('common.error.updateFailed'), apiErrorMessage(err, t('teams.error.theRoleCouldNotBeChanged')));
+      if (!isRefusal(err)) load(); // it may be stored all the same
+    }
     setChangingRoleId(null);
   };
 
@@ -272,9 +331,10 @@ export default function TeamsPage() {
   };
 
   const copyInviteLink = async (inv: Invite) => {
+    if (!inv.invite_url) return;
     try {
       await navigator.clipboard.writeText(inv.invite_url);
-      toast.success(t('common.feedback.linkCopied'), t('teams.feedback.sendItToThePersonDirectlyAnyoneWithTheLinkCan'));
+      toast.success(t('common.feedback.linkCopied'), t('teams.feedback.sendInviteLinkTo', { email: inv.email }));
     } catch { toast.error(t('common.error.copyFailed'), t('teams.error.theLinkCouldNotBeCopied')); }
   };
 
@@ -464,53 +524,65 @@ export default function TeamsPage() {
                     </p>
                   </div>
                   <Badge variant="secondary" className="text-[10px]">{roleName(inv.role_id)}</Badge>
-                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => copyInviteLink(inv)} title={t('teams.action.copyTheInviteLinkToShareItYourself')}>
-                    <Copy className="size-3" /> {t('common.action.copyLink')}
-                  </Button>
-                  <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => resendInvite(inv)} disabled={resendingId === inv.id} title={t('teams.action.sendTheInvitationEmailAgain')}>
-                    {resendingId === inv.id ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3 rtl:-scale-x-100" />} {t('common.action.resend')}
-                  </Button>
-                  <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30" onClick={() => setRevokeTarget({ id: inv.id, email: inv.email })}>
-                    {t('common.action.revoke')}
-                  </Button>
+                  {/* All three answer to invite_members on the server. The list
+                      itself does not: everyone on the team may see who is on
+                      the way. */}
+                  {canInvite && (
+                    <>
+                      {inv.invite_url && (
+                        <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => copyInviteLink(inv)} title={t('teams.action.copyTheInviteLinkToShareItYourself')}>
+                          <Copy className="size-3" /> {t('common.action.copyLink')}
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => resendInvite(inv)} disabled={resendingId === inv.id} title={t('teams.action.sendTheInvitationEmailAgain')}>
+                        {resendingId === inv.id ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3 rtl:-scale-x-100" />} {t('common.action.resend')}
+                      </Button>
+                      <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30" onClick={() => setRevokeTarget({ id: inv.id, email: inv.email })}>
+                        {t('common.action.revoke')}
+                      </Button>
+                    </>
+                  )}
                 </div>
               ))}
             </CardContent>
           </Card>
         </div>
 
-        {/* Invite Links */}
-        <div>
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('teams.label.inviteLinks')}</p>
-          <Card>
-            <CardContent className="p-0">
-              {linksError ? (
-                <ErrorState inline icon={Link2} className="m-3" description={linksError} onRetry={load} />
-              ) : links.length === 0 ? (
-                <EmptyState
-                  size="inline"
-                  icon={Link2}
-                  className="m-3"
-                  title={t('teams.label.noActiveInviteLinks')}
-                  description={t('teams.empty.aLinkLetsAnyoneWhoHasItJoinThisWorkspace')}
-                  secondary={canInvite ? { label: t('teams.action.createInviteLink'), onClick: () => { setInviteOpen(true); setInviteTab('link'); } } : undefined}
-                />
-              ) : links.map((l) => (
-                <div key={l.id} className="flex items-center gap-3 px-5 py-3 border-b last:border-b-0">
-                  <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center shrink-0"><Link2 className="size-3.5 text-muted-foreground" /></div>
-                  <div className="flex-1 min-w-0">
-                    <p dir="ltr" className="text-xs font-mono truncate">{l.url}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {roleName(l.role_id) || l.role_name} · {t('teams.label.luseCountUsed', { lUse_count: l.max_uses ? `${localDigits(l.use_count)}/${localDigits(l.max_uses)}` : localDigits(l.use_count) })} · {expiryLabel(l.expires_at)}
-                    </p>
+        {/* Invite Links. The server refuses the list without invite_members, so
+            "no active invite links" would be a guess for anyone else. */}
+        {canInvite && (
+          <div>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">{t('teams.label.inviteLinks')}</p>
+            <Card>
+              <CardContent className="p-0">
+                {linksError ? (
+                  <ErrorState inline icon={Link2} className="m-3" description={linksError} onRetry={load} />
+                ) : links.length === 0 ? (
+                  <EmptyState
+                    size="inline"
+                    icon={Link2}
+                    className="m-3"
+                    title={t('teams.label.noActiveInviteLinks')}
+                    description={t('teams.empty.aLinkLetsAnyoneWhoHasItJoinThisWorkspace')}
+                    secondary={{ label: t('teams.action.createInviteLink'), onClick: () => { setInviteOpen(true); setInviteTab('link'); } }}
+                  />
+                ) : links.map((l) => (
+                  <div key={l.id} className="flex items-center gap-3 px-5 py-3 border-b last:border-b-0">
+                    <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center shrink-0"><Link2 className="size-3.5 text-muted-foreground" /></div>
+                    <div className="flex-1 min-w-0">
+                      {l.url && <p dir="ltr" className="text-xs font-mono truncate">{l.url}</p>}
+                      <p className="text-[11px] text-muted-foreground">
+                        {roleName(l.role_id) || l.role_name} · {t('teams.label.luseCountUsed', { lUse_count: l.max_uses ? `${localDigits(l.use_count)}/${localDigits(l.max_uses)}` : localDigits(l.use_count) })} · {expiryLabel(l.expires_at)}
+                      </p>
+                    </div>
+                    {l.url && <CopyButton text={l.url} />}
+                    <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30" onClick={() => revokeLink(l.id)}>{t('common.action.revoke')}</Button>
                   </div>
-                  <CopyButton text={l.url} />
-                  <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30" onClick={() => revokeLink(l.id)}>{t('common.action.revoke')}</Button>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </div>
 
       {/* Right panel */}
@@ -550,17 +622,22 @@ export default function TeamsPage() {
               </div>
             </div>
           ))}
-          <Link to="/role-create" className="mt-3 flex items-center justify-center gap-1.5 py-2 border border-dashed rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors no-underline">
-            <Plus className="size-3" /> {t('teams.action.createCustomRole')}
-          </Link>
+          {/* Both links below follow the permission their page is gated on. */}
+          {canManageRoles && (
+            <Link to="/role-create" className="mt-3 flex items-center justify-center gap-1.5 py-2 border border-dashed rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors no-underline">
+              <Plus className="size-3" /> {t('teams.action.createCustomRole')}
+            </Link>
+          )}
         </div>
 
         {/* Workspace link */}
-        <div className="p-4">
-          <Link to="/settings" className="flex items-center gap-2 px-3 py-2.5 border rounded-lg text-xs font-medium hover:bg-muted/50 transition-colors no-underline text-foreground">
-            <Settings className="size-3.5" /> {t('common.action.workspaceSettings')}
-          </Link>
-        </div>
+        {can('access_settings') && (
+          <div className="p-4">
+            <Link to="/settings" className="flex items-center gap-2 px-3 py-2.5 border rounded-lg text-xs font-medium hover:bg-muted/50 transition-colors no-underline text-foreground">
+              <Settings className="size-3.5" /> {t('common.action.workspaceSettings')}
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Invite modal */}
@@ -593,10 +670,10 @@ export default function TeamsPage() {
             {anchorFolderId ? (
               <div className="flex items-center gap-2">
                 <span className="flex-1 text-xs truncate border rounded-lg px-3 py-2">{anchorFolderName || t('common.label.folder')}</span>
-                <Button variant="outline" size="sm" onClick={() => { setAnchorFolderId(null); setAnchorFolderName(''); }}>{t('common.action.clear')}</Button>
+                <Button variant="outline" size="sm" disabled={savingThisAnchor} onClick={() => { setAnchorFolderId(null); setAnchorFolderName(''); }}>{t('common.action.clear')}</Button>
               </div>
             ) : (
-              <Button variant="outline" size="sm" className="w-full h-9 text-xs" onClick={() => setAnchorPickerOpen(true)}>
+              <Button variant="outline" size="sm" className="w-full h-9 text-xs" disabled={savingThisAnchor} onClick={() => setAnchorPickerOpen(true)}>
                 {t('common.action.chooseFolder')}
               </Button>
             )}
@@ -625,7 +702,7 @@ export default function TeamsPage() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setAnchorTarget(null)}>{t('common.cancel')}</Button>
-            <Button onClick={saveAnchor} disabled={savingAnchor}>
+            <Button onClick={saveAnchor} disabled={!!savingAnchor}>
               {savingAnchor ? <Loader2 className="size-4 animate-spin me-1.5" /> : null} {t('common.save')}
             </Button>
           </DialogFooter>
@@ -731,20 +808,34 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
   const [emails, setEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState('');
 
-  const addEmail = (raw: string) => {
-    const e = raw.trim().toLowerCase();
-    if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || emails.includes(e)) return;
-    setEmails((prev) => [...prev, e]);
+  /** The text of a paste that has not reached the field yet. */
+  const pasted = useRef('');
+
+  /** Moves the addresses to the chips and leaves the rest in the field, to be seen. */
+  const takeEmails = ({ found, rest }: SplitEmails): string => {
+    setEmails((prev) => [...new Set([...prev, ...found])]);
+    setEmailInput(rest);
+    return rest;
   };
+  const notAnAddress = (bad: string) => t('sharing.error.badIsNotAValidEmailAddress', { bad: bad.replace(/^(.{79}).{2,}$/su, '$1\u2026') });
 
   const handleEmailKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ',' || e.key === ' ') {
       e.preventDefault();
-      addEmail(emailInput);
-      setEmailInput('');
+      const bad = takeEmails(splitEmails(emailInput));
+      setError(bad ? notAnAddress(bad) : '');
     } else if (e.key === 'Backspace' && !emailInput && emails.length) {
       setEmails((prev) => prev.slice(0, -1));
     }
+  };
+
+  // The field drops the line breaks of a pasted list, so the text is read as it was copied.
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { inputType, data } = e.nativeEvent as InputEvent;
+    const text = data || pasted.current;
+    pasted.current = '';
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') takeEmails(splitPasted(e.target.value, emailInput, text, validateEmail));
+    else setEmailInput(e.target.value);
   };
   const [pickedRole, setRole] = useState('role_member');
   const [sending, setSending] = useState(false);
@@ -768,26 +859,33 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
 
   const sendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Include whatever is still typed in the input
-    const pending = emailInput.trim().toLowerCase();
-    const list = [...emails];
-    if (pending && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pending) && !list.includes(pending)) list.push(pending);
+    // What is still in the field counts as typed.
+    const typed = splitEmails(emailInput);
+    const list = [...new Set([...emails, ...typed.found])];
+    if (typed.rest) { takeEmails(typed); setError(notAnAddress(typed.rest)); return; }
     if (list.length === 0) { setError(t('common.error.addAtLeastOneEmailAddress')); return; }
 
     setError(''); setSending(true);
     // One invite per address - each gets its own unique, email-bound link
     const failures: { addr: string; message: string }[] = [];
+    // Invited, but the mail did not leave: the link in the list can be copied or sent again.
+    const notMailed: string[] = [];
     for (const addr of list) {
       try {
-        const res = await api<{ ok: boolean; error?: string }>('/api/team/invite', {
+        const res = await api<{ ok: boolean; error?: string; email_sent?: boolean }>('/api/team/invite', {
           method: 'POST', body: JSON.stringify({ workspace_id: wsId, email: addr, role }),
         });
         if (!res.ok) failures.push({ addr, message: res.error ?? t('teams.error.failed') });
+        else if (res.email_sent === false) notMailed.push(addr);
       } catch (err) { failures.push({ addr, message: apiErrorMessage(err, t('teams.error.failed')) }); }
     }
     const sent = list.length - failures.length;
     if (sent > 0) {
-      toast.success(t('teams.feedback.invitesSent'), t('teams.feedback.sentSentPluralOneInviteOtherInvites', { sent }));
+      if (notMailed.length > 0) {
+        toast.error(t('sharing.error.sentToSentOfEmailCountCouldNotReachFailed', { sent: sent - notMailed.length, emailCount: sent, failed: notMailed.join(', ') }));
+      } else {
+        toast.success(t('teams.feedback.invitesSent'), t('teams.feedback.sentSentPluralOneInviteOtherInvites', { sent }));
+      }
       onInvited();
     }
     if (failures.length > 0) {
@@ -853,9 +951,11 @@ function InviteModal({ open, tab, onTabChange, onClose, wsId, roles, onInvited }
                     id={`${fid}-emails`}
                     aria-describedby={`${fid}-emails-hint`}
                     value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
+                    onPaste={(e) => { pasted.current = e.clipboardData.getData('text'); }}
+                    onDrop={(e) => { pasted.current = e.dataTransfer.getData('text'); }}
+                    onChange={handleEmailChange}
                     onKeyDown={handleEmailKeyDown}
-                    onBlur={() => { if (emailInput.trim()) { addEmail(emailInput); setEmailInput(''); } }}
+                    onBlur={() => { if (emailInput.trim()) takeEmails(splitEmails(emailInput)); }}
                     placeholder={emails.length === 0 ? t('teams.placeholder.colleagueCompanyComPressEnterToAdd') : ''}
                     className="flex-1 min-w-24 bg-transparent outline-none text-sm"
                   />

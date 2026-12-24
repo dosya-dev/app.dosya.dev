@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  allButNewest, chunk, DELETE_CHUNK, duplicatesQueryKey,
-  fullySelectedGroups, selectedBytes, type DuplicateGroup,
+  allButNewest, deletionPlan, duplicatesQueryKey,
+  fullySelectedGroups, selectedBytes, selectedIds, type DuplicateGroup,
 } from './duplicates';
 
 function group(hash: string, size: number, ids: string[]): DuplicateGroup {
@@ -40,11 +40,26 @@ describe('duplicates lib', () => {
     expect(selectedBytes(groups, new Set(['a', 'c', 'd']))).toBe(20);
   });
 
-  it('chunk splits at the batch-delete cap', () => {
-    const ids = Array.from({ length: DELETE_CHUNK + 1 }, (_, i) => `f${i}`);
-    const chunks = chunk(ids);
-    expect(chunks.length).toBe(2);
-    expect(chunks[0].length).toBe(DELETE_CHUNK);
-    expect(chunks[1]).toEqual([`f${DELETE_CHUNK}`]);
+  it('selectedIds leaves out a selected file that is no longer in the list', () => {
+    const groups = [group('h1', 10, ['a', 'b']), group('h2', 5, ['c', 'd'])];
+    expect(selectedIds(groups, new Set(['d', 'gone', 'b']))).toEqual(['b', 'd']);
+    expect(selectedIds([], new Set(['b']))).toEqual([]);
+    expect(selectedIds(groups, new Set())).toEqual([]);
+  });
+
+  it('deletionPlan stays the same while the same copies go and the same files keep one', () => {
+    const selected = new Set(['b', 'c', 'gone']);
+    const before = deletionPlan([group('h1', 10, ['a', 'b']), group('h2', 5, ['c', 'd'])], selected);
+    // Another order, a new copy at the top, and a group nobody selected from.
+    expect(deletionPlan([group('h3', 9, ['x', 'y']), group('h2', 5, ['e', 'd', 'c']), group('h1', 10, ['b', 'a'])], selected)).toBe(before);
+  });
+
+  it('deletionPlan changes when a copy leaves, comes back, changes its content, or becomes the last one', () => {
+    const selected = new Set(['b', 'c']);
+    const before = deletionPlan([group('h1', 10, ['a', 'b', 'c'])], selected);
+    expect(deletionPlan([group('h1', 10, ['a', 'b'])], selected)).not.toBe(before);
+    expect(deletionPlan([group('h1', 10, ['b', 'c'])], selected)).not.toBe(before);
+    expect(deletionPlan([group('h9', 10, ['a', 'b', 'c'])], selected)).not.toBe(before);
+    expect(deletionPlan([], selected)).not.toBe(before);
   });
 });

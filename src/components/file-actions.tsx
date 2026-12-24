@@ -13,11 +13,12 @@ import {
   Copy, Download, Eye, EyeOff, Flag, FolderPlus, History, Info, Loader2, Lock, MessageSquare, Move, Pencil,
   Share2, SquarePen, Star, Trash2, Upload,
 } from 'lucide-react';
-import { api, apiErrorMessage } from '@/api/client';
+import { api, apiErrorBody, apiErrorMessage } from '@/api/client';
 import type { ContextMenuItem } from '@/components/context-menu';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { mostCommon } from '@/lib/drag-move';
 import type { FileItem } from '@/lib/file-types';
 import { formatNumber } from '@/lib/format-locale';
 import { isOfficeFile } from '@/lib/helpers';
@@ -118,7 +119,7 @@ export function nounFor(t: T, locale: string, type: string | undefined): string 
 /**
  * Renames a file or folder; true when it was renamed.
  *
- * Files cap at 255, folders at 100, and both must be a single path segment.
+ * Both cap at 255 characters, and both must be a single path segment.
  * Checked here so a name with a slash in it fails instantly with the reason
  * rather than round-tripping into a generic "could not be renamed" - the
  * dialog stays open holding the attempted name, which is what makes the
@@ -164,6 +165,18 @@ export async function copyFile(fileId: string, folderId: string | null, files: F
   }
 }
 
+/** A video that is in the folder already has nothing left to do. */
+export function isAlreadyThere(err: unknown): boolean {
+  return apiErrorBody(err)?.code === 'same_place';
+}
+
+/** Says how many Live Photo videos stayed behind although their photos moved, and why most of them did. */
+export function videosLeftNote(refusals: readonly unknown[], t: T): string {
+  const left = t('files.error.countLivePhotoVideosCouldNotBeMoved', { count: refusals.length });
+  const reason = mostCommon(refusals.map((err) => apiErrorMessage(err, '')).filter(Boolean));
+  return reason ? `${left} ${reason}` : left;
+}
+
 /** Moves a file (with its Live Photo twin) or a folder; true when it moved. */
 export async function moveItem(target: { id: string; type: ItemType }, folderId: string | null, files: FileItem[], t: T): Promise<boolean> {
   try {
@@ -173,7 +186,15 @@ export async function moveItem(target: { id: string; type: ItemType }, folderId:
     if (target.type === 'file') {
       const moved = files.find((f) => f.id === target.id);
       if (moved && isLiveStill(moved)) {
-        await api(`/api/files/${moved.live_video_id}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) });
+        // Its own try, as in copyFile: the photo has gone, whatever happens to its video.
+        try {
+          await api(`/api/files/${moved.live_video_id}/move`, { method: 'PUT', body: JSON.stringify({ folder_id: folderId }) });
+        } catch (err) {
+          if (!isAlreadyThere(err)) {
+            toast.info(t('files.feedback.moved'), videosLeftNote([err], t));
+            return true;
+          }
+        }
       }
     }
     toast.success(t('files.feedback.moved'), t('files.feedback.theFileHasBeenMoved'));
@@ -201,7 +222,10 @@ export interface FileDeleteTarget {
  * be deleted.
  */
 export async function trashFile(target: FileDeleteTarget, t: T): Promise<void> {
-  await api(`/api/files/${target.id}`, { method: 'DELETE' });
+  // Another tab or device may have been first. A plain DELETE goes by where the
+  // file is by then, so each says where it has to be: trashing never erases a
+  // file, and erasing leaves alone one that was put back (409 not_in_trash).
+  await api(`/api/files/${target.id}${target.permanent ? '?if_trashed=1' : '?trash_only=1'}`, { method: 'DELETE' });
   // The twin gets its OWN try: by the time it runs the still is already
   // gone, so letting it throw into the caller's catch left the dialog open
   // over a row that no longer exists and the listing unrefreshed. A twin

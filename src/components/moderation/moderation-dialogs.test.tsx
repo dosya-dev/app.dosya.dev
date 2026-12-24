@@ -110,6 +110,15 @@ describe('ReportDialog', () => {
     expect(byTestId<HTMLButtonElement>('report-submit')!.disabled).toBe(false);
   });
 
+  // jsdom has no layout, so this asserts the class: the form is a grid of its
+  // own inside the dialog, and without a column it is as wide as the name.
+  it('keeps its buttons in the dialog when the name has 255 characters', async () => {
+    const name = 'n'.repeat(255);
+    await mount(createElement(ReportDialog, { target: { ...target, name }, onClose: () => {} }));
+    expect(byTestId('report-target')!.textContent).toContain(name);
+    expect(byTestId('report-submit')!.closest('form')!.className.split(' ')).toContain('grid-cols-1');
+  });
+
   it('renders nothing without a target', async () => {
     await mount(createElement(ReportDialog, { target: null, onClose: () => {} }));
     expect(byTestId('report-dialog')).toBeNull();

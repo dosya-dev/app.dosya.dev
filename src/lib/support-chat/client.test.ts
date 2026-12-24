@@ -258,6 +258,44 @@ describe('SupportChatClient', () => {
     ]);
   });
 
+  it('a plain request that failed says which message it was and how the server answered, 0 when it did not', async () => {
+    class Throwing { constructor() { throw new Error('blocked'); } }
+    const { client, rest, events } = setup({ WebSocket: Throwing as unknown as typeof WebSocket });
+    rest.postMessage.mockRejectedValueOnce(Object.assign(new Error('409'), { status: 409, body: JSON.stringify({ ok: false, error: 'attachment_unavailable' }) }));
+    rest.postMessage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    rest.postMessage.mockRejectedValueOnce(Object.assign(new Error('500'), { status: 500, body: 'oops' }));
+    rest.startConversation.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    client.connect();
+    const ids = [client.sendMessage('one'), client.sendMessage('two'), client.sendMessage('three')];
+    client.send({ v: 1, type: 'start' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.filter((e) => e.type === 'frame')).toEqual([
+      { type: 'frame', status: 409, frame: { v: 1, type: 'error', code: 'bad_frame', message: 'send_failed', id: ids[0] } },
+      { type: 'frame', status: 0, frame: { v: 1, type: 'error', code: 'bad_frame', message: 'send_failed', id: ids[1] } },
+      { type: 'frame', status: 500, frame: { v: 1, type: 'error', code: 'bad_frame', message: 'send_failed', id: ids[2] } },
+      { type: 'frame', status: 0, frame: { v: 1, type: 'error', code: 'bad_frame', message: 'bad_frame' } },
+    ]);
+  });
+
+  it('says when the list could be read without a connection, not when that failed or the chat was closed meanwhile', async () => {
+    class Throwing { constructor() { throw new Error('blocked'); } }
+    const { client, rest, events } = setup({ WebSocket: Throwing as unknown as typeof WebSocket });
+    const polled = () => events.filter((e) => e.type === 'polled').length;
+    rest.fetchMessages.mockRejectedValueOnce(new Error('offline'));
+    client.connect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(polled()).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(polled()).toBe(1);
+    let answer!: (m: ChatMessage[]) => void;
+    rest.fetchMessages.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    client.close();
+    answer([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(polled()).toBe(1);
+  });
+
   it('polled staff messages carry the conversation persona when the ids match', async () => {
     const { client, rest, frames } = setup();
     client.connect();

@@ -264,7 +264,7 @@ function ActivityRow({ activity: a }: { activity: Activity }) {
 
         {/* Content */}
         <div className="flex-1 min-w-0">
-          <p className="text-sm leading-snug">
+          <p className="text-sm leading-snug break-words">
             <span className="font-semibold"><bdi>{a.user_name ?? t('common.label.unknown')}</bdi></span>{' '}
             <span className="text-muted-foreground">{label}</span>
             {(a.resource_name || meta?.name) && (
@@ -297,8 +297,11 @@ function ActivityRow({ activity: a }: { activity: Activity }) {
               <Badge variant="outline" className="text-[9px] h-4">{a.source}</Badge>
             )}
             {meta?.old_name && meta?.new_name && (
-              <Badge variant="outline" className="text-[9px] h-4 gap-1">
-                <span><bdi>{meta.old_name}</bdi> → <bdi>{meta.new_name}</bdi></span>
+              /* Each name is cut on its own, so that both can be seen. */
+              <Badge variant="outline" title={`${meta.old_name} → ${meta.new_name}`} className="text-[9px] h-4 max-w-full">
+                <span className="grid min-w-0 grid-cols-[minmax(0,max-content)_auto_minmax(0,max-content)] gap-x-1">
+                  <bdi className="truncate">{meta.old_name}</bdi><span> → </span><bdi className="truncate">{meta.new_name}</bdi>
+                </span>
               </Badge>
             )}
             {meta?.email && (

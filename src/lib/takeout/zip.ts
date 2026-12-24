@@ -7,11 +7,17 @@
  * stores most photos and videos flat) is that slice as-is, with no copy;
  * a deflated one is inflated by the browser's own DecompressionStream.
  *
+ * Both are checked against the size and CRC the directory records before
+ * anything is uploaded: people delete the export once it is imported, so a
+ * damaged photo must be reported, never stored as if it were good.
+ *
  * The parsing follows apps/api/src/lib/zip/central-directory.ts, which opens
  * stored zips on the server; that module cannot be imported across the app
  * seam. Zip64 matters here more than there: every 50 GB part is a Zip64
  * archive, and so is any entry over 4 GiB.
  */
+
+import { crc32 } from './crc32';
 
 export interface ZipEntry {
   /** Full path inside the archive, "/" separated. */
@@ -30,8 +36,13 @@ export interface ZipEntry {
   mtime: number | null;
 }
 
-/** Why an archive or entry cannot be read; the page words each one. */
-export type ZipErrorCode = 'not-zip' | 'damaged' | 'too-many' | 'encrypted' | 'unsupported';
+/**
+ * Why an archive or entry cannot be read; the page words each one. Two of
+ * them are not the zip's fault: 'unreadable' is the disk's answer (the file
+ * was moved, renamed, changed or unplugged since it was chosen), 'no-room'
+ * the browser's, when it cannot keep a large file it has to inflate.
+ */
+export type ZipErrorCode = 'not-zip' | 'damaged' | 'too-many' | 'encrypted' | 'unsupported' | 'unreadable' | 'no-room';
 
 export class ZipError extends Error {
   constructor(readonly code: ZipErrorCode, detail?: string) {
@@ -50,12 +61,23 @@ const SATURATED = 0xffffffff;
 const MAX_TAIL = 22 + 0xffff;
 /** A directory this large would be millions of entries; refuse rather than hang the tab. */
 const MAX_DIRECTORY_BYTES = 256 * 1024 * 1024;
+/**
+ * Bytes checked at a time. A few milliseconds of work, and the read before
+ * each one lets the page breathe; a timer would do that too, but a tab in the
+ * background gets one a second at best.
+ */
+const CHECK_CHUNK = 2 * 1024 * 1024;
 
 /** Reads `length` bytes at `offset` from the archive. */
 export type RangeReader = (offset: number, length: number) => Promise<Uint8Array>;
 
-export const fileReader = (file: Blob): RangeReader => async (offset, length) =>
-  new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+export const fileReader = (file: Blob): RangeReader => async (offset, length) => {
+  try {
+    return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+  } catch (err) {
+    throw new ZipError('unreadable', err instanceof Error ? err.message : undefined);
+  }
+};
 
 function need(b: Uint8Array, off: number, len: number): void {
   if (off < 0 || off + len > b.length) throw new ZipError('damaged', 'a record runs past its end');
@@ -183,21 +205,71 @@ export async function readZipDirectory(read: RangeReader, fileSize: number): Pro
   return entries;
 }
 
+/** An old browser lacks this format, which says nothing about the file. */
+function inflater(): DecompressionStream {
+  try {
+    return new DecompressionStream('deflate-raw');
+  } catch {
+    throw new ZipError('unsupported');
+  }
+}
+
 /**
- * The entry's real bytes. Stored: a lazy slice of the archive, so a 4 GB
- * video costs nothing until it is uploaded. Deflated: inflated into a Blob,
- * which the browser spills to disk when it is large.
+ * The entry's real bytes, once they match the size and CRC in the directory
+ * (a local header may hold zeros for both). Stored: a lazy slice of the
+ * archive, read through here a chunk at a time and never held, so a 4 GB
+ * video costs the page no memory. Deflated: inflated into a Blob, which the
+ * browser spills to disk when it is large, and checked on the way.
  */
 export async function entryBlob(file: Blob, entry: ZipEntry): Promise<Blob> {
   if (entry.encrypted) throw new ZipError('encrypted');
   if (entry.method !== 0 && entry.method !== 8) throw new ZipError('unsupported');
-  const header = new Uint8Array(await file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30).arrayBuffer());
+  // An empty file may be written as deflated without a byte, which no inflater accepts.
+  const inflate = entry.method === 8 && entry.storedSize > 0 ? inflater() : null;
+  const read = fileReader(file);
+  const header = await read(entry.localHeaderOffset, 30);
   if (header.length < 30 || u32(header, 0) !== LOCAL_SIG) throw new ZipError('damaged', 'missing file header');
   const start = entry.localHeaderOffset + 30 + u16(header, 26) + u16(header, 28);
   if (start + entry.storedSize > file.size) throw new ZipError('damaged');
   const stored = file.slice(start, start + entry.storedSize);
-  if (entry.method === 0) return stored;
-  const inflated = await new Response(stored.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
-  if (inflated.size !== entry.size) throw new ZipError('damaged', 'a file inflated to the wrong size');
-  return inflated;
+
+  let size = 0;
+  let crc = 0;
+  const check = (bytes: Uint8Array) => {
+    size += bytes.length;
+    if (size > entry.size) throw new ZipError('damaged', 'a file is longer than recorded');
+    crc = crc32(bytes, crc);
+  };
+  let blob = stored;
+  let badBytes = !inflate;
+  try {
+    if (inflate) {
+      const inflated = stored.stream().pipeThrough(inflate).getReader();
+      blob = await new Response(new ReadableStream<Uint8Array<ArrayBuffer>>({
+        async pull(out) {
+          try {
+            const { done, value } = await inflated.read();
+            if (done) return out.close();
+            check(value);
+            out.enqueue(value);
+          } catch (err) {
+            badBytes = true;
+            throw err;
+          }
+        },
+        cancel: (why) => inflated.cancel(why),
+      })).blob();
+    } else {
+      for (let at = 0; at < stored.size; at += CHECK_CHUNK) {
+        check(await read(start + at, Math.min(CHECK_CHUNK, stored.size - at)));
+      }
+    }
+  } catch {
+    // If the zip itself has gone this read fails as well, and says so.
+    await read(entry.localHeaderOffset, 1);
+    throw badBytes ? new ZipError('damaged', 'a file cannot be read to its end') : new ZipError('no-room');
+  }
+  // No exception for a CRC of zero: Takeout always writes it, and unzip refuses such a file too.
+  if (size !== entry.size || crc !== entry.crc32) throw new ZipError('damaged', 'a file does not match its checksum');
+  return blob;
 }

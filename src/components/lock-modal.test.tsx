@@ -15,7 +15,7 @@ vi.mock('@/lib/toast', () => ({
   toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a), info: vi.fn() },
 }));
 
-const { LockModalBody } = await import('./lock-modal');
+const { LockModal, LockModalBody } = await import('./lock-modal');
 const { ApiError } = await import('@/api/client');
 
 beforeAll(() => {
@@ -216,5 +216,46 @@ describe('LockModalBody', () => {
     await click(button('Set view only'));
     expect(toastError).toHaveBeenCalledWith("Couldn't update the lock", expect.stringContaining('permission'));
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('an answer that comes after the dialog was closed', () => {
+  it('leaves the dialog alone that is open by then', async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    apiMock.mockImplementation((_path: string, init?: { method?: string }) => (init?.method === 'POST'
+      ? new Promise((r) => { answers.push(r); })
+      : Promise.resolve({ ok: true, lock_mode: 'none' })));
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const show = (target: LockTarget | null) => act(async () => {
+      root!.render(createElement(LockModal, { open: !!target, target, onClose, onDone }));
+      await flush();
+    });
+    const inDialog = (selector: string) => document.querySelector<HTMLElement>(selector);
+    const apply = async () => {
+      await click(inDialog('[data-testid="lock-mode-view_only"] [role="radio"]'));
+      await click([...document.querySelectorAll('button')].find((b) => /view only/i.test(b.textContent ?? '') && !b.hasAttribute('role')) ?? null);
+    };
+
+    await show(file);
+    await apply();
+    expect(answers).toHaveLength(1);
+    await show(null);
+    // The same file again, and then another one.
+    for (const next of [file, folder]) {
+      await show(next);
+      await act(async () => { answers.at(-1)!({ ok: true }); await flush(); });
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onDone).toHaveBeenCalledTimes(next === file ? 1 : 2);
+      expect(toastSuccess).toHaveBeenCalledTimes(next === file ? 1 : 2);
+      if (next === file) { await apply(); await show(null); }
+    }
+    // Its own answer closes it.
+    await apply();
+    await act(async () => { answers.at(-1)!({ ok: true }); await flush(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

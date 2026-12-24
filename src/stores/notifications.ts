@@ -4,13 +4,29 @@ import { isUnread } from "../lib/notifications";
 import * as apiNotif from "../api/notifications";
 import { apiErrorMessage } from "../api/client";
 
+/**
+ * The newest notification seen so far. `lastLatestAt` is its time, 0 when the
+ * inbox was empty, and null before the first poll.
+ */
+export interface SummaryBaseline {
+  lastLatestId: string | null;
+  lastLatestAt?: number | null;
+}
+
 export function applySummary(
-  prev: { lastLatestId: string | null },
+  prev: SummaryBaseline,
   summary: { unread: number; latest: NotificationItem | null },
-): { unread: number; lastLatestId: string | null; hasNew: boolean } {
-  const newId = summary.latest?.id ?? prev.lastLatestId;
-  const hasNew = !!summary.latest && summary.latest.id !== prev.lastLatestId && prev.lastLatestId !== null;
-  return { unread: summary.unread, lastLatestId: newId ?? null, hasNew };
+): { unread: number; hasNew: boolean } & Required<SummaryBaseline> {
+  const { latest, unread } = summary;
+  const seenAt = prev.lastLatestAt ?? (prev.lastLatestId === null ? null : 0);
+  // The one now on top is older: the newest was dismissed, nothing arrived.
+  if (!latest || (seenAt !== null && latest.created_at < seenAt)) {
+    return { unread, lastLatestId: prev.lastLatestId, lastLatestAt: seenAt ?? 0, hasNew: false };
+  }
+  return {
+    unread, lastLatestId: latest.id, lastLatestAt: latest.created_at,
+    hasNew: seenAt !== null && latest.id !== prev.lastLatestId,
+  };
 }
 
 interface NotifState {
@@ -21,6 +37,7 @@ interface NotifState {
   /** The last list load failed. Kept apart from an empty list so the bell never says "all caught up" when it simply could not ask. */
   loadError: string | null;
   lastLatestId: string | null;
+  lastLatestAt: number | null;
   onNew?: (item: NotificationItem) => void;
   setOpen: (open: boolean) => void;
   setOnNew: (cb: (item: NotificationItem) => void) => void;
@@ -38,6 +55,7 @@ export const useNotifications = create<NotifState>((set, get) => ({
   loading: false,
   loadError: null,
   lastLatestId: null,
+  lastLatestAt: null,
   setOpen: (open) => {
     set({ open });
     if (open) get().loadList();
@@ -46,8 +64,8 @@ export const useNotifications = create<NotifState>((set, get) => ({
   refreshSummary: async () => {
     try {
       const summary = await apiNotif.fetchSummary();
-      const next = applySummary({ lastLatestId: get().lastLatestId }, summary);
-      set({ unread: next.unread, lastLatestId: next.lastLatestId });
+      const next = applySummary(get(), summary);
+      set({ unread: next.unread, lastLatestId: next.lastLatestId, lastLatestAt: next.lastLatestAt });
       if (next.hasNew && summary.latest) get().onNew?.(summary.latest);
     } catch { /* offline / transient - keep previous state */ }
   },

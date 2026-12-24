@@ -47,6 +47,8 @@ interface Props {
   fileId: string;
   fileName: string;
   version?: number;
+  /** Extra query params, e.g. `ut=<unlock token>`. */
+  query?: string;
   /** Percent of fit: 100 = the whole image in view. */
   zoom: number;
   /** Fullscreen: no inset, the image runs to the screen's edges. */
@@ -62,7 +64,7 @@ interface Props {
  * Starts on the 1600px preview and swaps in the original once the displayed
  * size needs more pixels than the preview has.
  */
-export function ViewerImageStage({ fileId, fileName, version, zoom, immersive, onZoomChange }: Props) {
+export function ViewerImageStage({ fileId, fileName, version, query, zoom, immersive, onZoomChange }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -119,7 +121,7 @@ export function ViewerImageStage({ fileId, fileName, version, zoom, immersive, o
     && needsOriginal(previewLongest, Math.max(size.w, size.h), dpr);
   useEffect(() => {
     if (!wantOriginal) return;
-    const src = fileRawUrl({ fileId, version });
+    const src = fileRawUrl({ fileId, version, query });
     const img = new Image();
     let live = true;
     img.onload = () => {
@@ -130,7 +132,7 @@ export function ViewerImageStage({ fileId, fileName, version, zoom, immersive, o
     };
     img.src = src;
     return () => { live = false; };
-  }, [wantOriginal, fileId, version]);
+  }, [wantOriginal, fileId, version, query]);
 
   // Zoom about the middle of the view: remember where the centre was, put it
   // back after the new size lays out.
@@ -256,6 +258,7 @@ export function ViewerImageStage({ fileId, fileName, version, zoom, immersive, o
               fileId={fileId}
               fileName={fileName}
               version={version}
+              query={query}
               size={PREVIEW_EDGE}
               className={imgClass}
               alt={fileName}

@@ -54,7 +54,7 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
   const detailsId = `${id}-details`;
   return (
     <DialogContent className="sm:max-w-md" showCloseButton={!sending} data-testid="report-dialog">
-      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="grid gap-4">
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="grid grid-cols-1 gap-4">
         <DialogHeader>
           <DialogTitle>{t('moderation.heading.whyAreYouReportingThis')}</DialogTitle>
           {target.name && (

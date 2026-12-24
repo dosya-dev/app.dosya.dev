@@ -14,6 +14,7 @@ import {
 } from '@/lib/dropped-entries';
 import { orderedDirs, createFolderTree, groupByFolder } from '@/lib/folder-upload';
 import { getUploadLimits, screenBatch, summariseRejections } from '@/lib/upload-limits';
+import { patiently } from '@/lib/request-limit';
 
 export interface DropUploadResult {
   /** Files handed to the upload queue. */
@@ -30,16 +31,35 @@ export interface DropUploadResult {
 const filesLabel = (n: number) => t('file-requests.status.ruploadCountPluralOneFileOtherFiles', { rUpload_count: n });
 const foldersLabel = (n: number) => t('files.label.folders', { count: n });
 
+/** Said first, so that no way through uploadTree can end without it. */
+export function sayLeftOut({ skipped, unreadable }: Pick<DroppedTree, 'skipped' | 'unreadable'>): void {
+  if (skipped > 0) {
+    toast.error(
+      t('common.error.tooManyFilesInOneGo'),
+      t('common.error.onlyTheFirstMaxDroppedFilestolocalestringFilesWereQueuedTreeskippedLeftOut', {
+        MAX_DROPPED_FILESToLocaleString: formatNumber(MAX_DROPPED_FILES), treeSkipped: filesLabel(skipped),
+      }),
+    );
+  }
+  if (unreadable.length > 0) {
+    toast.error(
+      t('common.error.rejectedcountLeftOut', { rejectedCount: filesLabel(unreadable.length) }),
+      unreadable.slice(0, 3).join(', ') + (unreadable.length > 3 ? ', …' : ''),
+    );
+  }
+}
+
 function createFolderVia(workspaceId: string) {
+  const send = patiently();
   return async (name: string, parentId: string | null): Promise<string> => {
     try {
-      const res = await api<{ ok: boolean; error?: string; folder?: { id: string } }>(
+      const res = await send(() => api<{ ok: boolean; error?: string; folder?: { id: string } }>(
         '/api/folders',
         {
           method: 'POST',
           body: JSON.stringify({ workspace_id: workspaceId, parent_id: parentId, name }),
         },
-      );
+      ));
       if (!res.ok || !res.folder?.id) throw new Error(res.error ?? t('common.error.couldNotCreateFolder'));
       return res.folder.id;
     } catch (err) {
@@ -63,6 +83,8 @@ export async function uploadTree(
   const empty: DropUploadResult = {
     queued: 0, folders: 0, skipped: 0, hadDirectory: tree.hadDirectory,
   };
+
+  sayLeftOut(tree);
 
   // Screen BEFORE any folder is created. Recreating a tree is a round trip per
   // folder, and building it for files that were never going to be accepted is
@@ -120,7 +142,7 @@ export async function uploadTree(
       t('common.feedback.uploadingEntriescount', { entriesCount: filesLabel(tree.entries.length) }),
       t('common.feedback.progressIsShownInTheUploadDockNote', { note }),
     );
-    return { ...empty, queued: tree.entries.length };
+    return { ...empty, queued: tree.entries.length, skipped: tree.skipped };
   }
 
   const dirs = orderedDirs(tree);
@@ -146,15 +168,6 @@ export async function uploadTree(
       }).trim(),
     );
   }
-  if (tree.skipped > 0) {
-    toast.error(
-      t('common.error.tooManyFilesInOneGo'),
-      t('common.error.onlyTheFirstMaxDroppedFilestolocalestringFilesWereQueuedTreeskippedLeftOut', {
-        MAX_DROPPED_FILESToLocaleString: formatNumber(MAX_DROPPED_FILES), treeSkipped: filesLabel(tree.skipped),
-      }),
-    );
-  }
-
   return {
     queued,
     folders: plan.ids.size,
