@@ -1003,7 +1003,7 @@ export function FileViewer({ file, files, workspaceId, onClose, onNavigate, onRe
                       </dl>
                       {isImage(file.name) && <PeopleChips wsId={workspaceId} fileId={file.id} />}
                       {albumOpen && (isImage(file.name) || isVideo(file.name)) && (
-                        <FileViewerAlbum file={file} workspaceId={workspaceId} archiveMode={archiveMode} onArchiveChanged={() => { onRefresh(); onClose(); }} />
+                        <FileViewerAlbum file={file} workspaceId={workspaceId} unlockToken={unlockToken} archiveMode={archiveMode} onArchiveChanged={() => { onRefresh(); onClose(); }} />
                       )}
                       <div className="mt-5 border rounded-xl p-3.5">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t('common.label.sharing')}</p>

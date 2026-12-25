@@ -22,13 +22,15 @@ import type { FileItem } from '@/lib/file-types';
 export interface FileViewerAlbumProps {
   file: FileItem;
   workspaceId: string;
+  /** Of a file with a lock of its own: without it the server withholds the camera and the place. */
+  unlockToken?: string | null;
   /** What the Archive button does: Unarchive only where the viewer opened from the Archive page. */
   archiveMode: 'archive' | 'unarchive' | 'none';
   /** After the photo was archived or unarchived: the host refreshes and the viewer closes. */
   onArchiveChanged: () => void;
 }
 
-export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChanged }: FileViewerAlbumProps) {
+export function FileViewerAlbum({ file, workspaceId, unlockToken, archiveMode, onArchiveChanged }: FileViewerAlbumProps) {
   const t = useT();
   const enabled = useAlbumEnabled();
   const routed = useInRouterContext();
@@ -39,9 +41,9 @@ export function FileViewerAlbum({ file, workspaceId, archiveMode, onArchiveChang
 
   // One metadata GET answers the camera block, the caption and the GPS fix.
   const camera = useQuery({
-    queryKey: ['file-camera', workspaceId, file.id],
+    queryKey: ['file-camera', workspaceId, file.id, unlockToken ?? null],
     queryFn: async () => {
-      const f = (await api<{ ok: boolean; file: { camera?: CameraInfo | null; latitude?: number | null; longitude?: number | null } }>(`/api/files/${file.id}`)).file;
+      const f = (await api<{ ok: boolean; file: { camera?: CameraInfo | null; latitude?: number | null; longitude?: number | null } }>(`/api/files/${file.id}${unlockToken ? `?ut=${encodeURIComponent(unlockToken)}` : ''}`)).file;
       return { info: f?.camera ?? null, coords: coordinatesLine(f?.latitude, f?.longitude) };
     },
     enabled,
