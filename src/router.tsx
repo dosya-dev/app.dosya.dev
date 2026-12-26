@@ -75,6 +75,7 @@ const ZapierSetup = lazyChunk(() => import('@/pages/integrations/zapier'));
 const WordPressSetup = lazyChunk(() => import('@/pages/integrations/wordpress'));
 const BadgeSetup = lazyChunk(() => import('@/pages/integrations/badge'));
 const N8nSetup = lazyChunk(() => import('@/pages/integrations/n8n'));
+const ObsidianSetup = lazyChunk(() => import('@/pages/integrations/obsidian'));
 const LightroomSetup = lazyChunk(() => import('@/pages/integrations/lightroom'));
 const GoogleSetup = lazyChunk(() => import('@/pages/integrations/google'));
 const GoogleTakeoutImport = lazyChunk(() => import('@/pages/integrations/google-takeout'));
@@ -221,6 +222,7 @@ export const router = createBrowserRouter([
       { path: '/integrations/wordpress', element: <WordPressSetup /> },
       { path: '/integrations/badge', element: <BadgeSetup /> },
       { path: '/integrations/n8n', element: <N8nSetup /> },
+      { path: '/integrations/obsidian', element: <ObsidianSetup /> },
       { path: '/integrations/lightroom', element: <LightroomSetup /> },
       { path: '/integrations/google', element: <GoogleSetup /> },
       { path: '/integrations/google-takeout', element: <GoogleTakeoutImport /> },

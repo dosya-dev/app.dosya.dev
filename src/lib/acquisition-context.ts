@@ -73,7 +73,8 @@ function landing(path: string): AcquisitionContext["landing_group"] {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/") return "home";
   if (p === "/pricing") return "pricing";
-  if (p === "/integrations/obsidian") return "obsidian";
+  // dosya.dev integration pages use the singular /integration/ prefix.
+  if (p === "/integration/obsidian") return "obsidian";
   if (
     p === "/solutions/creators" ||
     p === "/resources/share-links" ||

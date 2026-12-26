@@ -1,10 +1,12 @@
 import { Globe } from 'lucide-react';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   INTEGRATIONS, getIntegration, API_HOST, S3_REGION, ZAPIER_INVITE_URL, WORDPRESS_ORG_URL,
   MAC_APP_STORE_URL, MS_STORE_URL, SNAP_STORE_URL, N8N_NODE_PUBLISHED, N8N_PACKAGE_NAME, N8N_EXAMPLES_URL,
+  OBSIDIAN_PLUGIN_LISTED, OBSIDIAN_PLUGIN_ID, OBSIDIAN_PLUGIN_URL, OBSIDIAN_REPO_URL, OBSIDIAN_KEY_NAME,
   rcloneConfig, webdavUrl, webdavWindowsMount, webdavLinuxMount,
   sftpConnect, sftpConfig, s3Endpoint, S3_HOST_ENDPOINT, s3Examples, s3BucketAlias, desktopDownload,
   cliExamples, restExample, badgeSnippet, BADGE_FILES, BADGE_HREF,
@@ -14,9 +16,9 @@ import { ZAPIER_BRAND } from './zapier-brand';
 const ctx = { workspaceId: 'ws_abc123', workspaceName: 'My Team', email: 'ada@example.com' };
 
 describe('integrations metadata', () => {
-  it('exposes exactly the twenty integrations in order', () => {
+  it('exposes exactly the twenty-one integrations in order', () => {
     expect(INTEGRATIONS.map((i) => i.slug)).toEqual([
-      'rclone', 'webdav', 'sftp', 's3', 'desktop', 'cli', 'rest-api', 'extension', 'zapier', 'n8n', 'lightroom', 'wordpress', 'badge',
+      'rclone', 'webdav', 'sftp', 's3', 'desktop', 'cli', 'rest-api', 'extension', 'zapier', 'n8n', 'lightroom', 'obsidian', 'wordpress', 'badge',
       'google', 'google-takeout', 'onedrive', 'dropbox', 'webhooks', 'remote-download', 'remote-rclone',
     ]);
   });
@@ -140,6 +142,60 @@ describe('integrations metadata', () => {
     expect(N8N_EXAMPLES_URL).toBe('https://github.com/dosya-dev/n8n-nodes-dosya/tree/main/examples');
     const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../n8n/package.json'), 'utf8'));
     expect(pkg.name).toBe(N8N_PACKAGE_NAME);
+  });
+
+  it('obsidian uses its own logo, a notes tag and its own marketing page', () => {
+    const obsidian = getIntegration('obsidian')!;
+    expect(obsidian.title).toBe('Obsidian');
+    expect(obsidian.tag).toBe('Notes');
+    expect(obsidian.iconSrc).toBe('/obsidian-color.svg');
+    expect(obsidian.docsUrl).toBe('https://dosya.dev/integration/obsidian/');
+    expect(obsidian.description).toContain('Obsidian vault');
+    expect(OBSIDIAN_KEY_NAME).toBe('Obsidian');
+  });
+
+  /**
+   * Obsidian's brand rules forbid editing, recolouring or redrawing the logo,
+   * so both public directories must hold their file exactly as published at
+   * obsidian.md/images/obsidian-logo-gradient.svg. An "optimised" or
+   * recoloured copy changes the hash and fails here. Obsidian publishes the
+   * file with CRLF line endings and the repository keeps text files in LF, so
+   * the hash is of the published file with only its line endings changed.
+   */
+  it("ships Obsidian's logo file unmodified in both public directories", () => {
+    const OFFICIAL_SHA256 = '50e8a3956052e47fc8b8eab376cdcf86c76dfb87ad181524e6bda3b1b6dcaefb';
+    for (const dir of ['../../public', '../../../../public']) {
+      const file = readFileSync(resolve(import.meta.dirname, dir, 'obsidian-color.svg'));
+      expect(createHash('sha256').update(file).digest('hex'), `${dir}/obsidian-color.svg`).toBe(OFFICIAL_SHA256);
+    }
+  });
+
+  /**
+   * The Obsidian constants are copied from the marketing site, which cannot be
+   * imported across the app seam. The listed flag decides whether either page
+   * tells people to install the plugin, so the two must flip together.
+   */
+  it('agrees with the marketing site about the Obsidian plugin', () => {
+    const marketing = readFileSync(
+      resolve(import.meta.dirname, '../../../../src/lib/obsidian-integration.ts'),
+      'utf8',
+    );
+    // A string constant, in any quote style; a template literal's ${NAME} parts are filled from the same file.
+    const constant = (name: string): string | undefined => {
+      const raw = marketing.match(new RegExp(`\\b${name}\\s*(?::\\s*string\\s*)?=\\s*(["'\`])([^"'\`]*)\\1`))?.[2];
+      return raw?.replace(/\$\{(\w+)\}/g, (_, ref: string) => constant(ref) ?? '');
+    };
+    const listed = marketing.match(/\bOBSIDIAN_PLUGIN_LISTED\s*(?::\s*boolean\s*)?=\s*(true|false)\b/)?.[1];
+    expect(listed, 'could not find OBSIDIAN_PLUGIN_LISTED on the marketing site').toBeTruthy();
+    expect(OBSIDIAN_PLUGIN_LISTED).toBe(listed === 'true');
+    expect(OBSIDIAN_PLUGIN_ID).toBe(constant('OBSIDIAN_PLUGIN_ID'));
+    expect(OBSIDIAN_PLUGIN_URL).toBe(constant('OBSIDIAN_PLUGIN_URL'));
+    expect(OBSIDIAN_REPO_URL).toBe(constant('OBSIDIAN_REPO_URL'));
+
+    // And the id is the plugin's own: the listing URL is built from it.
+    const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../obsidian/manifest.json'), 'utf8'));
+    expect(manifest.id).toBe(OBSIDIAN_PLUGIN_ID);
+    expect(OBSIDIAN_PLUGIN_URL).toBe(`https://obsidian.md/plugins?id=${OBSIDIAN_PLUGIN_ID}`);
   });
 
   it('carries the same Zapier invite link as the marketing site', () => {

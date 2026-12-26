@@ -1,5 +1,5 @@
 import {
-  RefreshCw, HardDrive, Server, Cloud, Monitor, Terminal, Code2, Webhook, CloudDownload, Zap, Puzzle, DatabaseBackup, Workflow, Aperture, FolderInput, Globe, FileArchive, ShieldCheck, type LucideIcon,
+  RefreshCw, HardDrive, Server, Cloud, Monitor, Terminal, Code2, Webhook, CloudDownload, Zap, Puzzle, DatabaseBackup, Workflow, Aperture, NotebookPen, FolderInput, Globe, FileArchive, ShieldCheck, type LucideIcon,
 } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
@@ -11,7 +11,7 @@ export interface IntegrationCtx {
 }
 
 export type IntegrationSlug =
-  | 'rclone' | 'webdav' | 'sftp' | 's3' | 'desktop' | 'cli' | 'rest-api' | 'extension' | 'zapier' | 'n8n' | 'lightroom' | 'wordpress' | 'badge' | 'google' | 'google-takeout'
+  | 'rclone' | 'webdav' | 'sftp' | 's3' | 'desktop' | 'cli' | 'rest-api' | 'extension' | 'zapier' | 'n8n' | 'lightroom' | 'obsidian' | 'wordpress' | 'badge' | 'google' | 'google-takeout'
   | 'onedrive' | 'dropbox' | 'webhooks' | 'remote-download' | 'remote-rclone';
 
 export interface IntegrationMeta {
@@ -99,6 +99,21 @@ export const N8N_KEY_NAME = 'n8n';
 export const LIGHTROOM_EXCHANGE_URL = 'https://exchange.adobe.com/apps/cc/206096';
 export const LIGHTROOM_PLUGIN_URL = 'https://dosya.dev/downloads/lightroom/dosya-lightroom.zip';
 export const LIGHTROOM_KEY_PREFIX = 'Lightroom Classic:';
+
+/**
+ * The dosya community plugin for Obsidian (apps/obsidian). Copied from the
+ * marketing site's src/lib/obsidian-integration.ts, which integrations.test.ts
+ * compares, because the app cannot import across that seam. Flip
+ * OBSIDIAN_PLUGIN_LISTED in both once the plugin is in Obsidian's Community
+ * plugins: until then the page never tells anyone to install a plugin they
+ * cannot find yet.
+ */
+export const OBSIDIAN_PLUGIN_LISTED = false;
+export const OBSIDIAN_PLUGIN_ID = 'dosya';
+export const OBSIDIAN_PLUGIN_URL = 'https://obsidian.md/plugins?id=dosya';
+export const OBSIDIAN_REPO_URL = 'https://github.com/dosya-dev/obsidian-dosya';
+/** The name the page gives the keys it creates, and how it finds them again. */
+export const OBSIDIAN_KEY_NAME = 'Obsidian';
 
 export const MAC_APP_STORE_URL = 'https://apps.apple.com/app/id6818700723?mt=12';
 export const MS_STORE_URL = 'https://apps.microsoft.com/store/detail/9p1q4pm856st';
@@ -199,6 +214,18 @@ export const INTEGRATIONS: IntegrationMeta[] = [
     icon: Aperture,
     iconSrc: '/lightroom-color.svg',
     docsUrl: 'https://dosya.dev/integration/lightroom/',
+  },
+  {
+    slug: 'obsidian',
+    title: 'Obsidian',
+    get description() { return t('common.description.syncYourObsidianVaultBetweenYourDevicesShareNotesAsLinks'); },
+    get tag() { return t('common.label.notes'); },
+    icon: NotebookPen,
+    // Obsidian's own logo file (obsidian.md/images/obsidian-logo-gradient.svg),
+    // unmodified: their brand rules forbid editing or recolouring it. Like
+    // every logo here it sits beside the visible name, so it stays alt="".
+    iconSrc: '/obsidian-color.svg',
+    docsUrl: 'https://dosya.dev/integration/obsidian/',
   },
   {
     slug: 'wordpress',

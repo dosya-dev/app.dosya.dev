@@ -435,12 +435,31 @@ describe("Obsidian listing and page attribution", () => {
       cap("https://dosya.dev/", "https://obsidian.md.evil.com")?.source_group,
     ).toBe("other_external");
   });
-  it("maps /integrations/obsidian to the obsidian landing", () => {
-    expect(cap("https://dosya.dev/integrations/obsidian", "")).toMatchObject({
+  it("maps /integration/obsidian to the obsidian landing", () => {
+    expect(cap("https://dosya.dev/integration/obsidian", "")).toMatchObject({
       landing_group: "obsidian",
     });
-    expect(cap("https://dosya.dev/integrations/obsidian/", "")).toMatchObject({
+    expect(cap("https://dosya.dev/integration/obsidian/", "")).toMatchObject({
       landing_group: "obsidian",
+    });
+  });
+  it("does not map the plural /integrations/obsidian path", () => {
+    expect(cap("https://dosya.dev/integrations/obsidian", "")).toMatchObject({
+      landing_group: "other",
+    });
+    expect(cap("https://dosya.dev/integrations/obsidian/", "")).toMatchObject({
+      landing_group: "other",
+    });
+  });
+  it("attributes the plugin's own page link to the Obsidian landing and listing", () => {
+    expect(
+      cap(
+        "https://dosya.dev/integration/obsidian/?utm_source=obsidian-plugin",
+        "",
+      ),
+    ).toMatchObject({
+      landing_group: "obsidian",
+      source_group: "obsidian_listing",
     });
   });
   it("writes context version 3", () => {

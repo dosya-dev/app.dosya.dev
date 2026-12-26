@@ -1,8 +1,8 @@
 /**
  * The integrations pages in Turkish: the index (cards, tags, built-in tools),
  * every provider page, the status badges, the webhook endpoint cards with their
- * deliveries table and dialogs, the Lightroom, WordPress and n8n connection
- * tables with their dialogs, and the shared API-key callout. Brand names, code
+ * deliveries table and dialogs, the Lightroom, WordPress, n8n and Obsidian
+ * connection tables with their dialogs, and the shared API-key callout. Brand names, code
  * samples and server text stay as they are.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -71,6 +71,8 @@ const Webhooks = (await import('@/pages/integrations/webhooks')).default;
 const Lightroom = (await import('@/pages/integrations/lightroom')).default;
 const WordPress = (await import('@/pages/integrations/wordpress')).default;
 const N8n = (await import('@/pages/integrations/n8n')).default;
+const Obsidian = (await import('@/pages/integrations/obsidian')).default;
+const { timeAgo } = await import('@/lib/helpers');
 const { INTEGRATIONS } = await import('@/lib/integrations');
 const tr = (await import('@/i18n/messages/tr.json')).default as Record<string, string>;
 
@@ -119,6 +121,8 @@ describe('integrations index in Turkish', () => {
     expect(r.container.textContent).toContain(tr['common.label.mountAsDrive']);
     expect(r.container.textContent).toContain(tr['integrations.heading.duplicateFinder']);
     expect(r.container.textContent).toContain(tr['integrations.action.readDocs']);
+    expect(r.container.textContent).toContain(tr['common.description.syncYourObsidianVaultBetweenYourDevicesShareNotesAsLinks']);
+    expect(r.container.textContent).toContain(tr['common.label.notes']);
     expect(r.leftover()).toEqual([]);
   });
 
@@ -564,6 +568,82 @@ describe('n8n in Turkish', () => {
     await flush();
     expect(document.body.textContent).toContain(tr['integrations-n8n.heading.revokeTargetname'].replace('{name}', 'n8n'));
     expect(r.leftover()).toEqual([]);
+  });
+});
+
+describe('Obsidian in Turkish', () => {
+  const key = (id: string, over: Record<string, unknown> = {}) => ({
+    id, name: 'Obsidian', scope: 'full', created_at: NOW - 3600, last_used_at: NOW - 60, expires_at: null, workspace_id: null, root_folder_id: null, ...over,
+  });
+  function route(keys: unknown[], revoked = 0) {
+    apiMock.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === '/api/me/api-keys' && !init) return { keys };
+      if (path === '/api/me/api-keys') return { key: { plain_key: 'dos_zzz' } };
+      if (path === '/api/workspaces') return { workspaces: [{ id: 'w1', name: 'Zzz space' }] };
+      if (init?.method === 'DELETE') return { ok: true, links_revoked: revoked };
+      return { ok: true };
+    });
+  }
+
+  it('every key status, the reach column and the setup rail translate', async () => {
+    route([
+      key('a'), key('b', { expires_at: NOW - 10 }), key('c', { root_folder_id: 'f' }), key('d', { scope: 'read' }),
+      key('e', { scope: 'upload' }), key('f', { last_used_at: null }), key('g', { workspace_id: 'w1' }), key('h', { workspace_id: 'gone' }),
+      key('i', { allowed_ips: '10.0.0.0/8' }), key('j', { active_hours: '{}' }), key('k', { surfaces: 'web' }),
+    ]);
+    const r = await show(<Obsidian />);
+    for (const k of [
+      'integrations-obsidian.heading.yourObsidianKeys', 'integrations-obsidian.label.expiredCreateANewKey',
+      'integrations-obsidian.error.limitedToOneFolderThePluginCannotUseIt', 'integrations-obsidian.label.readOnlyUploadsWillFail',
+      'integrations-obsidian.label.readyNotUsedYet', 'common.label.connected', 'integrations-obsidian.label.everyWorkspace',
+      'integrations-obsidian.label.oneWorkspace', 'integrations-obsidian.label.workspaceNoLongerAvailableCreateANewKey',
+      'integrations-obsidian.label.limitedToSomeNetworksOtherDevicesMayBeRefused', 'integrations-obsidian.label.limitedToSetHoursSyncStopsOutsideThem',
+      'integrations-obsidian.error.noApiAccessThePluginCannotUseIt', 'integrations-obsidian.tooltip.setUpAnotherDevice',
+      'integrations-obsidian.tooltip.choose', 'integrations-obsidian.tooltip.sync',
+    ]) {
+      expect(r.container.textContent, k).toContain(tr[k]);
+    }
+    expect(r.container.textContent).toContain(t('integrations-obsidian.label.kscopeThePluginNeedsFullAccess', { kScope: tr['profile.label.uploadOnly'] }));
+    expect(r.leftover()).toEqual([]);
+  });
+
+  it('the empty state and the create dialog (form, then the revealed key) translate', async () => {
+    route([]);
+    const r = await show(<Obsidian />);
+    expect(r.container.textContent).toContain(tr['integrations-obsidian.description.noObsidianKeyYet']);
+    expect(r.container.textContent).toContain(tr['integrations-obsidian.tooltip.setUpObsidian']);
+    expect(r.leftover()).toEqual([]);
+    await clickText(tr['integrations-obsidian.action.createAKeyForObsidian']);
+    await flush();
+    expect(document.body.textContent).toContain(tr['integrations-obsidian.heading.createAKeyForObsidian']);
+    expect(document.body.textContent).toContain(tr['integrations-obsidian.label.thePluginCanReach']);
+    expect(r.leftover()).toEqual([]);
+    await clickText(tr['integrations-obsidian.action.createKey']);
+    await flush();
+    expect(document.body.textContent).toContain(tr['integrations-obsidian.heading.yourObsidianKeyIsReady']);
+    expect(document.body.textContent).toContain(tr['common.description.thisIsTheOnlyTimeTheKeyIsShownCopyIt']);
+    expect(document.body.textContent).toContain(tr['integrations-obsidian.description.keepItSomewhereSafeForExampleInAPasswordManagerYou']);
+    expect(r.leftover()).toEqual([]);
+  });
+
+  it('the revoke dialog names the key with its date, and the toast counts the links in Turkish', async () => {
+    route([key('a')], 2);
+    const r = await show(<Obsidian />);
+    const date = timeAgo(NOW - 3600);
+    await clickLabel(t('integrations-obsidian.accessibility.actionsForNameCreatedDate', { name: 'Obsidian', date }));
+    await clickText(tr['common.action.revoke']);
+    await flush();
+    expect(document.body.textContent).toContain(tr['common.heading.areYouSure']);
+    expect(document.body.textContent).toContain(
+      t('integrations-obsidian.description.youAreRevokingNameCreatedDateThePluginStopsSyncingOnEvery', { name: 'Obsidian', date }),
+    );
+    expect(r.leftover()).toEqual([]);
+    await clickText(tr['common.action.revoke']);
+    await flush();
+    const done = toasts.find((x) => x.kind === 'success');
+    expect(done?.title).toBe(tr['common.feedback.keyRevoked']);
+    expect(done?.description).toBe(t('integrations-obsidian.feedback.devicesThatUsedItCanNoLongerSyncCountPluralOneLink', { count: 2 }));
+    expect(done?.description).not.toMatch(/links you shared/);
   });
 });
 
